@@ -84,6 +84,9 @@ func routes(s roster.Store, assets http.Handler) http.Handler {
 		v, err := s.Update(r.Context(), r.PathValue("id"), body.Kind, body.RoadNumber)
 		result(w, 200, v, err)
 	})
+	mux.HandleFunc("DELETE /api/equipment/{id}", func(w http.ResponseWriter, r *http.Request) {
+		result(w, 200, "Deleted", s.Delete(r.Context(), r.PathValue("id")))
+	})
 	mux.Handle("GET /", assets)
 	return mux
 }

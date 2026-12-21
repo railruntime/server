@@ -123,12 +123,20 @@ func TestPersistence(t *testing.T) {
 	if after := read(h); !reflect.DeepEqual(before, after) {
 		t.Fatal(after)
 	}
+	checkMethod(t, h, "DELETE", "equipment/"+id, "", 200)
+	checkMethod(t, h, "DELETE", "equipment/"+id, "", 404)
+	checkMethod(t, h, "PUT", "equipment/"+id, `{"kind":"Hopper","roadNumber":"2026"}`, 404)
+	if remaining := read(h); len(remaining.Equipment) != 1 || remaining.Equipment[0] != before.Equipment[1] {
+		t.Fatal(remaining)
+	}
 }
 
 func TestSession(t *testing.T) {
 	const password = "example-only-123456"
 	h := New(roster.Store{}, http.NotFoundHandler(), password)
 	check(t, h, "roster", "", 401)
+	checkMethod(t, h, "DELETE", "equipment/test", "", 401)
+	checkMethod(t, h, "PUT", "equipment/test", "", 401)
 	check(t, h, "session", `{"password":"wrong"}`, 401)
 	req := httptest.NewRequest("POST", "/api/session", strings.NewReader(`{"password":"`+password+`"}`))
 	req.Header.Set("Content-Type", "application/json")

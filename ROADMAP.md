@@ -5,6 +5,7 @@
 - [x] Require local operator sign-in for roster access.
 - [x] Edit equipment type and road number without changing its ID.
 
+- [x] Confirm individual equipment deletions and preserve unrelated records.
 - [x] Choose the [server stack](ARCHITECTURE.md).
 - [x] Build the Go server and React UI with PostgreSQL and document how to install, start and restart it on a home server.
 - [x] Open a browser to an empty installation, name a railroad and save it locally.

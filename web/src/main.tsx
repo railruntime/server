@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Plus,
   Pencil,
+  Trash2,
   TrainFront,
   Container,
   Search,
@@ -95,6 +96,34 @@ function App() {
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
     ) ?? [];
+  async function remove(item: Equipment) {
+    if (
+      !data ||
+      saving ||
+      !window.confirm(
+        "Permanently delete " +
+          item.kind +
+          " " +
+          item.roadNumber +
+          " from the roster? This cannot be undone.",
+      )
+    )
+      return;
+    setSaving(true);
+    setError("");
+    try {
+      await request("equipment/" + item.id, {}, "DELETE");
+      setData({
+        ...data,
+        equipment: data.equipment.filter((e) => e.id !== item.id),
+      });
+      if (editing?.id === item.id) setEditing(undefined);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not delete equipment.");
+    } finally {
+      setSaving(false);
+    }
+  }
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!data || saving) return;
@@ -323,6 +352,16 @@ function App() {
                               }}
                             >
                               <Pencil size={17} />
+                            </button>
+                            <button
+                              className="delete"
+                              disabled={saving}
+                              aria-label={
+                                "Delete " + e.kind + " " + e.roadNumber
+                              }
+                              onClick={() => remove(e)}
+                            >
+                              <Trash2 size={17} />
                             </button>
                           </div>
                         </td>

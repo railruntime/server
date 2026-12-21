@@ -106,3 +106,14 @@ func (s Store) Update(ctx context.Context, id, kind, number string) (Equipment, 
 	}
 	return e, err
 }
+
+func (s Store) Delete(ctx context.Context, id string) error {
+	tag, err := s.DB.Exec(ctx, "DELETE FROM equipment WHERE id::text=$1", id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
