@@ -4,6 +4,7 @@ import { label, locationName, type Layout } from "./layout";
 import { request } from "./request";
 type Movement = {
   seq: number;
+  consistName: string;
   equipmentId: string;
   label: string;
   origin: string;
@@ -43,7 +44,10 @@ function Journal({ filter }: { filter: string }) {
       {events.map((event) => (
         <article className="event" key={event.seq}>
           <div>
-            <strong>{event.label}</strong>
+            <strong>
+              {event.label}
+              {event.consistName && " · " + event.consistName}
+            </strong>
             <time dateTime={event.recordedAt}>
               {new Date(event.recordedAt).toLocaleString()}
             </time>
@@ -90,11 +94,12 @@ export function Movements({
   const [version, setVersion] = useState(0);
   const [all, setAll] = useState(!selected);
   const item = equipment.find((e) => e.id === selected);
+  const train = layout.consists.find((c) => c.members.includes(selected));
   const pos = layout.positions.find((p) => p.equipmentId === selected);
   const filter = all ? "" : selected;
   async function record(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!pos || !item || busy) return;
+    if (train || !pos || !item || busy) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     const choice = data.get("destination");
@@ -165,6 +170,12 @@ export function Movements({
                   ))}
                 </select>
               </label>
+              {train && (
+                <div className="meta">
+                  Assigned to {train.name}. Use Consists to move the group or
+                  detach this member.
+                </div>
+              )}
               {pos && (
                 <div className="last">
                   Last recorded{" "}
@@ -176,7 +187,7 @@ export function Movements({
                 <select
                   key={selected + "-" + pos?.revision}
                   name="destination"
-                  disabled={!pos || busy}
+                  disabled={!!train || !pos || busy}
                   defaultValue="choose"
                   required
                 >
@@ -207,7 +218,7 @@ export function Movements({
                   placeholder="Optional switching or correction details"
                 />
               </label>
-              <button disabled={!pos || busy}>Record move</button>
+              <button disabled={!!train || !pos || busy}>Record move</button>
             </form>
           )}
           {saved && <p role="status">{saved}</p>}

@@ -15,6 +15,7 @@ import "./style.css";
 import { request } from "./request";
 import { LayoutEditor, type Layout } from "./layout";
 import "./layout.css";
+import { Consists } from "./consists";
 import { Movements } from "./movements";
 
 type Railroad = { id: string; name: string };
@@ -234,6 +235,11 @@ function App() {
       names.get(p.locationId) ?? "Unknown",
     ]),
   );
+  const membership = new Map(
+    layout?.consists.flatMap((c) =>
+      c.members.map((id) => [id, c.name] as const),
+    ),
+  );
   const rows =
     data?.equipment.filter((e) =>
       [
@@ -244,6 +250,7 @@ function App() {
         e.classification,
         e.notes,
         places.get(e.id),
+        membership.get(e.id),
       ]
         .join(" ")
         .toLowerCase()
@@ -408,20 +415,22 @@ function App() {
               {railroad.name}
             </div>
             <nav className="views">
-              {["Roster", "Track layout", "Movements"].map((name) => (
-                <button
-                  key={name}
-                  disabled={saving}
-                  aria-pressed={page === name}
-                  onClick={() => {
-                    if (name === "Movements" && page !== "Movements")
-                      select("");
-                    setPage(name);
-                  }}
-                >
-                  {name}
-                </button>
-              ))}
+              {["Roster", "Track layout", "Consists", "Movements"].map(
+                (name) => (
+                  <button
+                    key={name}
+                    disabled={saving}
+                    aria-pressed={page === name}
+                    onClick={() => {
+                      if (name === "Movements" && page !== "Movements")
+                        select("");
+                      setPage(name);
+                    }}
+                  >
+                    {name}
+                  </button>
+                ),
+              )}
             </nav>
             {layoutError && <p role="alert">{layoutError}</p>}
             {!layout && !layoutError && page !== "Roster" && (
@@ -432,6 +441,13 @@ function App() {
                 layout={layout}
                 refresh={refreshLayout}
                 equipment={data.equipment}
+              />
+            )}
+            {page === "Consists" && layout && (
+              <Consists
+                equipment={data.equipment}
+                layout={layout}
+                refresh={refreshLayout}
               />
             )}
             {page === "Movements" && layout && (
@@ -559,6 +575,17 @@ function App() {
                               <MapPin size={14} />
                               {places.get(e.id) ?? "Unknown"}
                             </button>
+                            {membership.has(e.id) && (
+                              <button
+                                className="position"
+                                onClick={() => {
+                                  setPage("Consists");
+                                  window.scrollTo(0, 0);
+                                }}
+                              >
+                                {membership.get(e.id)}
+                              </button>
+                            )}
                             <div className="actions">
                               <button
                                 disabled={saving}
@@ -577,7 +604,12 @@ function App() {
                               </button>
                               <button
                                 className="delete"
-                                disabled={saving}
+                                title={
+                                  membership.has(e.id)
+                                    ? "Detach from consist first"
+                                    : "Delete equipment"
+                                }
+                                disabled={saving || membership.has(e.id)}
                                 aria-label={
                                   "Delete " + e.kind + " " + e.roadNumber
                                 }

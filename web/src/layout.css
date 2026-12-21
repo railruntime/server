@@ -199,3 +199,59 @@
 .stack {
   grid-template-columns: minmax(0, 1fr);
 }
+.views {
+  flex-wrap: wrap;
+}
+.trainTools {
+  margin: 20px 0;
+}
+.train .tools {
+  padding: 0;
+  gap: 12px;
+}
+.train h2,
+.trainList,
+.lineup,
+.train .meta {
+  overflow-wrap: anywhere;
+}
+.trainList,
+.lineup {
+  padding: 0;
+  margin: 0;
+}
+.lineup {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+  list-style: decimal inside;
+}
+.lineup li {
+  background: #222d36;
+  color: #fff;
+  padding: 12px 16px;
+  border-radius: 6px;
+  border-bottom: 4px solid #ef9144;
+}
+.trainMove {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 16px;
+  align-items: end;
+}
+@media (max-width: 760px) {
+  .trainMove {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .train {
+    padding: 18px;
+  }
+  .views button {
+    padding: 0 5px;
+    font-size: 13px;
+  }
+  .trainList .item {
+    flex-wrap: wrap;
+  }
+}

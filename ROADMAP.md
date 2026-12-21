@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Assemble, reorder, move and disband named consists from the browser.
 - [x] Store ordered consists and record all member movements atomically.
 - [x] Record moves from the roster, clear unknown positions and review the journal.
 - [x] Draw and edit locations and track connections on a schematic grid.

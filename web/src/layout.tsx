@@ -5,7 +5,14 @@ import { Pencil, Trash2 } from "lucide-react";
 
 type Place = { id: string; name: string; kind: string; x: number; y: number };
 type Track = { id: string; name: string; a: string; b: string };
+export type Consist = {
+  id: string;
+  name: string;
+  revision: number;
+  members: string[];
+};
 export type Layout = {
+  consists: Consist[];
   locations: Place[];
   tracks: Track[];
   positions: { equipmentId: string; locationId: string; revision: number }[];

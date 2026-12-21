@@ -57,3 +57,11 @@ This is a logical diagram. Crossing lines connect only at shared endpoints. The 
 Select the location under **Last recorded / actions** in a roster row or open **Movements** and choose equipment. Record its destination and an optional note. Choose **Unknown** to clear an unreliable position. Roster search includes the last recorded location. Use **Refresh** if another operator has recorded a newer move.
 
 The journal shows up to 50 entries at a time, with older pages available. Filter by equipment or choose **All equipment**. The journal retains the original equipment label, locations, time and notes after renames or deletions. Record a correction as a new entry. These manual records never command hardware or establish continuous occupancy.
+
+## Assemble a consist
+
+Open **Consists** and choose **New consist**. Name the train and select equipment in order from front to rear. Use the arrows to reorder it. Cars can form a group without a locomotive. Each member must be unassigned and share the same recorded location, including when all positions are unknown. Check the physical train separately.
+
+Choose a destination and select **Record consist move** once. Every member gets the same location and a journal entry under the train name. If the consist has changed in another browser, refresh to see its current membership before retrying.
+
+Use **Edit consist** to rename, detach or add members. Detach equipment before moving it individually or deleting it. **Disband** releases the whole train and preserves all positions, records and movement history.
