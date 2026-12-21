@@ -3,6 +3,7 @@
 ## Now
 
 - [x] Record and search marks, manufacturers, locomotive classes, car subtypes and notes.
+- [x] Attach, view, replace and remove one local equipment photo.
 
 - [x] Require local operator sign-in for roster access.
 - [x] Edit equipment type and road number without changing its ID.

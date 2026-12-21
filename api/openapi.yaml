@@ -99,6 +99,10 @@ paths:
                 manufacturer: {type: string, maxLength: 100}
                 classification: {type: string, maxLength: 80}
                 notes: {type: string, maxLength: 2000}
+                photo:
+                  type: string
+                  format: byte
+                  description: Base64 JPEG or PNG up to 5 MiB and 16 MP. Omit to keep the existing image or send an empty string to clear it.
       responses:
         '201':
           description: Equipment added
@@ -131,6 +135,10 @@ paths:
                 manufacturer: {type: string, maxLength: 100}
                 classification: {type: string, maxLength: 80}
                 notes: {type: string, maxLength: 2000}
+                photo:
+                  type: string
+                  format: byte
+                  description: Base64 JPEG or PNG up to 5 MiB and 16 MP. Omit to keep the existing image or send an empty string to clear it.
       responses:
         '200':
           description: Equipment updated
@@ -138,6 +146,20 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Equipment'}
         '404': {description: Unknown equipment}
+        default: {$ref: '#/components/responses/Error'}
+  /api/equipment/{id}/photo:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      responses:
+        '200':
+          description: Original photo
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
+            image/png:
+              schema: {type: string, format: binary}
+        '404': {description: No photo available}
         default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
@@ -148,6 +170,7 @@ components:
       required: [id, kind, roadNumber]
       properties:
         id: {type: string, format: uuid}
+        photoVersion: {type: string, description: Empty if no photo is attached}
         kind: {type: string}
         roadNumber: {type: string}
         reportingMark: {type: string, maxLength: 16}

@@ -8,4 +8,7 @@ var Initial string
 //go:embed 002_details.sql
 var details string
 
-var Roster = Initial + details
+//go:embed 003_photo.sql
+var photo string
+
+var Roster = Initial + details + photo

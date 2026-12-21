@@ -345,3 +345,31 @@ textarea {
     width: 100%;
   }
 }
+.photoEdit {
+  margin-top: 18px;
+  display: grid;
+  gap: 12px;
+}
+.photoEdit img,
+.thumb {
+  height: 54px;
+  width: 78px;
+  object-fit: cover;
+  border-radius: 7px;
+  vertical-align: middle;
+  margin-right: 10px;
+}
+.photoEdit input[type="file"] {
+  padding: 9px;
+  height: auto;
+}
+.clear {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.clear input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}

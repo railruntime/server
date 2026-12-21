@@ -1,12 +1,15 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/railruntime/server/internal/roster"
 	"github.com/railruntime/server/migrations"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -121,14 +124,43 @@ func TestPersistence(t *testing.T) {
 	if updated.Equipment[0].ID != id || updated.Equipment[0].Kind != "Boxcar" || updated.Equipment[0].Number != "2026" || updated.Equipment[1] != before.Equipment[1] {
 		t.Fatal(updated)
 	}
-	before = updated
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	payload := func(photo []byte) string {
+		body, err := json.Marshal(roster.Input{Fields: item.Fields, Photo: photo})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+	path := "equipment/" + id
+	checkMethod(t, h, "PUT", path, payload([]byte("bad image")), 400)
+	checkMethod(t, h, "PUT", path, payload(buf.Bytes()), 200)
+	before = read(h)
+	version := before.Equipment[0].PhotoVersion
+	if version == "" {
+		t.Fatal("missing photo")
+	}
+	checkMethod(t, h, "PUT", path, payload(nil), 200)
 	db.Close()
 	db, h = open()
 	defer db.Close()
 	if after := read(h); !reflect.DeepEqual(before, after) {
 		t.Fatal(after)
 	}
-	checkMethod(t, h, "DELETE", "equipment/"+id, "", 200)
+	if photo := check(t, h, path+"/photo", "", 200); !bytes.Equal(photo, buf.Bytes()) {
+		t.Fatal("photo changed")
+	}
+	checkMethod(t, h, "PUT", path, payload([]byte{}), 200)
+	check(t, h, path+"/photo", "", 404)
+	if read(h).Equipment[0].PhotoVersion != "" {
+		t.Fatal("photo version retained")
+	}
+	checkMethod(t, h, "PUT", path, payload(buf.Bytes()), 200)
+	checkMethod(t, h, "DELETE", path, "", 200)
+	check(t, h, path+"/photo", "", 404)
 	checkMethod(t, h, "DELETE", "equipment/"+id, "", 404)
 	checkMethod(t, h, "PUT", "equipment/"+id, `{"kind":"Hopper","roadNumber":"2026"}`, 404)
 	if remaining := read(h); len(remaining.Equipment) != 1 || remaining.Equipment[0] != before.Equipment[1] {
@@ -140,6 +172,7 @@ func TestSession(t *testing.T) {
 	const password = "example-only-123456"
 	h := New(roster.Store{}, http.NotFoundHandler(), password)
 	check(t, h, "roster", "", 401)
+	check(t, h, "equipment/test/photo", "", 401)
 	checkMethod(t, h, "DELETE", "equipment/test", "", 401)
 	checkMethod(t, h, "PUT", "equipment/test", "", 401)
 	check(t, h, "session", `{"password":"wrong"}`, 401)

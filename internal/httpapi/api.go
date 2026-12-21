@@ -40,8 +40,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	limit := int64(4096)
-	if _, ok := v.(*roster.Fields); ok {
-		limit = 32 << 10
+	if _, ok := v.(*roster.Input); ok {
+		limit = 7 << 20
 	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()
@@ -73,7 +73,7 @@ func routes(s roster.Store, assets http.Handler) http.Handler {
 		result(w, 201, v, err)
 	})
 	mux.HandleFunc("POST /api/equipment", func(w http.ResponseWriter, r *http.Request) {
-		var body roster.Fields
+		var body roster.Input
 		if !decode(w, r, &body) {
 			return
 		}
@@ -81,7 +81,7 @@ func routes(s roster.Store, assets http.Handler) http.Handler {
 		result(w, 201, v, err)
 	})
 	mux.HandleFunc("PUT /api/equipment/{id}", func(w http.ResponseWriter, r *http.Request) {
-		var body roster.Fields
+		var body roster.Input
 		if !decode(w, r, &body) {
 			return
 		}
@@ -90,6 +90,21 @@ func routes(s roster.Store, assets http.Handler) http.Handler {
 	})
 	mux.HandleFunc("DELETE /api/equipment/{id}", func(w http.ResponseWriter, r *http.Request) {
 		result(w, 200, "Deleted", s.Delete(r.Context(), r.PathValue("id")))
+	})
+	mux.HandleFunc("GET /api/equipment/{id}/photo", func(w http.ResponseWriter, r *http.Request) {
+		data, err := s.Photo(r.Context(), r.PathValue("id"))
+		if errors.Is(err, roster.ErrNotFound) {
+			send(w, 404, "Photo unavailable.")
+			return
+		}
+		if err != nil {
+			result(w, 0, nil, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Type", http.DetectContentType(data))
+		w.Write(data)
 	})
 	mux.Handle("GET /", assets)
 	return mux

@@ -48,3 +48,7 @@ Keep simulation time independent of wall time and embedded watchdogs. Persist si
 ## First implementation check
 
 Create a railroad, add a locomotive and a hopper, reject a blank road number, refresh and restart. Verify the same two IDs, names and road numbers in a fresh browser session and a database test. Run the test against a newly migrated database. Check that no page fetches assets from the internet.
+
+## Equipment photos
+
+The equipment write accepts an optional base64 image and saves it in the same statement as the other fields. A missing photo field preserves the stored bytes. An empty string clears them. Roster responses include a photo version, and authenticated browsers fetch the original bytes separately on demand. Database backups include the images.

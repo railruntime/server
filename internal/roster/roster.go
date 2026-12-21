@@ -17,7 +17,8 @@ type Railroad struct {
 	Name string `json:"name"`
 }
 type Equipment struct {
-	ID string `json:"id"`
+	PhotoVersion string `json:"photoVersion"`
+	ID           string `json:"id"`
 	Fields
 }
 type Fields struct {
@@ -54,14 +55,14 @@ func (s Store) Read(ctx context.Context) (Roster, error) {
 		return out, err
 	}
 	out.Railroad = &r
-	rows, err := s.DB.Query(ctx, "SELECT id,kind,road_number,reporting_mark,manufacturer,classification,notes FROM equipment WHERE railroad_id=$1 ORDER BY created_at DESC,id", r.ID)
+	rows, err := s.DB.Query(ctx, "SELECT id,kind,road_number,reporting_mark,manufacturer,classification,notes,coalesce(photo_version::text,'') FROM equipment WHERE railroad_id=$1 ORDER BY created_at DESC,id", r.ID)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var e Equipment
-		if err := rows.Scan(&e.ID, &e.Kind, &e.Number, &e.ReportingMark, &e.Manufacturer, &e.Classification, &e.Notes); err != nil {
+		if err := rows.Scan(&e.ID, &e.Kind, &e.Number, &e.ReportingMark, &e.Manufacturer, &e.Classification, &e.Notes, &e.PhotoVersion); err != nil {
 			return out, err
 		}
 		out.Equipment = append(out.Equipment, e)
@@ -104,12 +105,17 @@ func equipment(fields Fields) (Equipment, error) {
 	}
 	return e, nil
 }
-func (s Store) Add(ctx context.Context, fields Fields) (Equipment, error) {
-	e, err := equipment(fields)
+func (s Store) Add(ctx context.Context, in Input) (Equipment, error) {
+	e, err := in.validate()
 	if err != nil {
 		return e, err
 	}
-	err = s.DB.QueryRow(ctx, "INSERT INTO equipment(railroad_id,kind,road_number,reporting_mark,manufacturer,classification,notes) SELECT id,$1,$2,$3,$4,$5,$6 FROM railroad RETURNING id", e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes).Scan(&e.ID)
+	err = s.DB.QueryRow(ctx, `
+ INSERT INTO equipment(railroad_id,kind,road_number,reporting_mark,manufacturer,classification,notes,photo,photo_version)
+ SELECT id,$1,$2,$3,$4,$5,$6,NULLIF($7::bytea,''::bytea),
+        CASE WHEN octet_length($7::bytea)>0 THEN gen_random_uuid() END
+ FROM railroad RETURNING id,coalesce(photo_version::text,'')`,
+		e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, in.Photo).Scan(&e.ID, &e.PhotoVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return e, ErrMissing
 	}
@@ -118,12 +124,17 @@ func (s Store) Add(ctx context.Context, fields Fields) (Equipment, error) {
 
 var ErrNotFound = errors.New("Equipment no longer exists. Reload the roster.")
 
-func (s Store) Update(ctx context.Context, id string, fields Fields) (Equipment, error) {
-	e, err := equipment(fields)
+func (s Store) Update(ctx context.Context, id string, in Input) (Equipment, error) {
+	e, err := in.validate()
 	if err != nil {
 		return e, err
 	}
-	err = s.DB.QueryRow(ctx, "UPDATE equipment SET kind=$2,road_number=$3, reporting_mark=$4,manufacturer=$5,classification=$6,notes=$7 WHERE id::text=$1 RETURNING id", id, e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes).Scan(&e.ID)
+	err = s.DB.QueryRow(ctx, `
+ UPDATE equipment SET kind=$2,road_number=$3, reporting_mark=$4,manufacturer=$5,classification=$6,notes=$7,
+ photo=CASE WHEN $8::bytea IS NULL THEN photo ELSE NULLIF($8::bytea,''::bytea) END,
+ photo_version=CASE WHEN $8::bytea IS NULL THEN photo_version WHEN octet_length($8::bytea)>0 THEN gen_random_uuid() END
+ WHERE id::text=$1 RETURNING id,coalesce(photo_version::text,'')`,
+		id, e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, in.Photo).Scan(&e.ID, &e.PhotoVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return e, ErrNotFound
 	}

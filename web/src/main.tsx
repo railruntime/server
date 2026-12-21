@@ -15,6 +15,7 @@ import "./style.css";
 
 type Railroad = { id: string; name: string };
 type Equipment = {
+  photoVersion: string;
   id: string;
   kind: string;
   roadNumber: string;
@@ -62,6 +63,21 @@ const kinds = [
   "Intermodal car",
   "Other",
 ];
+function photoURL(item: Equipment) {
+  return "/api/equipment/" + item.id + "/photo?v=" + item.photoVersion;
+}
+function readPhoto(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (file.size > 5 * 1024 * 1024 || !file.size) {
+      reject(Error("Choose a nonempty photo up to 5 MiB."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = () => reject(Error("Could not read this file."));
+    reader.readAsDataURL(file);
+  });
+}
 function EquipmentFields({ item }: { item?: Equipment }) {
   const [kind, setKind] = useState(item?.kind ?? "Locomotive");
   const loco = kind === "Locomotive";
@@ -90,7 +106,7 @@ function EquipmentFields({ item }: { item?: Equipment }) {
         />
       </label>
       <details className="details" open={Boolean(item)}>
-        <summary>Equipment details</summary>
+        <summary>Equipment details &amp; photo</summary>
         <div className="fields">
           <label>
             Reporting mark
@@ -134,6 +150,22 @@ function EquipmentFields({ item }: { item?: Equipment }) {
             />
           </label>
         </div>
+        <div className="photoEdit">
+          {item?.photoVersion && (
+            <img src={photoURL(item)} alt="Current equipment" />
+          )}
+          <label>
+            {item?.photoVersion ? "Replace photo" : "Photo"} · JPEG or PNG, up
+            to 5 MiB and 16 MP
+            <input type="file" accept="image/png,image/jpeg" name="upload" />
+          </label>
+          {item?.photoVersion && (
+            <label className="clear">
+              <input type="checkbox" name="clear" />
+              Remove photo
+            </label>
+          )}
+        </div>
       </details>
     </>
   );
@@ -142,6 +174,7 @@ function App() {
   const [data, setData] = useState<Roster>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [addKey, setAddKey] = useState(0);
   const [editing, setEditing] = useState<Equipment>();
   const [search, setSearch] = useState("");
   const [login, setLogin] = useState(false);
@@ -239,6 +272,15 @@ function App() {
     setSaving(true);
     setError("");
     try {
+      const { upload, clear } = body;
+      delete body.upload;
+      delete body.clear;
+      if (upload instanceof File && upload.name) {
+        if (clear) throw Error("Select only one photo action.");
+        body.photo = await readPhoto(upload);
+      } else if (clear) {
+        body.photo = "";
+      }
       if (editing) {
         const item = await request<Equipment>(
           "equipment/" + editing.id,
@@ -255,7 +297,7 @@ function App() {
         const item = await request<Equipment>("equipment", body);
         setData({ ...data, equipment: [item, ...data.equipment] });
         setSearch("");
-        form.reset();
+        setAddKey((k) => k + 1);
       } else {
         const created = await request<Railroad>("railroad", body);
         setData({ ...data, railroad: created });
@@ -355,7 +397,7 @@ function App() {
             <h1>Equipment roster</h1>
             <section className="entry">
               <h2>{editing ? "Edit equipment" : "Add equipment"}</h2>
-              <form key={editing?.id ?? "add"} onSubmit={submit}>
+              <form key={editing?.id ?? addKey} onSubmit={submit}>
                 <EquipmentFields item={editing} />{" "}
                 <button disabled={saving}>
                   {editing ? (
@@ -410,7 +452,22 @@ function App() {
                     {rows.map((e) => (
                       <tr key={e.id}>
                         <td>
-                          {e.kind === "Locomotive" ? (
+                          {e.photoVersion ? (
+                            <a
+                              href={photoURL(e)}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <img
+                                className="thumb"
+                                loading="lazy"
+                                src={photoURL(e)}
+                                alt={
+                                  "View photo of " + e.kind + " " + e.roadNumber
+                                }
+                              />
+                            </a>
+                          ) : e.kind === "Locomotive" ? (
                             <TrainFront />
                           ) : (
                             <Container />
