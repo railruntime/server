@@ -2,7 +2,8 @@
 
 ## Now
 
-- [ ] Choose a minimal local stack and document how to install, start and restart it on a home server.
+- [x] Choose the [server stack](ARCHITECTURE.md).
+- [ ] Build the Go server and React UI with PostgreSQL and document how to install, start and restart it on a home server.
 - [ ] Open a browser to an empty installation, name a railroad and save it locally.
 - [ ] Add a locomotive and a freight car to that railroad. Show both in a roster with their equipment type and road number.
 - [ ] Persist the railroad and equipment with stable IDs. Test that reloading and restarting preserve the records.
