@@ -1,0 +1,122 @@
+.views,
+.coords,
+.panels,
+.item {
+  display: flex;
+  gap: 12px;
+}
+.views {
+  margin: 18px 0 32px;
+  border-bottom: 1px solid #d6d5cd;
+}
+.views button {
+  border-radius: 0;
+  background: transparent;
+  color: #545f6c;
+  border-bottom: 3px solid transparent;
+}
+.views button[aria-pressed="true"] {
+  color: #171c22;
+  border-color: #e67828;
+}
+.views button:hover {
+  background: #eee9e0;
+}
+.tools small {
+  color: #555;
+}
+.mapWindow {
+  overflow: auto;
+  max-height: 440px;
+  background: radial-gradient(#d5d4cd 1px, transparent 1px) 0 0/18px 18px
+    #f8f7f2;
+  border-block: 1px solid #deded7;
+}
+.mapGrid {
+  position: relative;
+  margin: auto;
+}
+.mapGrid svg {
+  fill: none;
+}
+.node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 142px;
+  display: block;
+  text-align: left;
+  background: #202831;
+  color: white;
+  height: 68px;
+  box-shadow: 0 3px 6px #0002;
+  border-left: 4px solid #ef9144;
+}
+.node:hover {
+  background: #374550;
+}
+.node strong,
+.node span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.node span {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.caption {
+  padding: 16px 24px;
+  font-size: 14px;
+  margin: 0;
+}
+.panels {
+  gap: 22px;
+  align-items: flex-start;
+}
+.panels section,
+.coords label {
+  flex: 1;
+  min-width: 0;
+}
+.stack {
+  display: grid;
+  gap: 16px;
+  margin: 20px 0;
+}
+.item {
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid #ebeae6;
+  overflow-wrap: anywhere;
+}
+.item .actions {
+  flex-shrink: 0;
+}
+.actions .primary {
+  background: #ef9144;
+  height: 46px;
+  padding: 0 18px;
+}
+.actions .primary:hover {
+  background: #ffab63;
+}
+#layoutError p {
+  margin-bottom: 16px;
+}
+@media (max-width: 760px) {
+  .panels {
+    display: block;
+  }
+  .panels section {
+    padding: 20px;
+  }
+  .views {
+    gap: 4px;
+  }
+  .views button {
+    font-size: 14px;
+    padding: 0 8px;
+  }
+}

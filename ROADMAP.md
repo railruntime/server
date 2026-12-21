@@ -1,6 +1,7 @@
 # First demo — A local roster
 
 ## Now
+- [x] Draw and edit locations and track connections on a schematic grid.
 - [x] Store layout connectivity, manual locations and a persistent movement journal.
 
 - [x] Record and search marks, manufacturers, locomotive classes, car subtypes and notes.

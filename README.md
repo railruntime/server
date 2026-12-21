@@ -45,3 +45,9 @@ The native demo was exercised with Chrome and PostgreSQL 19. Docker Compose depl
 [Demo checklist](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [OpenAPI](api/openapi.yaml) · [Contributing](https://github.com/railruntime/.github/blob/main/CONTRIBUTING.md)
 
 Licensing awaits founder approval.
+
+## Define the layout
+
+Open **Track layout**. Add a yard, a siding and an industry. Choose a column and row for each. Select a location on the schematic to change its name, type or position. Connect two endpoints and give the track an optional name. Use distinct names for parallel tracks. Delete links and move any assigned equipment before removing a location.
+
+This is a logical diagram. Crossing lines connect only at shared endpoints. The grid does not model distance, turnout state or safe routing.

@@ -12,9 +12,12 @@ import {
   Database,
 } from "lucide-react";
 import "./style.css";
+import { request } from "./request";
+import { LayoutEditor, type Layout } from "./layout";
+import "./layout.css";
 
 type Railroad = { id: string; name: string };
-type Equipment = {
+export type Equipment = {
   photoVersion: string;
   id: string;
   kind: string;
@@ -26,28 +29,6 @@ type Equipment = {
 };
 type Roster = { railroad: Railroad | null; equipment: Equipment[] };
 
-async function request<T>(
-  path: string,
-  body?: object,
-  method = "POST",
-): Promise<T> {
-  const response = await fetch(
-    "/api/" + path,
-    body
-      ? {
-          method,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {},
-  );
-  if (response.status === 401 && path !== "session")
-    window.dispatchEvent(new Event("signed-out"));
-  const data = await response.json();
-  if (!response.ok)
-    throw Error(typeof data === "string" ? data : "Request failed");
-  return data;
-}
 const kinds = [
   "Locomotive",
   "Hopper",
@@ -171,6 +152,20 @@ function EquipmentFields({ item }: { item?: Equipment }) {
   );
 }
 function App() {
+  const [page, setPage] = useState("Roster");
+  const [layout, setLayout] = useState<Layout>();
+  const [layoutError, setLayoutError] = useState("");
+  async function refreshLayout() {
+    try {
+      setLayout(await request<Layout>("layout"));
+      setLayoutError("");
+    } catch {
+      setLayoutError(
+        "Could not refresh the layout. Reload before making changes.",
+      );
+    }
+  }
+
   const [data, setData] = useState<Roster>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -222,6 +217,9 @@ function App() {
       });
   }, []);
   const railroad = data?.railroad;
+  useEffect(() => {
+    if (railroad) void refreshLayout();
+  }, [railroad?.id, page, data?.equipment.length]);
   const rows =
     data?.equipment.filter((e) =>
       [
@@ -394,141 +392,168 @@ function App() {
               <MapPin size={16} />
               {railroad.name}
             </div>
-            <h1>Equipment roster</h1>
-            <section className="entry">
-              <h2>{editing ? "Edit equipment" : "Add equipment"}</h2>
-              <form key={editing?.id ?? addKey} onSubmit={submit}>
-                <EquipmentFields item={editing} />{" "}
-                <button disabled={saving}>
-                  {editing ? (
-                    "Save changes"
-                  ) : (
-                    <>
-                      <Plus size={18} /> Add equipment
-                    </>
-                  )}
-                </button>
-              </form>
-              {editing && (
+            <nav className="views">
+              {["Roster", "Track layout"].map((name) => (
                 <button
-                  className="cancel"
+                  key={name}
                   disabled={saving}
-                  onClick={() => {
-                    setEditing(undefined);
-                    setError("");
-                  }}
+                  aria-pressed={page === name}
+                  onClick={() => setPage(name)}
                 >
-                  Cancel
+                  {name}
                 </button>
-              )}
-              {error && <p role="alert">{error}</p>}
-            </section>
-            <section className="list">
-              <div className="tools">
-                <h2>
-                  Roster <em>{data.equipment.length}</em>
-                </h2>
-                <label className="search">
-                  <Search size={17} />
-                  <input
-                    type="search"
-                    placeholder="Search roster"
-                    aria-label="Search roster"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </label>
-              </div>
-              {rows.length ? (
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Equipment type</th>
-                      <th>Mark / number</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((e) => (
-                      <tr key={e.id}>
-                        <td>
-                          {e.photoVersion ? (
-                            <a
-                              href={photoURL(e)}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              <img
-                                className="thumb"
-                                loading="lazy"
-                                src={photoURL(e)}
-                                alt={
-                                  "View photo of " + e.kind + " " + e.roadNumber
-                                }
-                              />
-                            </a>
-                          ) : e.kind === "Locomotive" ? (
-                            <TrainFront />
-                          ) : (
-                            <Container />
-                          )}
-                          {e.kind}
-                          <div className="meta">
-                            {[e.classification, e.manufacturer]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </div>
-                          {e.notes && (
-                            <details className="notes">
-                              <summary>Notes</summary>
-                              <div>{e.notes}</div>
-                            </details>
-                          )}
-                        </td>
-                        <td>
-                          {[e.reportingMark, e.roadNumber]
-                            .filter(Boolean)
-                            .join(" ")}
-                        </td>
-                        <td>
-                          <div className="actions">
-                            <button
-                              disabled={saving}
-                              aria-label={"Edit " + e.kind + " " + e.roadNumber}
-                              onClick={() => {
-                                setEditing(e);
-                                setError("");
-                                document
-                                  .querySelector(".entry")
-                                  ?.scrollIntoView({ block: "center" });
-                              }}
-                            >
-                              <Pencil size={17} />
-                            </button>
-                            <button
-                              className="delete"
-                              disabled={saving}
-                              aria-label={
-                                "Delete " + e.kind + " " + e.roadNumber
-                              }
-                              onClick={() => remove(e)}
-                            >
-                              <Trash2 size={17} />
-                            </button>
-                          </div>
-                        </td>
+              ))}
+            </nav>
+            {layoutError && <p role="alert">{layoutError}</p>}
+            {page === "Track layout" && layout && (
+              <LayoutEditor
+                layout={layout}
+                refresh={refreshLayout}
+                equipment={data.equipment}
+              />
+            )}
+            <div hidden={page !== "Roster"}>
+              <h1>Equipment roster</h1>
+              <section className="entry">
+                <h2>{editing ? "Edit equipment" : "Add equipment"}</h2>
+                <form key={editing?.id ?? addKey} onSubmit={submit}>
+                  <EquipmentFields item={editing} />{" "}
+                  <button disabled={saving}>
+                    {editing ? (
+                      "Save changes"
+                    ) : (
+                      <>
+                        <Plus size={18} /> Add equipment
+                      </>
+                    )}
+                  </button>
+                </form>
+                {editing && (
+                  <button
+                    className="cancel"
+                    disabled={saving}
+                    onClick={() => {
+                      setEditing(undefined);
+                      setError("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                )}
+                {error && <p role="alert">{error}</p>}
+              </section>
+              <section className="list">
+                <div className="tools">
+                  <h2>
+                    Roster <em>{data.equipment.length}</em>
+                  </h2>
+                  <label className="search">
+                    <Search size={17} />
+                    <input
+                      type="search"
+                      placeholder="Search roster"
+                      aria-label="Search roster"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </label>
+                </div>
+                {rows.length ? (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Equipment type</th>
+                        <th>Mark / number</th>
+                        <th>Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <p className="empty">
-                  {data.equipment.length
-                    ? "No equipment matches your search."
-                    : "Your roster is empty. Add your first locomotive or car above."}
-                </p>
-              )}
-            </section>
+                    </thead>
+                    <tbody>
+                      {rows.map((e) => (
+                        <tr key={e.id}>
+                          <td>
+                            {e.photoVersion ? (
+                              <a
+                                href={photoURL(e)}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                <img
+                                  className="thumb"
+                                  loading="lazy"
+                                  src={photoURL(e)}
+                                  alt={
+                                    "View photo of " +
+                                    e.kind +
+                                    " " +
+                                    e.roadNumber
+                                  }
+                                />
+                              </a>
+                            ) : e.kind === "Locomotive" ? (
+                              <TrainFront />
+                            ) : (
+                              <Container />
+                            )}
+                            {e.kind}
+                            <div className="meta">
+                              {[e.classification, e.manufacturer]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </div>
+                            {e.notes && (
+                              <details className="notes">
+                                <summary>Notes</summary>
+                                <div>{e.notes}</div>
+                              </details>
+                            )}
+                          </td>
+                          <td>
+                            {[e.reportingMark, e.roadNumber]
+                              .filter(Boolean)
+                              .join(" ")}
+                          </td>
+                          <td>
+                            <div className="actions">
+                              <button
+                                disabled={saving}
+                                aria-label={
+                                  "Edit " + e.kind + " " + e.roadNumber
+                                }
+                                onClick={() => {
+                                  setEditing(e);
+                                  setError("");
+                                  document
+                                    .querySelector(".entry")
+                                    ?.scrollIntoView({ block: "center" });
+                                }}
+                              >
+                                <Pencil size={17} />
+                              </button>
+                              <button
+                                className="delete"
+                                disabled={saving}
+                                aria-label={
+                                  "Delete " + e.kind + " " + e.roadNumber
+                                }
+                                onClick={() => remove(e)}
+                              >
+                                <Trash2 size={17} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p className="empty">
+                    {data.equipment.length
+                      ? "No equipment matches your search."
+                      : "Your roster is empty. Add your first locomotive or car above."}
+                  </p>
+                )}
+              </section>
+            </div>
           </>
         )}
       </main>
