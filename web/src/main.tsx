@@ -1,3 +1,4 @@
+import { Overview } from "./overview";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -32,7 +33,7 @@ export type Equipment = {
   classification: string;
   notes: string;
 };
-type Roster = { railroad: Railroad | null; equipment: Equipment[] };
+export type Roster = { railroad: Railroad | null; equipment: Equipment[] };
 
 const kinds = [
   "Locomotive",
@@ -158,7 +159,7 @@ function EquipmentFields({ item }: { item?: Equipment }) {
 }
 function App() {
   const [selected, select] = useState("");
-  const [page, setPage] = useState("Roster");
+  const [page, setPage] = useState("Overview");
   const [layout, setLayout] = useState<Layout>();
   const [layoutError, setLayoutError] = useState("");
   const layoutRequest = useRef(0);
@@ -229,7 +230,7 @@ function App() {
   }, []);
   const railroad = data?.railroad;
   useEffect(() => {
-    if (railroad) void refreshLayout();
+    if (railroad && page !== "Overview") void refreshLayout();
   }, [railroad?.id, page, data?.equipment.length]);
   const names = new Map(layout?.locations.map((l) => [l.id, l.name]));
   const places = new Map(
@@ -419,6 +420,7 @@ function App() {
             </div>
             <nav className="views">
               {[
+                "Overview",
                 "Roster",
                 "Track layout",
                 "Consists",
@@ -441,10 +443,14 @@ function App() {
                 </button>
               ))}
             </nav>
-            {layoutError && <p role="alert">{layoutError}</p>}
-            {!layout && !layoutError && page !== "Roster" && (
-              <section>Loading layout…</section>
+            {page !== "Overview" && layoutError && (
+              <p role="alert">{layoutError}</p>
             )}
+            {page !== "Overview" &&
+              !layout &&
+              !layoutError &&
+              page !== "Roster" && <section>Loading layout…</section>}
+            {page === "Overview" && <Overview go={setPage} />}
             {page === "Track layout" && layout && (
               <LayoutEditor
                 layout={layout}

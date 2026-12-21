@@ -49,7 +49,7 @@ const kinds = [
   "Other",
 ];
 
-function Diagram({
+export function Diagram({
   layout,
   select,
 }: {

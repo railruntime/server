@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Equipment } from "./main";
 import { label, locationName, type Layout } from "./layout";
 import { request } from "./request";
-type Movement = {
+export type Movement = {
   seq: number;
   consistName: string;
   equipmentId: string;

@@ -2,6 +2,10 @@
 
 Create one railroad, add locomotives and rolling stock, and search by type or road number. Use the pencil action to edit a record in place. The trash action permanently deletes only the selected equipment after confirmation. There is no undo. The Go server embeds the React interface and saves the roster in PostgreSQL. After installation it runs without internet access or connected hardware.
 
+After setup, **Overview** opens first. Select **Roster** to manage equipment. Overview shows simulation time, equipment and named consists, manual location counts, open switching orders, enabled inventory balances, low stock and recent activity. Delivery times use the simulation clock. Movement times use the browser's local time. Recorded locations cannot establish occupancy.
+
+The browser reads the existing roster, layout, economy, freight and movement endpoints every ten seconds while Overview is visible. These reads can reflect slightly different moments. If a refresh fails, the previous snapshot stays visible with a warning. Select **Refresh** to retry.
+
 Expand **Equipment details & photo** to add optional reporting marks, manufacturers, locomotive classes or car subtypes, and notes. Search covers these fields. Existing records start with empty details.
 
 Attach one JPEG or PNG per item (5 MiB and 16 megapixels maximum). Select a thumbnail to see the full image. Edit to replace or remove it. PostgreSQL stores the original file including its metadata. Deleting the equipment also removes its photo.

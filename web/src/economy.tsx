@@ -27,9 +27,9 @@ type Stock = {
   target: number;
   demand: number;
 };
-type Snapshot = { clock: Clock; stocks: Stock[] };
+export type Snapshot = { clock: Clock; stocks: Stock[] };
 type Write = (body: object) => Promise<boolean>;
-const format = (v: number) =>
+export const format = (v: number) =>
   v.toLocaleString(undefined, { maximumFractionDigits: 3 });
 
 function ClockPanel({

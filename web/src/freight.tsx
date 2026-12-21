@@ -31,7 +31,7 @@ type Receipt = {
   destination: string;
   date: string;
 };
-type Board = {
+export type Board = {
   auto: boolean;
   orders: Order[];
   capacities: Capacity[];

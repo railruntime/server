@@ -1,0 +1,218 @@
+import { useEffect, useState } from "react";
+import { ArrowUpRight, RefreshCw } from "lucide-react";
+import { request } from "./request";
+import { Diagram, label, type Layout } from "./layout";
+import { format, type Snapshot } from "./economy";
+import type { Board } from "./freight";
+import type { Movement } from "./movements";
+import type { Roster } from "./main";
+import "./overview.css";
+
+async function readOverview() {
+  const [layout, roster, economy, board, moves] = await Promise.all([
+    request<Layout>("layout"),
+    request<Roster>("roster"),
+    request<Snapshot>("economy"),
+    request<Board>("freight"),
+    request<Movement[]>("movements"),
+  ]);
+  return { layout, roster, economy, board, moves, updated: new Date() };
+}
+
+export function Overview({ go }: { go: (page: string) => void }) {
+  const [data, setData] = useState<Awaited<ReturnType<typeof readOverview>>>();
+  const [failed, setFailed] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    let stopped = false,
+      busy = false;
+    async function update() {
+      if (document.hidden || busy) return;
+      busy = true;
+      try {
+        const snapshot = await readOverview();
+        if (!stopped) {
+          setData(snapshot);
+          setFailed(false);
+        }
+      } catch {
+        if (!stopped) setFailed(true);
+      } finally {
+        busy = false;
+      }
+    }
+    void update();
+    const timer = window.setInterval(update, 10000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [refresh]);
+  const retry = (
+    <button onClick={() => setRefresh((n) => n + 1)}>
+      <RefreshCw size={15} />
+      Refresh
+    </button>
+  );
+  if (!data)
+    return (
+      <section>
+        {failed ? (
+          <div role="alert">Could not load overview. {retry}</div>
+        ) : (
+          "Loading overview…"
+        )}
+      </section>
+    );
+  const {
+    layout,
+    roster,
+    economy: { clock, stocks },
+    board: { orders, receipts },
+    moves,
+    updated,
+  } = data;
+  const inventory = stocks
+    .filter((s) => s.configured && s.enabled)
+    .sort((a, b) => Number(b.demand > 0) - Number(a.demand > 0));
+  const low = inventory.filter((s) => s.demand > 0).length;
+  const cars = new Map(roster.equipment.map((e) => [e.id, label(e)]));
+  const heading = (title: string, page: string) => (
+    <h2>
+      <button onClick={() => go(page)}>
+        {title}
+        <ArrowUpRight size={17} />
+      </button>
+    </h2>
+  );
+  return (
+    <div className="overview">
+      <div className="overviewTop">
+        <h1>Overview</h1>Updated {updated.toLocaleTimeString()} {retry}
+      </div>
+      {failed && (
+        <p role="alert">
+          Refresh failed. Showing the last successful snapshot.
+        </p>
+      )}
+      <section className="readouts">
+        <button onClick={() => go("Economy")}>
+          Simulation time
+          <strong>{clock.date.replace("T", " ").slice(0, 16)}</strong>
+          {clock.running ? clock.multiplier + "× speed" : "Paused"}
+        </button>
+        <button onClick={() => go("Roster")}>
+          Equipment<strong>{cars.size}</strong>
+          {layout.consists.length} consists
+        </button>
+        <button onClick={() => go("Freight")}>
+          Open orders<strong>{orders.length}</strong>Freight
+        </button>
+        <button onClick={() => go("Economy")}>
+          Low stock<strong>{low}</strong>
+          {inventory.length} active balances
+        </button>
+      </section>
+      <section>
+        {heading("Recorded locations", "Track layout")}
+        {layout.locations.length ? (
+          <>
+            <p>
+              Counts reflect manual records. They cannot confirm track
+              occupancy.
+            </p>
+            <Diagram layout={layout} select={() => go("Track layout")} />
+          </>
+        ) : (
+          <button onClick={() => go("Track layout")}>
+            Add your first location
+          </button>
+        )}
+      </section>
+      <div className="overviewGrid">
+        <section>
+          {heading("Switching list", "Freight")}
+          {orders.length === 0 && "No open orders."}
+          {orders.map((o) => (
+            <div key={o.id}>
+              <strong>
+                {cars.get(o.carId) ?? "Car"} · {o.cargo}
+              </strong>
+              {o.supplier} → {o.customer}
+              <b>
+                {o.stage}
+                {o.remaining > 0
+                  ? " · " + o.remaining + " simulated min left"
+                  : ["loading", "unloading"].includes(o.stage)
+                    ? " · Ready to confirm"
+                    : ""}
+              </b>
+            </div>
+          ))}
+        </section>
+        <section>
+          {heading("Inventory", "Economy")}
+          {!inventory.length && "No active inventory balances."}
+          {inventory.map((s) => (
+            <div key={[s.industryId, s.commodityId, s.direction].join(":")}>
+              <strong>
+                {s.industry} · {s.commodity}
+              </strong>
+              <progress
+                aria-label={s.industry + " " + s.commodity}
+                max={s.capacity}
+                value={s.quantity}
+              />
+              {format(s.quantity)} / {format(s.capacity)} {s.unit} ·{" "}
+              {s.direction}
+              {s.demand > 0 && (
+                <b>
+                  Low stock · Replenish {format(s.demand)} {s.unit}
+                </b>
+              )}
+            </div>
+          ))}
+        </section>
+        <section>
+          {heading("Recent movements", "Movements")}
+          {!moves.length && "No movements recorded."}
+          {moves.slice(0, 4).map((m) => (
+            <div key={m.seq}>
+              <strong>
+                {m.label}
+                {m.consistName && " · " + m.consistName}
+              </strong>
+              {m.origin} → {m.destination}
+              <time>{new Date(m.recordedAt).toLocaleString()}</time>
+            </div>
+          ))}
+        </section>
+        <section>
+          {heading("Recent deliveries", "Freight")}
+          {!receipts.length && "No confirmed deliveries."}
+          {receipts.slice(0, 4).map((r) => (
+            <div key={r.id}>
+              <strong>
+                {r.car} · {r.cargo}
+              </strong>
+              {r.origin} → {r.destination}
+              <time>{r.date} · simulation time</time>
+            </div>
+          ))}
+        </section>
+        <section>
+          {heading("Named consists", "Consists")}
+          {!layout.consists.length && "No consists assembled."}
+          {layout.consists.map((c) => (
+            <div key={c.id}>
+              <strong>{c.name}</strong>
+              {c.members.map((id) => cars.get(id) ?? "Unknown").join(" · ")}
+            </div>
+          ))}
+        </section>
+      </div>
+    </div>
+  );
+}
