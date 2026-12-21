@@ -70,3 +70,9 @@ The server serializes edits and group moves on the consist revision. One transac
 Each industry uses a layout location as its service point. Several industries can share a siding. A location named or typed as an industry is still just a location until an operator defines the business. Commodity UUIDs link producers and consumers independently of display names.
 
 An industry edit replaces both commodity lists within one transaction. Revision checks reject stale changes. Deleting the industry removes its links while retaining its location and commodities. Referenced commodities and service points are protected. These definitions describe potential traffic without assigning cars, reserving routes or simulating inventory.
+
+## Optional economy
+
+One simulation row per installation serializes clock commands and inventory edits. A Go worker checks for completed simulated minutes while the server is running. The database wall clock supplies elapsed time. Pausing preserves partial minutes. A single transaction updates each enabled balance, the clock and its wall-time anchor. Default startup pauses at the last committed tick. With offline progression enabled, an already running clock catches up from that anchor. A paused clock never catches up.
+
+Each industry input or output may have a separate inventory. Stock is kept in sixtieths of a unit so minute increments preserve three-decimal hourly rates exactly. Rates are independent, with no recipe constraints or implicit commodity transfers. A low consumer balance yields a suggested replenishment quantity, never an automatic order. No hardware timing depends on simulation time.

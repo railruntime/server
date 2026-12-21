@@ -20,4 +20,7 @@ var consists string
 //go:embed 006_industries.sql
 var industries string
 
-var Roster = Initial + details + photo + layout + consists + industries
+//go:embed 007_economy.sql
+var economy string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy

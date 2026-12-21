@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/railruntime/server/internal/economy"
 	"github.com/railruntime/server/internal/httpapi"
 	"github.com/railruntime/server/internal/roster"
 	"github.com/railruntime/server/migrations"
@@ -41,6 +42,13 @@ func run() error {
 	if _, err = db.Exec(ctx, migrations.Roster); err != nil {
 		return err
 	}
+	sim := economy.Store{DB: db}
+	if err = sim.Tick(ctx, economy.Change{Action: "startup"}); err != nil {
+		return err
+	}
+	worker, cancelWorker := context.WithCancel(ctx)
+	defer cancelWorker()
+	go sim.Run(worker)
 	addr := os.Getenv("LISTEN_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8080"

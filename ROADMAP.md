@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Persist an optional simulation clock, bounded inventory balances and reorder demand.
 - [x] Manage industry definitions and see potential shipments by commodity.
 - [x] Persist industries, service points and their commodity inputs and outputs.
 - [x] Assemble, reorder, move and disband named consists from the browser.

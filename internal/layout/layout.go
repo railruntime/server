@@ -93,7 +93,7 @@ func (s Store) Read(ctx context.Context) (m Map, err error) {
 		if e != nil {
 			return e
 		}
-		m.Commodities, e = rows[Commodity](ctx, tx, "SELECT id,name,revision FROM commodity ORDER BY lower(name)")
+		m.Commodities, e = rows[Commodity](ctx, tx, "SELECT unit,id,name,revision FROM commodity ORDER BY lower(name)")
 		if e != nil {
 			return e
 		}

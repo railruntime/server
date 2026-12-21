@@ -10,6 +10,7 @@ import (
 )
 
 type Commodity struct {
+	Unit     string `json:"unit"`
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Revision int64  `json:"revision"`
@@ -41,6 +42,9 @@ func catalogError(err error) error {
 		case "23505":
 			return Conflict("That commodity name or industry at this location already exists.")
 		case "23503":
+			if db.ConstraintName == "configured_flow" {
+				return Conflict("Remove the inventory settings in Economy before removing this flow or industry.")
+			}
 			return Conflict("Remove this commodity from its industries before deleting it.")
 		}
 	}
@@ -49,19 +53,28 @@ func catalogError(err error) error {
 
 func (s Store) SaveCommodity(ctx context.Context, id string, c Commodity) (Commodity, error) {
 	c.Name = strings.TrimSpace(c.Name)
+	c.Unit = strings.TrimSpace(c.Unit)
+	if !valid(c.Unit, 24) {
+		return c, Invalid("Use up to 24 characters for the unit.")
+	}
+	if c.Unit == "" && id == "" {
+		c.Unit = "units"
+	}
 	if c.Name == "" || !valid(c.Name, 80) {
 		return c, Invalid("Enter a commodity name up to 80 characters.")
 	}
 	var err error
 	if id == "" {
-		err = s.DB.QueryRow(ctx, "INSERT INTO commodity(railroad_id,name) SELECT id,$1 FROM railroad RETURNING id,revision", c.Name).Scan(&c.ID, &c.Revision)
+		err = s.DB.QueryRow(ctx, "INSERT INTO commodity(railroad_id,name,unit) SELECT id,$1,$2 FROM railroad RETURNING id,revision", c.Name, c.Unit).Scan(&c.ID, &c.Revision)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return c, Conflict("Create a railroad first.")
 		}
 	} else {
-		err = s.DB.QueryRow(ctx, "UPDATE commodity SET name=$2,revision=revision+1 WHERE id::text=$1 AND revision=$3 RETURNING id,revision", id, c.Name, c.Revision).Scan(&c.ID, &c.Revision)
+		err = s.DB.QueryRow(ctx, `UPDATE commodity SET name=$2,unit=coalesce(nullif($4,''),unit),revision=revision+1
+ WHERE id::text=$1 AND revision=$3 AND ($4='' OR unit=$4 OR NOT EXISTS(SELECT FROM inventory WHERE commodity_id=commodity.id))
+ RETURNING id,revision,unit`, id, c.Name, c.Revision, c.Unit).Scan(&c.ID, &c.Revision, &c.Unit)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return c, staleCatalog
+			return c, Conflict("Refresh the catalog. Units cannot change while inventory is configured.")
 		}
 	}
 	return c, catalogError(err)
@@ -93,17 +106,22 @@ func (s Store) SaveIndustry(ctx context.Context, id string, i Industry) (Industr
 			if err != nil {
 				return err
 			}
-			if _, err = tx.Exec(ctx, "DELETE FROM industry_flow WHERE industry_id=$1", i.ID); err != nil {
+			if _, err = tx.Exec(ctx, `DELETE FROM industry_flow WHERE industry_id=$1 AND NOT (
+ (direction='produces' AND commodity_id::text=ANY($2::text[])) OR
+ (direction='consumes' AND commodity_id::text=ANY($3::text[])))`, i.ID, i.Produces, i.Consumes); err != nil {
 				return err
 			}
 		}
 		for direction, ids := range map[string][]string{"produces": i.Produces, "consumes": i.Consumes} {
-			tag, err := tx.Exec(ctx, `INSERT INTO industry_flow(industry_id,commodity_id,direction)
- SELECT $1,id,$2 FROM commodity WHERE id::text=ANY($3::text[])`, i.ID, direction, ids)
+			var count int
+			err := tx.QueryRow(ctx, `WITH added AS (
+ INSERT INTO industry_flow(industry_id,commodity_id,direction)
+ SELECT $1,id,$2 FROM commodity WHERE id::text=ANY($3::text[]) ON CONFLICT DO NOTHING)
+ SELECT count(*) FROM commodity WHERE id::text=ANY($3::text[])`, i.ID, direction, ids).Scan(&count)
 			if err != nil {
 				return err
 			}
-			if tag.RowsAffected() != int64(len(ids)) {
+			if count != len(ids) {
 				return Invalid("Select existing commodities only once per list.")
 			}
 		}

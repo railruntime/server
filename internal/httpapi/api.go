@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 
+	"github.com/railruntime/server/internal/economy"
 	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/roster"
 )
@@ -20,11 +21,16 @@ func send(w http.ResponseWriter, status int, v any) {
 }
 func result(w http.ResponseWriter, status int, v any, err error) {
 	var invalid roster.Invalid
+	var simError economy.Invalid
 	var bad layout.Invalid
 	var conflict layout.Conflict
 	switch {
 	case err == nil:
 		send(w, status, v)
+	case errors.As(err, &simError):
+		send(w, 400, err.Error())
+	case errors.Is(err, economy.Conflict):
+		send(w, 409, err.Error())
 	case errors.As(err, &bad):
 		send(w, 400, err.Error())
 	case errors.As(err, &conflict):
@@ -67,6 +73,30 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 func routes(s roster.Store, assets http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	layoutRoutes(mux, layout.Store{DB: s.DB})
+	sim := economy.Store{DB: s.DB}
+	mux.HandleFunc("GET /api/economy", func(w http.ResponseWriter, r *http.Request) {
+		state, err := sim.Read(r.Context())
+		result(w, 200, state, err)
+	})
+	mux.HandleFunc("POST /api/economy/clock", func(w http.ResponseWriter, r *http.Request) {
+		var cmd economy.Change
+		if !decode(w, r, &cmd) {
+			return
+		}
+		switch cmd.Action {
+		case "settings", "pause", "resume", "advance":
+			result(w, 200, "Updated", sim.Tick(r.Context(), cmd))
+		default:
+			send(w, 400, "Unknown clock action.")
+		}
+	})
+	mux.HandleFunc("PUT /api/economy/inventory", func(w http.ResponseWriter, r *http.Request) {
+		var in economy.Setting
+		if !decode(w, r, &in) {
+			return
+		}
+		result(w, 200, "Updated", sim.Configure(r.Context(), in))
+	})
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		if s.DB.Ping(r.Context()) != nil {
 			send(w, 503, "Unavailable")

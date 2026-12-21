@@ -504,6 +504,59 @@ paths:
       responses:
         '200': {description: Deleted}
         default: {$ref: '#/components/responses/Error'}
+  /api/economy:
+    get:
+      summary: Read the simulation clock and inventory in one snapshot
+      responses:
+        '200':
+          description: Current state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  clock: {$ref: '#/components/schemas/SimulationClock'}
+                  stocks:
+                    type: array
+                    items: {$ref: '#/components/schemas/Inventory'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/economy/clock:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, action]
+              properties:
+                revision: {type: integer, format: int64}
+                action: {type: string, enum: [advance, resume, pause, settings]}
+                minutes: {type: integer, minimum: 1, maximum: 525600}
+                multiplier: {type: integer, minimum: 1, maximum: 1440}
+                date: {type: string, example: '1954-01-01T08:00'}
+                offline: {type: boolean}
+      responses:
+        '200': {description: Updated}
+        default: {$ref: '#/components/responses/Error'}
+  /api/economy/inventory:
+    put:
+      summary: Configure or remove an inventory while paused
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Inventory'
+                - type: object
+                  required: [revision, industryId, commodityId, direction]
+                  properties:
+                    revision: {type: integer, format: int64}
+                    remove: {type: boolean}
+      responses:
+        '200': {description: Updated}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
@@ -572,10 +625,37 @@ components:
         revision:
           type: integer
           format: int64
+    SimulationClock:
+      type: object
+      properties:
+        date: {type: string, description: Simulated local date and time to the minute}
+        running: {type: boolean}
+        offline: {type: boolean}
+        multiplier: {type: integer, minimum: 1, maximum: 1440}
+        revision: {type: integer, format: int64}
+    Inventory:
+      type: object
+      properties:
+        industryId: {type: string, format: uuid}
+        commodityId: {type: string, format: uuid}
+        direction: {type: string, enum: [produces, consumes]}
+        enabled: {type: boolean}
+        quantity: {type: number, description: Omit when updating to preserve exact stock}
+        capacity: {type: number}
+        rate: {type: number, description: Units per simulated hour}
+        threshold: {type: number}
+        target: {type: number}
+        industry: {type: string, readOnly: true}
+        commodity: {type: string, readOnly: true}
+        location: {type: string, readOnly: true}
+        unit: {type: string, readOnly: true}
+        demand: {type: number, readOnly: true}
+        configured: {type: boolean, readOnly: true}
     Commodity:
       type: object
       required: [name]
       properties:
+        unit: {type: string, maxLength: 24, default: units}
         id: {type: string, format: uuid, readOnly: true}
         name: {type: string, minLength: 1, maxLength: 80}
         revision: {type: integer, format: int64, description: Required for updates}
