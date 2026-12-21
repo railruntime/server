@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Integration test using two disposable databases on a dedicated test cluster.
+set -euo pipefail
+[[ ${RAILRUNTIME_TEST_CLUSTER:-} == yes ]] || { echo 'Set RAILRUNTIME_TEST_CLUSTER=yes only on a disposable cluster.' >&2; exit 1; }
+work=$(mktemp -d)
+export PGDATABASE=rr_test_${RANDOM}_$$
+target=${PGDATABASE}_restored
+createdb --maintenance-db=postgres "$PGDATABASE"
+cleanup() {
+  dropdb --maintenance-db=postgres "$PGDATABASE"
+  if [[ -f "$work/restored" ]]; then dropdb --maintenance-db=postgres "$target"; fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
+for sql in migrations/*.sql; do psql -Xq -v ON_ERROR_STOP=1 -f "$sql"; done
+psql -Xq -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO railroad(name,advance_minutes) VALUES ('Valley',45);
+INSERT INTO location(railroad_id,name,kind,x,y) SELECT id,'Mine','Industry',1,1 FROM railroad;
+INSERT INTO equipment(railroad_id,kind,road_number,photo,photo_version,location_id)
+SELECT railroad_id,'Hopper','002',decode('00ff01','hex'),gen_random_uuid(),id FROM location;
+INSERT INTO movement(equipment_id,label,origin,destination,note) SELECT id,'002','Yard','Mine','test' FROM equipment;
+INSERT INTO location(railroad_id,name,kind,x,y) SELECT id,'Plant','Industry',2,1 FROM railroad;
+INSERT INTO track(name,a,b) SELECT 'Branch',a.id,b.id FROM location a,location b WHERE a.name='Mine' AND b.name='Plant';
+INSERT INTO commodity(railroad_id,name) SELECT id,'Coal' FROM railroad;
+INSERT INTO industry(location_id,name) SELECT id,name FROM location;
+INSERT INTO industry_flow SELECT i.id,c.id,CASE WHEN i.name='Mine' THEN 'produces' ELSE 'consumes' END FROM industry i,commodity c;
+INSERT INTO inventory SELECT industry_id,commodity_id,direction,true,200,6000,1,0,0 FROM industry_flow;
+INSERT INTO car_capacity SELECT e.id,c.id,70,15,10 FROM equipment e,commodity c;
+INSERT INTO freight(car_id,commodity_id,supplier,customer,amount,stage,ready_at)
+SELECT car_id,commodity_id,a.id,b.id,70,'loading',105 FROM car_capacity,industry a,industry b WHERE a.name='Mine' AND b.name='Plant';
+INSERT INTO freight_receipt VALUES (nextval('freight_id_seq'),'002','Coal','Mine','Plant',now());
+UPDATE simulation SET running=true, offline=true, elapsed_minutes=90;
+SQL
+archive=$work/snapshot
+scripts/railroad --native backup "$archive"
+reject() { if scripts/railroad --native "$@"; then echo "Unexpected success: $*" >&2; exit 1; fi; }
+reject backup "$archive"
+reject restore "$archive" "$PGDATABASE"
+cp -r "$archive" "$work/bad"
+printf x >> "$work/bad/railroad.dump"
+reject restore "$work/bad" "$target"
+scripts/railroad --native restore "$archive" "$target"
+touch "$work/restored"
+query() { psql -XAt -v ON_ERROR_STOP=1 -d "$1" -c "$2"; }
+[[ $(query "$PGDATABASE" 'SELECT running FROM simulation') == t ]]
+[[ $(query "$target" 'SELECT running,offline,elapsed_minutes FROM simulation') == 'f|t|90' ]]
+[[ $(query "$target" "SELECT r.name,advance_minutes,encode(photo,'hex'),l.name FROM railroad r JOIN equipment e ON r.id=e.railroad_id JOIN location l ON l.id=e.location_id") == 'Valley|45|00ff01|Mine' ]]
+[[ $(query "$target" 'SELECT count(*) FROM freight_receipt') == 1 ]]
+[[ $(query "$target" "SELECT nextval('movement_seq_seq')") == 2 ]]
+[[ $(query "$target" "SELECT nextval('freight_id_seq'),stage,ready_at-elapsed_minutes FROM freight,simulation") == '3|loading|15' ]]
+[[ $(query "$target" "SELECT sum(quantity60)::int FROM inventory") == 12000 ]]
+echo 'Backup round trip passed'

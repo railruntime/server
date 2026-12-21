@@ -4,6 +4,8 @@ services:
     environment:
       POSTGRES_USER: railruntime
       POSTGRES_DB: railruntime
+      PGDATABASE: ${RAILRUNTIME_DB:-railruntime}
+      PGUSER: railruntime
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - railroad-data:/var/lib/postgresql
@@ -20,7 +22,7 @@ services:
     environment:
       LISTEN_ADDR: ":8080"
       RAILRUNTIME_PASSWORD: ${RAILRUNTIME_PASSWORD:?Set RAILRUNTIME_PASSWORD in .env}
-      DATABASE_URL: "host=db user=railruntime dbname=railruntime sslmode=disable"
+      DATABASE_URL: "host=db user=railruntime dbname=${RAILRUNTIME_DB:-railruntime} sslmode=disable"
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
       - "127.0.0.1:8080:8080"

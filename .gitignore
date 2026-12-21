@@ -2,3 +2,6 @@
 /web/dist/
 /railruntime
 .env
+
+/backups/
+*.dump

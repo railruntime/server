@@ -82,3 +82,9 @@ Each industry input or output may have a separate inventory. Stock is kept in si
 A capacity represents compatibility between a specific car and commodity. The planner uses enabled flows at distinct service points. Each pass reserves one available car, bounded by capacity, unreserved supply and outstanding demand. Cars already spotted at the source take priority. Rechecking balances after each allocation prevents overbooking. This greedy policy makes no route or schedule guarantees.
 
 Generation and transfers serialize on the simulation row. Automatic planning defaults off. A monotonically increasing count of simulated minutes drives handling deadlines independently of calendar edits. The operator starts loading, confirms the load to debit the supplier, records movement, starts unloading and confirms delivery to credit the customer. Transactions couple each balance update to its stage change. Delivery archives a receipt and releases the car. A handling car blocks recorded moves for its entire consist. No freight action commands hardware.
+
+## Backup and recovery
+
+A host-side Bash command runs PostgreSQL tools inside the Compose database container or against a native cluster. Database creation and archive execution stay outside the HTTP service. PostgreSQL custom archives capture a consistent online snapshot including schema, data, identity sequences and triggers. This avoids maintaining a second serialization format for each domain.
+
+Backup publishes a SHA-256 checksum after reading the archive back. Restore checks that checksum and decodes the archive before creating a fresh database from template0. The import runs in one transaction. A separate transaction pauses the simulation and reports record counts before the operator explicitly selects the copy. The stored simulation date and elapsed minutes preserve remaining handling times. Neither command changes the active server configuration. Regular recovery drills remain necessary.

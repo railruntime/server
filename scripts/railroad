@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Run from the repository root. Never restore into an existing database.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+
+die() { echo "$*" >&2; exit 1; }
+usage() { die "Usage: scripts/railroad [--native] backup DIRECTORY | restore DIRECTORY NEW_DATABASE"; }
+
+client=(docker compose exec -T db)
+if [[ ${1:-} == --native ]]; then
+  shift
+  client=()
+fi
+pg() { "${client[@]}" "$@"; }
+valid_name() { [[ $1 =~ ^[a-z][a-z0-9_]{0,62}$ ]] || die "Use a lowercase database name starting with a letter (letters, digits and underscores, up to 63 characters)."; }
+
+case ${1:-} in
+  backup)
+    [[ $# == 2 ]] || usage
+    if (( ${#client[@]} )); then
+      source_db=$(pg printenv PGDATABASE)
+    else
+      source_db=${PGDATABASE:?Set PGDATABASE to the dedicated RailRuntime database}
+    fi
+    valid_name "$source_db"
+    pg psql -X -v ON_ERROR_STOP=1 -d "$source_db" -Atc 'SELECT count(*) FROM public.simulation' | grep -qx 1 || die "Expected an initialized RailRuntime database."
+    mkdir -- "$2"
+    cd_path=$(realpath -- "$2")
+    pg pg_dump --format=custom --dbname="$source_db" > "$cd_path/railroad.dump"
+    pg pg_restore --file=/dev/null < "$cd_path/railroad.dump"
+    (cd -- "$cd_path" && sha256sum railroad.dump > SHA256SUMS)
+    echo "Saved $source_db in $cd_path"
+    ;;
+  restore)
+    [[ $# == 3 ]] || usage
+    valid_name "$3"
+    cd_path=$(realpath -- "$2")
+    [[ -f "$cd_path/railroad.dump" && -f "$cd_path/SHA256SUMS" ]] || die "Incomplete backup."
+    actual=$(cd -- "$cd_path" && sha256sum railroad.dump)
+    [[ $actual == "$(cat "$cd_path/SHA256SUMS")" ]] || die "Backup checksum mismatch."
+    pg pg_restore --file=/dev/null < "$cd_path/railroad.dump"
+    pg createdb --maintenance-db=postgres --template=template0 "$3"
+    echo "Created $3. Leave the server on its original database until recovery succeeds."
+    pg pg_restore --single-transaction --no-owner --no-privileges --dbname="$3" < "$cd_path/railroad.dump"
+    pg psql -X -v ON_ERROR_STOP=1 -d "$3" <<'SQL'
+BEGIN;
+DO $$
+BEGIN
+  UPDATE public.simulation SET running=false, last_tick=now(),revision=revision+1;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Missing simulation clock'; END IF;
+END $$;
+SELECT name FROM public.railroad;
+SELECT (SELECT count(*) FROM public.equipment) AS equipment,
+       (SELECT count(*) FROM public.location) AS locations,
+       (SELECT count(*) FROM public.movement) AS movements,
+       (SELECT count(*) FROM public.freight) AS orders,
+       (SELECT count(*) FROM public.freight_receipt) AS deliveries;
+COMMIT;
+SQL
+    echo "Restored $3 with the clock paused. The server configuration is unchanged."
+    ;;
+  *) usage ;;
+esac
