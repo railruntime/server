@@ -67,7 +67,7 @@ export function Industries({ layout, refresh, showLayout }: Props) {
   const names = new Map(commodities.map((c) => [c.id, c.name]));
   async function write(
     resource: Resource,
-    entry: Commodity | undefined,
+    entry: Commodity | Industry | undefined,
     body?: object,
   ) {
     if (busy) return;
@@ -148,6 +148,7 @@ export function Industries({ layout, refresh, showLayout }: Props) {
               e.preventDefault();
               void write("commodities", commodity, {
                 name: new FormData(e.currentTarget).get("name"),
+                unit: new FormData(e.currentTarget).get("unit"),
               });
             }}
           >
@@ -159,6 +160,16 @@ export function Industries({ layout, refresh, showLayout }: Props) {
                 defaultValue={commodity?.name}
                 maxLength={80}
                 placeholder="Coal"
+              />
+            </label>
+            <label>
+              Measurement unit
+              <input
+                name="unit"
+                maxLength={24}
+                defaultValue={commodity?.unit ?? "units"}
+                placeholder="tons"
+                required
               />
             </label>
             <div className="actions">
@@ -175,7 +186,7 @@ export function Industries({ layout, refresh, showLayout }: Props) {
           {commodities.map((c) => (
             <div className="item" key={c.id}>
               <div>
-                <strong>{c.name}</strong>
+                <strong>{c.name}</strong> · {c.unit}
                 <div className="meta">
                   Produced by{" "}
                   {industries.filter((i) => i.produces.includes(c.id)).length} ·

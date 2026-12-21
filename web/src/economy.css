@@ -1,0 +1,131 @@
+.clockFace,
+.clockActions,
+.advance,
+.stockTitle,
+.stockTools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.clock {
+  padding: 0;
+}
+.clockFace {
+  background: #202831;
+  color: #fff;
+  padding: 26px;
+}
+.clockFace b {
+  color: #f9aa63;
+}
+.simTime {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  font-size: 42px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.simTime small {
+  margin: 0;
+  font-size: 18px;
+  color: #f9aa63;
+}
+.secondary {
+  background: #384452;
+  color: white;
+}
+.secondary:hover {
+  background: #505d6b;
+}
+.advance,
+.clock > .meta,
+.clock .stack {
+  margin: 22px 26px;
+}
+.clock .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.advance {
+  justify-content: flex-start;
+  align-items: end;
+}
+.advance input {
+  max-width: 240px;
+}
+.stockTools {
+  margin: 0 0 18px;
+}
+.stockTools button {
+  margin: 0;
+}
+.stockGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.stock {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.stockTitle {
+  margin-bottom: 14px;
+}
+.stockTitle span {
+  font-weight: 600;
+  font-size: 13px;
+  color: #485462;
+}
+.balance {
+  margin-top: 20px;
+}
+.balance strong {
+  font-size: 26px;
+}
+.stock progress {
+  width: 100%;
+  height: 16px;
+  accent-color: #b55a18;
+}
+.demand {
+  margin-top: 12px;
+  background: #ffead5;
+  color: #853c08;
+  padding: 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.stock .actions {
+  gap: 8px;
+  align-items: center;
+}
+@media (max-width: 740px) {
+  .stockGrid,
+  .clock .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stock,
+  .clockFace {
+    padding: 18px;
+  }
+  .clockActions button {
+    font-size: 14px;
+    padding: 0 10px;
+  }
+  .advance,
+  .clock .stack {
+    margin: 16px;
+  }
+  .clockActions {
+    gap: 6px;
+  }
+  .stock .coords {
+    flex-wrap: wrap;
+  }
+  .stock .coords label {
+    min-width: 108px;
+  }
+}

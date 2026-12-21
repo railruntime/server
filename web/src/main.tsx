@@ -15,6 +15,7 @@ import "./style.css";
 import { request } from "./request";
 import { LayoutEditor, type Layout } from "./layout";
 import "./layout.css";
+import { Economy } from "./economy";
 import { Industries } from "./industries";
 import { Consists } from "./consists";
 import { Movements } from "./movements";
@@ -422,6 +423,7 @@ function App() {
                 "Consists",
                 "Movements",
                 "Industries",
+                "Economy",
               ].map((name) => (
                 <button
                   key={name}
@@ -447,6 +449,9 @@ function App() {
                 refresh={refreshLayout}
                 equipment={data.equipment}
               />
+            )}
+            {page === "Economy" && (
+              <Economy showIndustries={() => setPage("Industries")} />
             )}
             {page === "Industries" && layout && (
               <Industries

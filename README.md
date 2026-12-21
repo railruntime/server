@@ -70,6 +70,21 @@ Use **Edit consist** to rename, detach or add members. Detach equipment before m
 
 Open **Industries** and add a commodity such as Coal. In **Track layout**, create the locations where cars will be spotted. Return to **Industries**, add Summit Mine at its siding and select Coal under **Produces**. Add Valley Power at its own service point and select Coal under **Consumes**.
 
-**Potential shipments** now pairs Summit Mine with Valley Power. Each pair represents a possible shipment based on matching commodities. Track connectivity, available stock and customer demand are not evaluated yet. The application creates no freight orders automatically.
+**Potential shipments** now pairs Summit Mine with Valley Power. Each pair represents a possible shipment based on matching commodities. This list does not evaluate connectivity or availability. The optional Economy screen calculates inventory and low-stock demand separately. The application creates no freight orders automatically.
 
 Use the pencil to change names, service points or commodity lists. Several industries may use one location. Remove industry links before deleting a commodity or location. Deleting an industry retains its service point and the commodity catalog.
+
+## Run an optional economy
+
+Leave **Economy** untouched for a roster-only railroad. The simulation starts paused with no configured inventories. Existing industries continue to work.
+
+1. In **Industries**, set a measurement unit for Coal, such as tons. Choose it before adding inventory. Changing units does not convert quantities.
+2. In **Economy**, configure the mine's output with a capacity of 500, starting stock of 100 and production of 10 per simulated hour.
+3. Configure the plant's input with a capacity of 250, starting stock of 54 and consumption of 4 per hour. Set the reorder threshold to 50 and target to 200.
+4. Advance 60 minutes. The mine should show 110 tons and the plant 50. The plant needs 150 tons to reach its target. This is a suggestion. No shipment or transfer occurs automatically.
+
+**Clock settings** lets you set the calendar and a whole-number multiplier from 1× through 1440×. Changing the displayed date does not recalculate stock. Use **Advance** for manual operation or **Resume** for real-time or accelerated operation. Advance processes whole simulated minutes. Inventory stops at zero or capacity. Each input and output runs independently. Amounts and rates accept up to three decimal places.
+
+While running, the clock continues after the browser closes. Pause at the end of an operating session. By default the server restarts paused at the last saved tick. Enable offline progression to count downtime and resume a previously running clock on startup. The simulated calendar has no time zone or daylight saving adjustments.
+
+Pause before editing inventory. Leave **Set stock** blank to keep the exact balance. Disable an inventory to preserve its settings without processing it. To remove an industry link or change a commodity's unit, first remove the affected inventories. Removal permanently discards those balances and settings. No simulation setting affects hardware controls.

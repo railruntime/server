@@ -11,8 +11,13 @@ export type Consist = {
   revision: number;
   members: string[];
 };
-export type Commodity = { id: string; name: string; revision: number };
-export type Industry = Commodity & {
+export type Commodity = {
+  id: string;
+  name: string;
+  revision: number;
+  unit: string;
+};
+export type Industry = Omit<Commodity, "unit"> & {
   locationId: string;
   produces: string[];
   consumes: string[];
