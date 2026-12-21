@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/roster"
 	"github.com/railruntime/server/migrations"
 	"image"
@@ -113,6 +114,7 @@ func TestPersistence(t *testing.T) {
 		t.Fatal(before)
 	}
 	id := before.Equipment[0].ID
+	exerciseLayout(t, h, id)
 	checkMethod(t, h, "PUT", "equipment/"+id, `{"kind":"Boxcar","roadNumber":"2026","reportingMark":"PRR","manufacturer":"Lionel","classification":"Double door","notes":"New wheels"}`, 200)
 	checkMethod(t, h, "PUT", "equipment/"+id, `{"kind":"","roadNumber":"0204"}`, 400)
 	checkMethod(t, h, "PUT", "equipment/"+id, `{"kind":"Boxcar","roadNumber":"2026","notes":"`+strings.Repeat("a", 2001)+`"}`, 400)
@@ -150,6 +152,16 @@ func TestPersistence(t *testing.T) {
 	if after := read(h); !reflect.DeepEqual(before, after) {
 		t.Fatal(after)
 	}
+	state := parse[layout.Map](t, check(t, h, "layout", "", 200))
+	found := false
+	for _, pos := range state.Positions {
+		if pos.EquipmentID == id && pos.LocationID != "" && pos.Revision == 4 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal(state)
+	}
 	if photo := check(t, h, path+"/photo", "", 200); !bytes.Equal(photo, buf.Bytes()) {
 		t.Fatal("photo changed")
 	}
@@ -160,6 +172,9 @@ func TestPersistence(t *testing.T) {
 	}
 	checkMethod(t, h, "PUT", path, payload(buf.Bytes()), 200)
 	checkMethod(t, h, "DELETE", path, "", 200)
+	if len(parse[[]layout.Movement](t, check(t, h, "movements", "", 200))) != 4 {
+		t.Fatal("history lost")
+	}
 	check(t, h, path+"/photo", "", 404)
 	checkMethod(t, h, "DELETE", "equipment/"+id, "", 404)
 	checkMethod(t, h, "PUT", "equipment/"+id, `{"kind":"Hopper","roadNumber":"2026"}`, 404)

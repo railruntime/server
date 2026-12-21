@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 
+	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/roster"
 )
 
@@ -19,9 +20,17 @@ func send(w http.ResponseWriter, status int, v any) {
 }
 func result(w http.ResponseWriter, status int, v any, err error) {
 	var invalid roster.Invalid
+	var bad layout.Invalid
+	var conflict layout.Conflict
 	switch {
 	case err == nil:
 		send(w, status, v)
+	case errors.As(err, &bad):
+		send(w, 400, err.Error())
+	case errors.As(err, &conflict):
+		send(w, 409, err.Error())
+	case errors.Is(err, layout.Missing):
+		send(w, 404, err.Error())
 	case errors.As(err, &invalid):
 		send(w, 400, err.Error())
 	case errors.Is(err, roster.ErrNotFound):
@@ -53,6 +62,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 }
 func routes(s roster.Store, assets http.Handler) http.Handler {
 	mux := http.NewServeMux()
+	layoutRoutes(mux, layout.Store{DB: s.DB})
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		if s.DB.Ping(r.Context()) != nil {
 			send(w, 503, "Unavailable")

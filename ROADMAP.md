@@ -1,6 +1,7 @@
 # First demo — A local roster
 
 ## Now
+- [x] Store layout connectivity, manual locations and a persistent movement journal.
 
 - [x] Record and search marks, manufacturers, locomotive classes, car subtypes and notes.
 - [x] Attach, view, replace and remove one local equipment photo.

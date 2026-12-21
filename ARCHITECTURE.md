@@ -52,3 +52,9 @@ Create a railroad, add a locomotive and a hopper, reject a blank road number, re
 ## Equipment photos
 
 The equipment write accepts an optional base64 image and saves it in the same statement as the other fields. A missing photo field preserves the stored bytes. An empty string clears them. Roster responses include a photo version, and authenticated browsers fetch the original bytes separately on demand. Database backups include the images.
+
+## Layout and recorded movements
+
+The single railroad has a graph of locations and undirected track links. Grid coordinates control the drawing only. A named parallel track can share endpoints. Crossings have no connectivity unless they share a location. Locations with links or assigned equipment cannot be deleted.
+
+Each manual move locks the equipment row, checks its position revision, increments it and appends an observation in one PostgreSQL transaction. The empty location ID means unknown. The log keeps a snapshot of equipment and location names even after deletion. Corrections are new observations. Manual transfers can cross disconnected tracks. Neither the layout nor the journal proves occupancy, grants routes or sends hardware commands.

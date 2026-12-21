@@ -161,10 +161,302 @@ paths:
               schema: {type: string, format: binary}
         '404': {description: No photo available}
         default: {$ref: '#/components/responses/Error'}
+  /api/layout:
+    get:
+      summary: Read the layout and last manually recorded positions
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - locations
+                - tracks
+                - positions
+                properties:
+                  locations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Location'
+                  tracks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Track'
+                  positions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Position'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/locations:
+    post:
+      summary: Create Location
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Location'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Location'
+  /api/locations/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    put:
+      summary: Update Location
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Location'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Location'
+    delete:
+      summary: Delete Location
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /api/tracks:
+    post:
+      summary: Create Track
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Track'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Track'
+  /api/tracks/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    put:
+      summary: Update Track
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Track'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Track'
+    delete:
+      summary: Delete Track
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /api/movements:
+    post:
+      summary: Record an observation using the current position revision
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: string
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - equipmentId
+              - destination
+              - revision
+              properties:
+                equipmentId:
+                  type: string
+                  format: uuid
+                destination:
+                  type: string
+                  description: Location UUID or empty string for Unknown
+                revision:
+                  type: integer
+                  format: int64
+                note:
+                  type: string
+                  maxLength: 500
+    get:
+      summary: Read up to 50 entries newest first
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Movement'
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - in: query
+        name: equipmentId
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: before
+        schema:
+          type: integer
+          format: int64
 components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
+    Location:
+      type: object
+      required:
+      - id
+      - name
+      - kind
+      - x
+      - y
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 80
+        kind:
+          type: string
+          maxLength: 40
+        x:
+          type: integer
+          minimum: 1
+          maximum: 100
+        y:
+          type: integer
+          minimum: 1
+          maximum: 100
+    Track:
+      type: object
+      required:
+      - id
+      - name
+      - a
+      - b
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 80
+        a:
+          type: string
+          format: uuid
+        b:
+          type: string
+          format: uuid
+    Position:
+      type: object
+      required:
+      - equipmentId
+      - locationId
+      - revision
+      properties:
+        equipmentId:
+          type: string
+          format: uuid
+        locationId:
+          type: string
+          description: Location UUID or empty string for Unknown
+        revision:
+          type: integer
+          format: int64
+    Movement:
+      type: object
+      required:
+      - seq
+      - equipmentId
+      - label
+      - origin
+      - destination
+      - source
+      - note
+      - recordedAt
+      properties:
+        seq:
+          type: integer
+          format: int64
+        equipmentId:
+          type: string
+          format: uuid
+        label:
+          type: string
+        origin:
+          type: string
+        destination:
+          type: string
+        source:
+          type: string
+        note:
+          type: string
+          maxLength: 500
+        recordedAt:
+          type: string
+          format: date-time
     Equipment:
       type: object
       required: [id, kind, roadNumber]
