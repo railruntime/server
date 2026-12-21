@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Manage railroad identity, operating defaults, freight planning and clock preferences in Settings.
 - [x] Open on a railroad overview with recorded positions, simulation time, freight, inventory and recent activity.
 - [x] Configure car compatibility and follow a switching list through confirmed delivery.
 - [x] Reserve carloads against demand, time loading and unloading, and post confirmed transfers.

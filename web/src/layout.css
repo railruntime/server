@@ -6,10 +6,12 @@
   gap: 12px;
 }
 .views {
+  column-gap: 5px;
   margin: 18px 0 32px;
   border-bottom: 1px solid #d6d5cd;
 }
 .views button {
+  padding-inline: 10px;
   border-radius: 0;
   background: transparent;
   color: #545f6c;

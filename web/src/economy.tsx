@@ -33,15 +33,19 @@ export const format = (v: number) =>
   v.toLocaleString(undefined, { maximumFractionDigits: 3 });
 
 function ClockPanel({
+  advanceMinutes,
+  open,
   clock,
   busy,
   write,
 }: {
+  advanceMinutes: number;
+  open: boolean;
   clock: Clock;
   busy: boolean;
   write: Write;
 }) {
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState(open);
   const date = new Date(clock.date + "Z");
   return (
     <section className="clock">
@@ -167,7 +171,8 @@ function ClockPanel({
               required
               min="1"
               max="525600"
-              defaultValue="60"
+              key={advanceMinutes}
+              defaultValue={advanceMinutes}
             />
           </label>
           <button disabled={busy}>
@@ -365,7 +370,13 @@ function StockPanel({
   );
 }
 
-export function Economy({ showIndustries }: { showIndustries: () => void }) {
+export function Economy({
+  showIndustries,
+  advanceMinutes,
+}: {
+  advanceMinutes: number;
+  showIndustries?: () => void;
+}) {
   const [state, setState] = useState<Snapshot>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -412,11 +423,15 @@ export function Economy({ showIndustries }: { showIndustries: () => void }) {
   }
   return (
     <>
-      <h1>Economy</h1>
-      <p>
-        Run an operating session or advance by hand. Only enabled inventories
-        change.
-      </p>
+      {showIndustries && (
+        <>
+          <h1>Economy</h1>
+          <p>
+            Run an operating session or advance by hand. Only enabled
+            inventories change.
+          </p>
+        </>
+      )}
       {error && (
         <div role="alert">
           {error} <button onClick={() => void load()}>Refresh</button>
@@ -426,47 +441,56 @@ export function Economy({ showIndustries }: { showIndustries: () => void }) {
       {state && (
         <>
           <ClockPanel
+            advanceMinutes={advanceMinutes}
+            open={!showIndustries}
             clock={state.clock}
             busy={busy}
             write={(body) => write(false, body)}
           />
-          <div className="stockTools">
-            <h2>
-              Industry inventories{" "}
-              <em>{state.stocks.filter((s) => s.enabled).length} enabled</em>
-            </h2>
-            <button
-              className="cancel"
-              disabled={busy}
-              onClick={() => void load()}
-            >
-              Refresh
-            </button>
-          </div>
-          {!state.stocks.length ? (
-            <section>
-              <p>
-                Define a commodity and link it to a producer or consumer first.
-              </p>
-              <button onClick={showIndustries}>Open industries</button>
-            </section>
-          ) : (
-            <div className="stockGrid">
-              {state.stocks.map((s) => (
-                <StockPanel
-                  key={
-                    s.industryId +
-                    s.commodityId +
-                    s.direction +
-                    state.clock.revision
-                  }
-                  stock={s}
-                  running={state.clock.running}
-                  busy={busy}
-                  write={(body) => write(true, body)}
-                />
-              ))}
-            </div>
+          {showIndustries && (
+            <>
+              <div className="stockTools">
+                <h2>
+                  Industry inventories{" "}
+                  <em>
+                    {state.stocks.filter((s) => s.enabled).length} enabled
+                  </em>
+                </h2>
+                <button
+                  className="cancel"
+                  disabled={busy}
+                  onClick={() => void load()}
+                >
+                  Refresh
+                </button>
+              </div>
+              {!state.stocks.length ? (
+                <section>
+                  <p>
+                    Define a commodity and link it to a producer or consumer
+                    first.
+                  </p>
+                  <button onClick={showIndustries}>Open industries</button>
+                </section>
+              ) : (
+                <div className="stockGrid">
+                  {state.stocks.map((s) => (
+                    <StockPanel
+                      key={
+                        s.industryId +
+                        s.commodityId +
+                        s.direction +
+                        state.clock.revision
+                      }
+                      stock={s}
+                      running={state.clock.running}
+                      busy={busy}
+                      write={(body) => write(true, body)}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </>
       )}

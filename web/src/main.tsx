@@ -22,7 +22,7 @@ import { Industries } from "./industries";
 import { Consists } from "./consists";
 import { Movements } from "./movements";
 
-type Railroad = { id: string; name: string };
+import { Settings, type Railroad } from "./settings";
 export type Equipment = {
   photoVersion: string;
   id: string;
@@ -230,7 +230,8 @@ function App() {
   }, []);
   const railroad = data?.railroad;
   useEffect(() => {
-    if (railroad && page !== "Overview") void refreshLayout();
+    if (railroad && page !== "Settings" && page !== "Overview")
+      void refreshLayout();
   }, [railroad?.id, page, data?.equipment.length]);
   const names = new Map(layout?.locations.map((l) => [l.id, l.name]));
   const places = new Map(
@@ -428,6 +429,7 @@ function App() {
                 "Industries",
                 "Economy",
                 "Freight",
+                "Settings",
               ].map((name) => (
                 <button
                   key={name}
@@ -443,14 +445,27 @@ function App() {
                 </button>
               ))}
             </nav>
-            {page !== "Overview" && layoutError && (
+            {page !== "Settings" && page !== "Overview" && layoutError && (
               <p role="alert">{layoutError}</p>
             )}
-            {page !== "Overview" &&
+            {page !== "Settings" &&
+              page !== "Overview" &&
               !layout &&
               !layoutError &&
               page !== "Roster" && <section>Loading layout…</section>}
             {page === "Overview" && <Overview go={setPage} />}
+            {page === "Settings" && (
+              <Settings
+                railroad={railroad}
+                saved={(next) =>
+                  setData((current) =>
+                    current?.railroad?.id === next.id
+                      ? { ...current, railroad: next }
+                      : current,
+                  )
+                }
+              />
+            )}
             {page === "Track layout" && layout && (
               <LayoutEditor
                 layout={layout}
@@ -460,6 +475,7 @@ function App() {
             )}
             {page === "Freight" && layout && (
               <Freight
+                defaults={railroad}
                 equipment={data.equipment}
                 layout={layout}
                 refresh={refreshLayout}
@@ -475,7 +491,10 @@ function App() {
               />
             )}
             {page === "Economy" && (
-              <Economy showIndustries={() => setPage("Industries")} />
+              <Economy
+                advanceMinutes={railroad.advanceMinutes}
+                showIndustries={() => setPage("Industries")}
+              />
             )}
             {page === "Industries" && layout && (
               <Industries

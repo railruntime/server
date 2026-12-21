@@ -78,6 +78,12 @@ Open **Industries** and add a commodity such as Coal. In **Track layout**, creat
 
 Use the pencil to change names, service points or commodity lists. Several industries may use one location. Remove industry links before deleting a commodity or location. Deleting an industry retains its service point and the commodity catalog.
 
+## Configure the railroad
+
+Open **Settings** to rename the railroad or set shared defaults. **Save defaults** stores the name and three whole-minute values in PostgreSQL. Manual advances start at 60 minutes and accept 1–525600. New car capacities start at 15 minutes for loading and 10 for unloading. Each accepts 0–525600, with zero allowing immediate confirmation. Operators can override these values for each advance or capacity. Changes leave existing capacities, orders and balances intact.
+
+The server checks the railroad revision when saving defaults. Reload other open tabs to pick up changes. The freight planning switch saves immediately and uses the same planner as **Freight**. Clock settings save separately and use the same simulation as **Economy**. Pause before editing the clock.
+
 ## Run an optional economy
 
 Leave **Economy** untouched for a roster-only railroad. The simulation starts paused with no configured inventories. Existing industries continue to work.

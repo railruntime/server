@@ -38,6 +38,10 @@ export type Board = {
   receipts: Receipt[];
 };
 type Props = {
+  defaults: Pick<
+    import("./settings").Railroad,
+    "loadMinutes" | "unloadMinutes"
+  >;
   layout: Layout;
   equipment: Equipment[];
   move: (car: string) => void;
@@ -50,7 +54,14 @@ const steps = {
   loaded: ["Start unloading", "unload"],
   unloading: ["Confirm delivery", "deliver"],
 };
-export function Freight({ layout, equipment, move, clock, refresh }: Props) {
+export function Freight({
+  defaults,
+  layout,
+  equipment,
+  move,
+  clock,
+  refresh,
+}: Props) {
   const [board, setBoard] = useState<Board>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -356,7 +367,9 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
                       min="0"
                       max="525600"
                       required
-                      defaultValue={profile?.loadMinutes ?? 15}
+                      defaultValue={
+                        profile?.loadMinutes ?? defaults.loadMinutes
+                      }
                     />
                   </label>
                   <label>
@@ -367,7 +380,9 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
                       min="0"
                       max="525600"
                       required
-                      defaultValue={profile?.unloadMinutes ?? 10}
+                      defaultValue={
+                        profile?.unloadMinutes ?? defaults.unloadMinutes
+                      }
                     />
                   </label>
                 </div>
