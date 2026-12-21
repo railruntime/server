@@ -25,7 +25,7 @@ Vite builds the browser assets. Go embeds and serves them locally, including sty
 | Record | Proposed fields | Reason |
 |---|---|---|
 | Railroad | UUID, name | The first screen manages one railroad. An explicit owner keeps its roster together. |
-| Equipment | UUID, railroad ID, type, road number | One roster can show locomotives and freight cars together. Keep road numbers as text so 0204 stays intact. |
+| Equipment | UUID, railroad ID, type, road number, reporting mark, manufacturer, classification and notes | One roster can show locomotives and freight cars together. Keep road numbers as text so 0204 stays intact. |
 
 Start with a required type such as locomotive or hopper. Allow the road number to recur on different equipment. Use the UUID in links and references. Enforce ownership with a PostgreSQL foreign key. Leave tags, positions and assignments out of the first schema.
 
@@ -37,7 +37,7 @@ Start with a required type such as locomotive or hopper. Allow the road number t
 - `migrations/` tracks PostgreSQL schema changes.
 - `web/` holds the React and TypeScript project.
 
-The demo uses Go’s standard HTTP library, pgx and an embedded idempotent SQL schema. Each write is a single atomic SQL statement. Introduce versioned upgrades when the schema changes. Keep the handler layer thin so future device events can reuse operations without calling the web API.
+The demo uses Go’s standard HTTP library, pgx and an embedded idempotent SQL schema. Each write is a single atomic SQL statement. Apply numbered, idempotent SQL scripts in order on startup. Existing records keep their UUIDs. Keep the handler layer thin so future device events can reuse operations without calling the web API.
 
 ## Future live operation
 

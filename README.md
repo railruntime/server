@@ -2,6 +2,8 @@
 
 Create one railroad, add locomotives and rolling stock, and search by type or road number. Use the pencil action to edit a record in place. The trash action permanently deletes only the selected equipment after confirmation. There is no undo. The Go server embeds the React interface and saves the roster in PostgreSQL. After installation it runs without internet access or connected hardware.
 
+Expand **Equipment details** to add optional reporting marks, manufacturers, locomotive classes or car subtypes, and notes. Search covers these fields. Existing records start with empty details.
+
 One operator password protects the roster. Keep the HTTP service on loopback and use an SSH tunnel for remote access. The UI files and health check are public. There are no individual accounts or roles.
 
 ## Docker Compose

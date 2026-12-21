@@ -14,7 +14,15 @@ import {
 import "./style.css";
 
 type Railroad = { id: string; name: string };
-type Equipment = { id: string; kind: string; roadNumber: string };
+type Equipment = {
+  id: string;
+  kind: string;
+  roadNumber: string;
+  reportingMark: string;
+  manufacturer: string;
+  classification: string;
+  notes: string;
+};
 type Roster = { railroad: Railroad | null; equipment: Equipment[] };
 
 async function request<T>(
@@ -38,6 +46,97 @@ async function request<T>(
   if (!response.ok)
     throw Error(typeof data === "string" ? data : "Request failed");
   return data;
+}
+const kinds = [
+  "Locomotive",
+  "Hopper",
+  "Boxcar",
+  "Flatcar",
+  "Tank car",
+  "Gondola",
+  "Caboose",
+  "Passenger car",
+  "Refrigerator car",
+  "Covered hopper",
+  "Autorack",
+  "Intermodal car",
+  "Other",
+];
+function EquipmentFields({ item }: { item?: Equipment }) {
+  const [kind, setKind] = useState(item?.kind ?? "Locomotive");
+  const loco = kind === "Locomotive";
+  return (
+    <>
+      <label>
+        Equipment type
+        <select
+          name="kind"
+          value={kind}
+          onChange={(e) => setKind(e.target.value)}
+        >
+          {[...new Set([...kinds, kind])].map((k) => (
+            <option key={k}>{k}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Road number
+        <input
+          name="roadNumber"
+          defaultValue={item?.roadNumber}
+          placeholder="e.g. 0204"
+          required
+          maxLength={32}
+        />
+      </label>
+      <details className="details" open={Boolean(item)}>
+        <summary>Equipment details</summary>
+        <div className="fields">
+          <label>
+            Reporting mark
+            <input
+              name="reportingMark"
+              maxLength={16}
+              placeholder="e.g. PRR"
+              defaultValue={item?.reportingMark}
+            />
+          </label>
+          <label>
+            Manufacturer
+            <input
+              name="manufacturer"
+              maxLength={100}
+              placeholder="e.g. Lionel"
+              defaultValue={item?.manufacturer}
+            />
+          </label>
+          <label>
+            {loco ? "Locomotive class" : "Car subtype"}
+            <input
+              key={String(loco)}
+              name="classification"
+              maxLength={80}
+              placeholder={loco ? "e.g. K4s" : "e.g. Three-bay"}
+              defaultValue={
+                item && (item.kind === "Locomotive") === loco
+                  ? item.classification
+                  : ""
+              }
+            />
+          </label>
+          <label className="wide">
+            Notes
+            <textarea
+              name="notes"
+              rows={3}
+              maxLength={2000}
+              defaultValue={item?.notes}
+            />
+          </label>
+        </div>
+      </details>
+    </>
+  );
 }
 function App() {
   const [data, setData] = useState<Roster>();
@@ -92,7 +191,15 @@ function App() {
   const railroad = data?.railroad;
   const rows =
     data?.equipment.filter((e) =>
-      (e.kind + " " + e.roadNumber)
+      [
+        e.kind,
+        e.reportingMark,
+        e.roadNumber,
+        e.manufacturer,
+        e.classification,
+        e.notes,
+      ]
+        .join(" ")
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
     ) ?? [];
@@ -102,7 +209,7 @@ function App() {
       saving ||
       !window.confirm(
         "Permanently delete " +
-          item.kind +
+          [item.kind, item.reportingMark].filter(Boolean).join(" ") +
           " " +
           item.roadNumber +
           " from the roster? This cannot be undone.",
@@ -249,34 +356,7 @@ function App() {
             <section className="entry">
               <h2>{editing ? "Edit equipment" : "Add equipment"}</h2>
               <form key={editing?.id ?? "add"} onSubmit={submit}>
-                <label>
-                  Equipment type
-                  <select name="kind" defaultValue={editing?.kind}>
-                    {[
-                      "Locomotive",
-                      "Hopper",
-                      "Boxcar",
-                      "Flatcar",
-                      "Tank car",
-                      "Gondola",
-                      "Caboose",
-                      "Passenger car",
-                      "Other",
-                    ].map((k) => (
-                      <option key={k}>{k}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Road number
-                  <input
-                    name="roadNumber"
-                    defaultValue={editing?.roadNumber}
-                    placeholder="e.g. 0204"
-                    required
-                    maxLength={32}
-                  />
-                </label>
+                <EquipmentFields item={editing} />{" "}
                 <button disabled={saving}>
                   {editing ? (
                     "Save changes"
@@ -322,7 +402,7 @@ function App() {
                   <thead>
                     <tr>
                       <th>Equipment type</th>
-                      <th>Road number</th>
+                      <th>Mark / number</th>
                       <th>Actions</th>
                     </tr>
                   </thead>
@@ -336,8 +416,23 @@ function App() {
                             <Container />
                           )}
                           {e.kind}
+                          <div className="meta">
+                            {[e.classification, e.manufacturer]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
+                          {e.notes && (
+                            <details className="notes">
+                              <summary>Notes</summary>
+                              <div>{e.notes}</div>
+                            </details>
+                          )}
                         </td>
-                        <td>{e.roadNumber}</td>
+                        <td>
+                          {[e.reportingMark, e.roadNumber]
+                            .filter(Boolean)
+                            .join(" ")}
+                        </td>
                         <td>
                           <div className="actions">
                             <button

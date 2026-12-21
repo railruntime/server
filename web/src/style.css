@@ -293,3 +293,55 @@ td:last-child {
 .actions {
   flex-wrap: wrap;
 }
+.entry form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.entry form button {
+  grid-column: 1/-1;
+  justify-self: start;
+}
+.details,
+.wide {
+  grid-column: 1/-1;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding-top: 16px;
+}
+summary {
+  cursor: pointer;
+  color: #91430d;
+  font-weight: 600;
+  font-size: 14px;
+}
+textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  resize: vertical;
+  border: 1px solid #bfc4c8;
+  border-radius: 8px;
+  padding: 12px;
+  font: 400 16px system-ui;
+}
+.meta,
+.notes {
+  font: 14px system-ui;
+  color: #535b63;
+  white-space: pre-wrap;
+}
+.meta:not(:empty),
+.notes {
+  margin-top: 6px;
+}
+@media (max-width: 700px) {
+  .entry form,
+  .fields {
+    grid-template-columns: 1fr;
+  }
+  .entry form button {
+    width: 100%;
+  }
+}

@@ -95,6 +95,10 @@ paths:
               properties:
                 kind: {type: string, minLength: 1, maxLength: 48}
                 roadNumber: {type: string, minLength: 1, maxLength: 32}
+                reportingMark: {type: string, maxLength: 16}
+                manufacturer: {type: string, maxLength: 100}
+                classification: {type: string, maxLength: 80}
+                notes: {type: string, maxLength: 2000}
       responses:
         '201':
           description: Equipment added
@@ -123,6 +127,10 @@ paths:
               properties:
                 kind: {type: string, minLength: 1, maxLength: 48}
                 roadNumber: {type: string, minLength: 1, maxLength: 32}
+                reportingMark: {type: string, maxLength: 16}
+                manufacturer: {type: string, maxLength: 100}
+                classification: {type: string, maxLength: 80}
+                notes: {type: string, maxLength: 2000}
       responses:
         '200':
           description: Equipment updated
@@ -142,6 +150,10 @@ components:
         id: {type: string, format: uuid}
         kind: {type: string}
         roadNumber: {type: string}
+        reportingMark: {type: string, maxLength: 16}
+        manufacturer: {type: string, maxLength: 100}
+        classification: {type: string, maxLength: 80}
+        notes: {type: string, maxLength: 2000}
   responses:
     Error:
       description: Error message

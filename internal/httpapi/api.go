@@ -39,7 +39,11 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		send(w, 415, "Expected JSON.")
 		return false
 	}
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	limit := int64(4096)
+	if _, ok := v.(*roster.Fields); ok {
+		limit = 32 << 10
+	}
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()
 	if d.Decode(v) != nil || d.Decode(new(any)) != io.EOF {
 		send(w, 400, "Invalid request.")
@@ -69,19 +73,19 @@ func routes(s roster.Store, assets http.Handler) http.Handler {
 		result(w, 201, v, err)
 	})
 	mux.HandleFunc("POST /api/equipment", func(w http.ResponseWriter, r *http.Request) {
-		var body struct{ Kind, RoadNumber string }
+		var body roster.Fields
 		if !decode(w, r, &body) {
 			return
 		}
-		v, err := s.Add(r.Context(), body.Kind, body.RoadNumber)
+		v, err := s.Add(r.Context(), body)
 		result(w, 201, v, err)
 	})
 	mux.HandleFunc("PUT /api/equipment/{id}", func(w http.ResponseWriter, r *http.Request) {
-		var body struct{ Kind, RoadNumber string }
+		var body roster.Fields
 		if !decode(w, r, &body) {
 			return
 		}
-		v, err := s.Update(r.Context(), r.PathValue("id"), body.Kind, body.RoadNumber)
+		v, err := s.Update(r.Context(), r.PathValue("id"), body)
 		result(w, 200, v, err)
 	})
 	mux.HandleFunc("DELETE /api/equipment/{id}", func(w http.ResponseWriter, r *http.Request) {

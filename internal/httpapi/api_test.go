@@ -110,9 +110,14 @@ func TestPersistence(t *testing.T) {
 		t.Fatal(before)
 	}
 	id := before.Equipment[0].ID
-	checkMethod(t, h, "PUT", "equipment/"+id, `{"kind":"Boxcar","roadNumber":"2026"}`, 200)
+	checkMethod(t, h, "PUT", "equipment/"+id, `{"kind":"Boxcar","roadNumber":"2026","reportingMark":"PRR","manufacturer":"Lionel","classification":"Double door","notes":"New wheels"}`, 200)
 	checkMethod(t, h, "PUT", "equipment/"+id, `{"kind":"","roadNumber":"0204"}`, 400)
+	checkMethod(t, h, "PUT", "equipment/"+id, `{"kind":"Boxcar","roadNumber":"2026","notes":"`+strings.Repeat("a", 2001)+`"}`, 400)
 	updated := read(h)
+	item := updated.Equipment[0]
+	if item.ReportingMark != "PRR" || item.Manufacturer != "Lionel" || item.Classification != "Double door" || item.Notes != "New wheels" {
+		t.Fatal(item)
+	}
 	if updated.Equipment[0].ID != id || updated.Equipment[0].Kind != "Boxcar" || updated.Equipment[0].Number != "2026" || updated.Equipment[1] != before.Equipment[1] {
 		t.Fatal(updated)
 	}
