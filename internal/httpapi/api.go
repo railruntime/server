@@ -35,7 +35,7 @@ func result(w http.ResponseWriter, status int, v any, err error) {
 		send(w, 400, err.Error())
 	case errors.Is(err, roster.ErrNotFound):
 		send(w, 404, err.Error())
-	case errors.Is(err, roster.ErrExists), errors.Is(err, roster.ErrMissing):
+	case errors.Is(err, roster.ErrMember), errors.Is(err, roster.ErrExists), errors.Is(err, roster.ErrMissing):
 		send(w, 409, err.Error())
 	default:
 		log.Printf("database: %v", err)
@@ -51,6 +51,9 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	limit := int64(4096)
 	if _, ok := v.(*roster.Input); ok {
 		limit = 7 << 20
+	}
+	if _, ok := v.(*layout.Consist); ok {
+		limit = 1 << 20
 	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()

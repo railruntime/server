@@ -57,28 +57,28 @@ func checkMethod(t *testing.T, h http.Handler, method, path, body string, status
 	return w.Body.Bytes()
 }
 
-func TestPersistence(t *testing.T) {
+func database(t *testing.T) func() (*pgxpool.Pool, http.Handler) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("set TEST_DATABASE_URL to run PostgreSQL integration test")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	defer cancel()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	t.Cleanup(cancel)
 	admin, err := pgxpool.New(ctx, dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
+	t.Cleanup(admin.Close)
 	schema := fmt.Sprintf("roster_test_%d", time.Now().UnixNano())
 	if _, err = admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
+	t.Cleanup(func() {
 		if _, err := admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE"); err != nil {
 			t.Error(err)
 		}
-	}()
-	open := func() (*pgxpool.Pool, http.Handler) {
+	})
+	return func() (*pgxpool.Pool, http.Handler) {
 		cfg := admin.Config()
 		cfg.ConnConfig.RuntimeParams["search_path"] = schema
 		db, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -91,6 +91,9 @@ func TestPersistence(t *testing.T) {
 		}
 		return db, routes(roster.Store{DB: db}, http.NotFoundHandler())
 	}
+}
+func TestPersistence(t *testing.T) {
+	open := database(t)
 	read := func(h http.Handler) roster.Roster {
 		var r roster.Roster
 		if err := json.Unmarshal(check(t, h, "roster", "", 200), &r); err != nil {
@@ -187,6 +190,8 @@ func TestSession(t *testing.T) {
 	const password = "example-only-123456"
 	h := New(roster.Store{}, http.NotFoundHandler(), password)
 	check(t, h, "roster", "", 401)
+	check(t, h, "consists", "{}", 401)
+	check(t, h, "consists/test/movements", "{}", 401)
 	check(t, h, "equipment/test/photo", "", 401)
 	checkMethod(t, h, "DELETE", "equipment/test", "", 401)
 	checkMethod(t, h, "PUT", "equipment/test", "", 401)

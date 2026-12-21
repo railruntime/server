@@ -34,6 +34,8 @@ type Position struct {
 	Revision    int64  `json:"revision"`
 }
 type Movement struct {
+	ConsistName string    `json:"consistName"`
+	BatchID     string    `json:"batchId"`
 	Seq         int64     `json:"seq"`
 	EquipmentID string    `json:"equipmentId"`
 	Label       string    `json:"label"`
@@ -44,6 +46,7 @@ type Movement struct {
 	RecordedAt  time.Time `json:"recordedAt"`
 }
 type Map struct {
+	Consists  []Consist  `json:"consists"`
 	Locations []Location `json:"locations"`
 	Tracks    []Track    `json:"tracks"`
 	Positions []Position `json:"positions"`
@@ -80,6 +83,11 @@ func (s Store) Read(ctx context.Context) (m Map, err error) {
 			return e
 		}
 		m.Tracks, e = rows[Track](ctx, tx, "SELECT id,name,a,b FROM track ORDER BY name,id")
+		if e != nil {
+			return e
+		}
+		m.Consists, e = rows[Consist](ctx, tx, `SELECT c.id,c.name,array_agg(m.equipment_id::text ORDER BY m.ordinal),c.revision
+ FROM consist c JOIN consist_member m ON c.id=m.consist_id GROUP BY c.id ORDER BY lower(c.name)`)
 		if e != nil {
 			return e
 		}
@@ -166,6 +174,13 @@ func (s Store) Record(ctx context.Context, in Move) error {
 		if err != nil {
 			return check(err)
 		}
+		var assigned bool
+		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM consist_member WHERE equipment_id=$1)", in.EquipmentID).Scan(&assigned); err != nil {
+			return err
+		}
+		if assigned {
+			return Conflict("Move the whole consist or detach this member first.")
+		}
 		if revision != *in.Revision {
 			return Conflict("Another move was recorded. Refresh before continuing.")
 		}
@@ -189,7 +204,7 @@ func (s Store) Record(ctx context.Context, in Move) error {
 	})
 }
 func (s Store) History(ctx context.Context, id string, before int64) ([]Movement, error) {
-	r, err := s.DB.Query(ctx, `SELECT seq,equipment_id,label,origin,destination,source,note,recorded_at FROM movement
+	r, err := s.DB.Query(ctx, `SELECT consist_name,coalesce(batch_id::text,''),seq,equipment_id,label,origin,destination,source,note,recorded_at FROM movement
  WHERE ($1='' OR equipment_id::text=$1) AND ($2::bigint=0 OR seq<$2) ORDER BY seq DESC LIMIT 50`, id, before)
 	if err != nil {
 		return nil, err

@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -141,8 +142,14 @@ func (s Store) Update(ctx context.Context, id string, in Input) (Equipment, erro
 	return e, err
 }
 
+var ErrMember = errors.New("Detach this equipment from its consist before deleting it.")
+
 func (s Store) Delete(ctx context.Context, id string) error {
 	tag, err := s.DB.Exec(ctx, "DELETE FROM equipment WHERE id::text=$1", id)
+	var db *pgconn.PgError
+	if errors.As(err, &db) && db.Code == "23503" {
+		return ErrMember
+	}
 	if err != nil {
 		return err
 	}

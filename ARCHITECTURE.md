@@ -58,3 +58,9 @@ The equipment write accepts an optional base64 image and saves it in the same st
 The single railroad has a graph of locations and undirected track links. Grid coordinates control the drawing only. A named parallel track can share endpoints. Crossings have no connectivity unless they share a location. Locations with links or assigned equipment cannot be deleted.
 
 Each manual move locks the equipment row, checks its position revision, increments it and appends an observation in one PostgreSQL transaction. The empty location ID means unknown. The log keeps a snapshot of equipment and location names even after deletion. Corrections are new observations. Manual transfers can cross disconnected tracks. Neither the layout nor the journal proves occupancy, grants routes or sends hardware commands.
+
+## Consists
+
+A consist has a stable ID, a revision and an ordered list of equipment IDs. An equipment ID can appear in at most one consist. Assembly requires matching recorded positions, including an all-unknown group. It does not change any position. Disbanding deletes only membership and the consist definition.
+
+The server serializes edits and group moves on the consist revision. One transaction updates all member positions and appends a row per member with a shared batch UUID, timestamp and snapshot of the consist name. A failed write rolls back the entire move. Individual moves and roster deletion require detaching the member first. No locomotive or minimum train length is required to record a group of cars.

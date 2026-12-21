@@ -14,4 +14,7 @@ var photo string
 //go:embed 004_layout.sql
 var layout string
 
-var Roster = Initial + details + photo + layout
+//go:embed 005_consists.sql
+var consists string
+
+var Roster = Initial + details + photo + layout + consists

@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Store ordered consists and record all member movements atomically.
 - [x] Record moves from the roster, clear unknown positions and review the journal.
 - [x] Draw and edit locations and track connections on a schematic grid.
 - [x] Store layout connectivity, manual locations and a persistent movement journal.

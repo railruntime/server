@@ -19,6 +19,14 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 		if pair.status == 200 {
 			suffix = "/{id}"
 		}
+		m.HandleFunc(pair.pattern+"/api/consists"+suffix, func(w http.ResponseWriter, r *http.Request) {
+			var c layout.Consist
+			if !decode(w, r, &c) {
+				return
+			}
+			v, err := s.SaveConsist(r.Context(), r.PathValue("id"), c)
+			result(w, pair.status, v, err)
+		})
 		m.HandleFunc(pair.pattern+"/api/locations"+suffix, func(w http.ResponseWriter, r *http.Request) {
 			var l layout.Location
 			if !decode(w, r, &l) {
@@ -41,6 +49,21 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 			result(w, 200, "Deleted", s.Delete(r.Context(), r.PathValue("id"), resource == "tracks"))
 		})
 	}
+	m.HandleFunc("DELETE /api/consists/{id}", func(w http.ResponseWriter, r *http.Request) {
+		rev, err := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
+		if err != nil || rev < 1 {
+			send(w, 400, "Current revision required.")
+			return
+		}
+		result(w, 200, "Disbanded", s.Disband(r.Context(), r.PathValue("id"), rev))
+	})
+	m.HandleFunc("POST /api/consists/{id}/movements", func(w http.ResponseWriter, r *http.Request) {
+		var move layout.TrainMove
+		if !decode(w, r, &move) {
+			return
+		}
+		result(w, 201, "Recorded", s.MoveConsist(r.Context(), r.PathValue("id"), move))
+	})
 	m.HandleFunc("POST /api/movements", func(w http.ResponseWriter, r *http.Request) {
 		var in layout.Move
 		if !decode(w, r, &in) {

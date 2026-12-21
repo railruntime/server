@@ -175,7 +175,11 @@ paths:
                 - locations
                 - tracks
                 - positions
+                - consists
                 properties:
+                  consists:
+                    type: array
+                    items: {$ref: '#/components/schemas/Consist'}
                   locations:
                     type: array
                     items:
@@ -357,6 +361,65 @@ paths:
         schema:
           type: integer
           format: int64
+  /api/consists:
+    post:
+      summary: Assemble equipment at the same recorded location
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Consist'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Consist'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/consists/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Rename or replace ordered membership using the current revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Consist'}
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Consist'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      summary: Disband without deleting equipment or history
+      parameters:
+        - {name: revision, in: query, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200': {description: Disbanded}
+        default: {$ref: '#/components/responses/Error'}
+  /api/consists/{id}/movements:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Record one manual location for the entire consist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [destination, revision]
+              properties:
+                destination: {type: string, description: Location UUID or empty string for Unknown}
+                revision: {type: integer, format: int64}
+                note: {type: string, maxLength: 500}
+      responses:
+        '201': {description: All equipment moved and journal entries recorded}
+        '409': {description: Stale revision}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
@@ -425,6 +488,19 @@ components:
         revision:
           type: integer
           format: int64
+    Consist:
+      type: object
+      required: [name, members]
+      properties:
+        id: {type: string, format: uuid, readOnly: true}
+        name: {type: string, maxLength: 80}
+        members:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: Equipment UUIDs in order from front to rear
+          items: {type: string, format: uuid}
+        revision: {type: integer, format: int64, description: Required for updates}
     Movement:
       type: object
       required:
@@ -437,6 +513,8 @@ components:
       - note
       - recordedAt
       properties:
+        batchId: {type: string, description: Shared UUID for a consist move or empty for individual moves}
+        consistName: {type: string, description: Name at movement time or empty}
         seq:
           type: integer
           format: int64
