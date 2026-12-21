@@ -130,6 +130,15 @@ func (s Store) Update(ctx context.Context, id string, in Input) (Equipment, erro
 	if err != nil {
 		return e, err
 	}
+	if e.Kind != "" {
+		var busy bool
+		if err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT FROM freight f JOIN equipment e ON e.id=f.car_id WHERE e.id::text=$1 AND e.kind<>$2)`, id, e.Kind).Scan(&busy); err != nil {
+			return e, err
+		}
+		if busy {
+			return e, ErrFreight
+		}
+	}
 	err = s.DB.QueryRow(ctx, `
  UPDATE equipment SET kind=$2,road_number=$3, reporting_mark=$4,manufacturer=$5,classification=$6,notes=$7,
  photo=CASE WHEN $8::bytea IS NULL THEN photo ELSE NULLIF($8::bytea,''::bytea) END,
@@ -142,12 +151,16 @@ func (s Store) Update(ctx context.Context, id string, in Input) (Equipment, erro
 	return e, err
 }
 
+var ErrFreight = errors.New("Complete or cancel this equipment’s freight assignment first.")
 var ErrMember = errors.New("Detach this equipment from its consist before deleting it.")
 
 func (s Store) Delete(ctx context.Context, id string) error {
 	tag, err := s.DB.Exec(ctx, "DELETE FROM equipment WHERE id::text=$1", id)
 	var db *pgconn.PgError
 	if errors.As(err, &db) && db.Code == "23503" {
+		if strings.HasPrefix(db.ConstraintName, "freight_") {
+			return ErrFreight
+		}
 		return ErrMember
 	}
 	if err != nil {

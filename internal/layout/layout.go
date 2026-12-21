@@ -114,6 +114,8 @@ func check(err error) error {
 	var db *pgconn.PgError
 	if errors.As(err, &db) {
 		switch db.Code {
+		case "P7001":
+			return Conflict("Finish loading or unloading before recording this move.")
 		case "23505":
 			return Conflict("That location name, grid position or track already exists.")
 		case "23503":

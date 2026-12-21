@@ -114,6 +114,14 @@ func (s Store) Configure(ctx context.Context, p Setting) error {
 		if tag.RowsAffected() == 0 {
 			return Conflict
 		}
+		var reserved bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM freight WHERE commodity_id::text=$1 AND
+ ((supplier::text=$2 AND $3='produces') OR (customer::text=$2 AND $3='consumes')))`, p.CommodityID, p.IndustryID, p.Direction).Scan(&reserved); err != nil {
+			return err
+		}
+		if reserved {
+			return Invalid("Complete or cancel outstanding freight orders for this inventory first.")
+		}
 		if p.Remove {
 			tag, err = tx.Exec(ctx, "DELETE FROM inventory WHERE industry_id::text=$1 AND commodity_id::text=$2 AND direction=$3", p.IndustryID, p.CommodityID, p.Direction)
 		} else {
@@ -140,11 +148,11 @@ func (s Store) Configure(ctx context.Context, p Setting) error {
 // The wall anchor and fractional minute are committed together with stock.
 func (s Store) Tick(ctx context.Context, cmd Change) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		var running, offline bool
+		var running, offline, autoFreight bool
 		var revision, remainder int64
 		var speed int
 		var anchor, now time.Time
-		err := tx.QueryRow(ctx, `SELECT running,offline,revision,multiplier,last_tick,remainder_us FROM simulation FOR UPDATE`).Scan(&running, &offline, &revision, &speed, &anchor, &remainder)
+		err := tx.QueryRow(ctx, `SELECT running,offline,revision,multiplier,last_tick,remainder_us,auto_freight FROM simulation FOR UPDATE`).Scan(&running, &offline, &revision, &speed, &anchor, &remainder, &autoFreight)
 		if err != nil {
 			return err
 		}
@@ -209,10 +217,15 @@ func (s Store) Tick(ctx context.Context, cmd Change) error {
 				return err
 			}
 		}
+		if minutes > 0 && autoFreight {
+			if _, err = generate(ctx, tx); err != nil {
+				return err
+			}
+		}
 		if !auto {
 			revision++
 		}
-		_, err = tx.Exec(ctx, `UPDATE simulation SET simulated_at=simulated_at+$1::bigint*interval '1 minute',
+		_, err = tx.Exec(ctx, `UPDATE simulation SET elapsed_minutes=elapsed_minutes+$1::bigint,simulated_at=simulated_at+$1::bigint*interval '1 minute',
  running=$2,offline=$3,multiplier=$4,last_tick=$5,remainder_us=$6,revision=$7`, minutes, running, offline, speed, now, remainder, revision)
 		return err
 	})

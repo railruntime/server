@@ -23,4 +23,7 @@ var industries string
 //go:embed 007_economy.sql
 var economy string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy
+//go:embed 008_freight.sql
+var freight string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight

@@ -42,6 +42,9 @@ func catalogError(err error) error {
 		case "23505":
 			return Conflict("That commodity name or industry at this location already exists.")
 		case "23503":
+			if db.ConstraintName == "car_capacity_commodity_id_fkey" {
+				return Conflict("Remove this commodity from car capacities first.")
+			}
 			if db.ConstraintName == "configured_flow" {
 				return Conflict("Remove the inventory settings in Economy before removing this flow or industry.")
 			}
@@ -71,10 +74,10 @@ func (s Store) SaveCommodity(ctx context.Context, id string, c Commodity) (Commo
 		}
 	} else {
 		err = s.DB.QueryRow(ctx, `UPDATE commodity SET name=$2,unit=coalesce(nullif($4,''),unit),revision=revision+1
- WHERE id::text=$1 AND revision=$3 AND ($4='' OR unit=$4 OR NOT EXISTS(SELECT FROM inventory WHERE commodity_id=commodity.id))
+ WHERE id::text=$1 AND revision=$3 AND ($4='' OR unit=$4 OR (NOT EXISTS(SELECT FROM inventory WHERE commodity_id=commodity.id) AND NOT EXISTS(SELECT FROM car_capacity WHERE commodity_id=commodity.id)))
  RETURNING id,revision,unit`, id, c.Name, c.Revision, c.Unit).Scan(&c.ID, &c.Revision, &c.Unit)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return c, Conflict("Refresh the catalog. Units cannot change while inventory is configured.")
+			return c, Conflict("Refresh the catalog. Remove related inventory and car capacities before changing units.")
 		}
 	}
 	return c, catalogError(err)
@@ -89,6 +92,9 @@ func (s Store) SaveIndustry(ctx context.Context, id string, i Industry) (Industr
 		return i, Invalid("Provide both lists and select at least one commodity.")
 	}
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT singleton FROM simulation FOR UPDATE"); err != nil {
+			return err
+		}
 		var location string
 		if err := tx.QueryRow(ctx, "SELECT id FROM location WHERE id::text=$1 FOR KEY SHARE", i.LocationID).Scan(&location); err != nil {
 			return err
@@ -98,6 +104,13 @@ func (s Store) SaveIndustry(ctx context.Context, id string, i Industry) (Industr
 				return err
 			}
 		} else {
+			var blocked bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM industry i JOIN freight f ON i.id IN (f.supplier,f.customer) WHERE i.id::text=$1 AND i.location_id::text<>$2)`, id, location).Scan(&blocked); err != nil {
+				return err
+			}
+			if blocked {
+				return Conflict("Finish active orders before changing the service point.")
+			}
 			err := tx.QueryRow(ctx, `UPDATE industry SET name=$1,location_id=$2,revision=revision+1
  WHERE id::text=$3 AND revision=$4 RETURNING id,revision`, i.Name, location, id, i.Revision).Scan(&i.ID, &i.Revision)
 			if errors.Is(err, pgx.ErrNoRows) {

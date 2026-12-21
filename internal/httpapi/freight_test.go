@@ -1,0 +1,101 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"github.com/railruntime/server/internal/economy"
+	"github.com/railruntime/server/internal/layout"
+	"github.com/railruntime/server/internal/roster"
+	"testing"
+)
+
+func TestFreight(t *testing.T) {
+	open := database(t)
+	db, h := open()
+	defer db.Close()
+	encode := func(v any) string {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	check(t, h, "railroad", `{"name":"Valley"}`, 201)
+	car := parse[roster.Equipment](t, check(t, h, "equipment", `{"kind":"Hopper","roadNumber":"0204"}`, 201))
+	engine := parse[roster.Equipment](t, check(t, h, "equipment", `{"kind":"Locomotive","roadNumber":"2026"}`, 201))
+	c := parse[layout.Commodity](t, check(t, h, "commodities", `{"name":"Coal","unit":"tons"}`, 201))
+	board := func() economy.Board { return parse[economy.Board](t, check(t, h, "freight", "", 200)) }
+	state := func() economy.State { return parse[economy.State](t, check(t, h, "economy", "", 200)) }
+	dispatch := func(action string, id int64, status int) {
+		check(t, h, "freight", encode(economy.Dispatch{Action: action, ID: id}), status)
+	}
+	advance := func(minutes int) {
+		check(t, h, "economy/clock", encode(economy.Change{Revision: state().Clock.Revision, Action: "advance", Minutes: minutes}), 200)
+	}
+	setup := func(name, dir string, x int, qty float64) string {
+		loc := parse[layout.Location](t, check(t, h, "locations", encode(layout.Location{Name: name, Kind: "Industry", X: x, Y: 1}), 201))
+		i := layout.Industry{Name: name, LocationID: loc.ID, Produces: []string{}, Consumes: []string{}}
+		if dir == "produces" {
+			i.Produces = []string{c.ID}
+		} else {
+			i.Consumes = []string{c.ID}
+		}
+		saved := parse[layout.Industry](t, check(t, h, "industries", encode(i), 201))
+		checkMethod(t, h, "PUT", "economy/inventory", encode(economy.Setting{IndustryID: saved.ID, CommodityID: c.ID, Direction: dir, Revision: state().Clock.Revision, Enabled: true, Capacity: 200, Quantity: &qty, Threshold: 25, Target: 110}), 200)
+		return loc.ID
+	}
+	a := setup("Mine", "produces", 1, 100)
+	b := setup("Plant", "consumes", 2, 20)
+	move := func(location string, rev int64, code int) {
+		check(t, h, "movements", encode(layout.Move{EquipmentID: car.ID, Destination: &location, Revision: &rev}), code)
+	}
+	capacity := economy.Capacity{CarID: engine.ID, CommodityID: c.ID, Capacity: 70, Load: 15, Unload: 10}
+	checkMethod(t, h, "PUT", "freight/capacity", encode(capacity), 400)
+	dispatch("generate", 0, 200)
+	if len(board().Orders) != 0 {
+		t.Fatal("assigned incompatible car")
+	}
+	capacity.CarID = car.ID
+	checkMethod(t, h, "PUT", "freight/capacity", encode(capacity), 200)
+	advance(1)
+	if len(board().Orders) != 0 {
+		t.Fatal("auto enabled by default")
+	}
+	dispatch("enable", 0, 200)
+	advance(1)
+	dispatch("disable", 0, 200)
+	dispatch("generate", 0, 200)
+	jobs := board().Orders
+	if len(jobs) != 1 || jobs[0].Cargo != "70 tons Coal" {
+		t.Fatal(jobs)
+	}
+	id := jobs[0].ID
+	checkMethod(t, h, "DELETE", "equipment/"+car.ID, "", 409)
+	dispatch("load", id, 400)
+	move(a, 0, 201)
+	dispatch("load", id, 200)
+	move(b, 1, 409)
+	dispatch("depart", id, 400)
+	advance(15)
+	dispatch("depart", id, 200)
+	dispatch("depart", id, 400)
+	dispatch("cancel", id, 400)
+	dispatch("unload", id, 400)
+	db.Close()
+	db, h = open()
+	defer db.Close()
+	if state().Stocks[0].Quantity != 30 || board().Orders[0].Stage != "loaded" {
+		t.Fatal(state())
+	}
+	move(b, 1, 201)
+	dispatch("unload", id, 200)
+	dispatch("deliver", id, 400)
+	advance(10)
+	if state().Stocks[1].Quantity != 20 {
+		t.Fatal("credited before confirmation")
+	}
+	dispatch("deliver", id, 200)
+	dispatch("deliver", id, 400)
+	if len(board().Receipts) != 1 || len(board().Orders) != 0 || state().Stocks[1].Quantity != 90 {
+		t.Fatal(board(), state())
+	}
+}

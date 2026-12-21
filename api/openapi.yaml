@@ -557,10 +557,91 @@ paths:
       responses:
         '200': {description: Updated}
         default: {$ref: '#/components/responses/Error'}
+  /api/freight:
+    get:
+      summary: Read active car assignments, capacities and recent receipts
+      responses:
+        '200':
+          description: Freight board
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  auto: {type: boolean}
+                  capacities: {type: array, items: {$ref: '#/components/schemas/CarCapacity'}}
+                  orders: {type: array, items: {$ref: '#/components/schemas/FreightOrder'}}
+                  receipts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: integer}
+                        car: {type: string}
+                        cargo: {type: string}
+                        origin: {type: string}
+                        destination: {type: string}
+                        date: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Generate assignments, toggle automatic planning or advance an order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [generate, enable, disable, load, depart, unload, deliver, cancel]}
+                id: {type: integer, format: int64, description: Order ID for order-specific actions}
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created: {type: integer}
+        default: {$ref: '#/components/responses/Error'}
+  /api/freight/capacity:
+    put:
+      summary: Set or remove compatibility for one car and commodity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CarCapacity'}
+      responses:
+        '200': {description: Updated}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
+    CarCapacity:
+      type: object
+      required: [carId, commodityId]
+      properties:
+        carId: {type: string, format: uuid}
+        commodityId: {type: string, format: uuid}
+        capacity: {type: number, minimum: 0.001, maximum: 1000000000}
+        loadMinutes: {type: integer, minimum: 0, maximum: 525600}
+        unloadMinutes: {type: integer, minimum: 0, maximum: 525600}
+        remove: {type: boolean}
+    FreightOrder:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        carId: {type: string, format: uuid}
+        cargo: {type: string}
+        supplier: {type: string}
+        customer: {type: string}
+        pickup: {type: string, format: uuid}
+        dropoff: {type: string, format: uuid}
+        stage: {type: string, enum: [assigned, loading, loaded, unloading]}
+        remaining: {type: integer, description: Simulated minutes until the next action}
     Location:
       type: object
       required:

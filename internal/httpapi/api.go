@@ -41,7 +41,7 @@ func result(w http.ResponseWriter, status int, v any, err error) {
 		send(w, 400, err.Error())
 	case errors.Is(err, roster.ErrNotFound):
 		send(w, 404, err.Error())
-	case errors.Is(err, roster.ErrMember), errors.Is(err, roster.ErrExists), errors.Is(err, roster.ErrMissing):
+	case errors.Is(err, roster.ErrFreight), errors.Is(err, roster.ErrMember), errors.Is(err, roster.ErrExists), errors.Is(err, roster.ErrMissing):
 		send(w, 409, err.Error())
 	default:
 		log.Printf("database: %v", err)
@@ -74,6 +74,25 @@ func routes(s roster.Store, assets http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	layoutRoutes(mux, layout.Store{DB: s.DB})
 	sim := economy.Store{DB: s.DB}
+	mux.HandleFunc("GET /api/freight", func(w http.ResponseWriter, r *http.Request) {
+		board, err := sim.Freight(r.Context())
+		result(w, 200, board, err)
+	})
+	mux.HandleFunc("PUT /api/freight/capacity", func(w http.ResponseWriter, r *http.Request) {
+		var in economy.Capacity
+		if !decode(w, r, &in) {
+			return
+		}
+		result(w, 200, "Saved", sim.SetCapacity(r.Context(), in))
+	})
+	mux.HandleFunc("POST /api/freight", func(w http.ResponseWriter, r *http.Request) {
+		var in economy.Dispatch
+		if !decode(w, r, &in) {
+			return
+		}
+		count, err := sim.Dispatch(r.Context(), in)
+		result(w, 200, map[string]int{"created": count}, err)
+	})
 	mux.HandleFunc("GET /api/economy", func(w http.ResponseWriter, r *http.Request) {
 		state, err := sim.Read(r.Context())
 		result(w, 200, state, err)

@@ -1,0 +1,217 @@
+package economy
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// A car can have different capacities for commodities measured in different units.
+type Capacity struct {
+	CarID       string  `json:"carId"`
+	CommodityID string  `json:"commodityId"`
+	Capacity    float64 `json:"capacity"`
+	Load        int     `json:"loadMinutes"`
+	Unload      int     `json:"unloadMinutes"`
+	Remove      bool    `json:"remove"`
+}
+type Order struct {
+	ID        int64  `json:"id"`
+	CarID     string `json:"carId"`
+	Cargo     string `json:"cargo"`
+	Supplier  string `json:"supplier"`
+	Customer  string `json:"customer"`
+	Pickup    string `json:"pickup"`
+	Dropoff   string `json:"dropoff"`
+	Stage     string `json:"stage"`
+	Remaining int64  `json:"remaining"`
+}
+type Receipt struct {
+	ID          int64  `json:"id"`
+	Car         string `json:"car"`
+	Cargo       string `json:"cargo"`
+	Origin      string `json:"origin"`
+	Destination string `json:"destination"`
+	Date        string `json:"date"`
+}
+type Board struct {
+	Auto       bool       `json:"auto"`
+	Capacities []Capacity `json:"capacities"`
+	Orders     []Order    `json:"orders"`
+	Receipts   []Receipt  `json:"receipts"`
+}
+type Dispatch struct {
+	Action string `json:"action"`
+	ID     int64  `json:"id"`
+}
+
+func list[T any](ctx context.Context, tx pgx.Tx, query string) ([]T, error) {
+	r, err := tx.Query(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(r, pgx.RowToStructByPos[T])
+}
+
+func (s Store) Freight(ctx context.Context) (out Board, err error) {
+	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if e := tx.QueryRow(ctx, "SELECT auto_freight FROM simulation").Scan(&out.Auto); e != nil {
+			return e
+		}
+		var e error
+		out.Capacities, e = list[Capacity](ctx, tx, "SELECT car_id,commodity_id,capacity,load_minutes,unload_minutes,false FROM car_capacity ORDER BY car_id,commodity_id")
+		if e != nil {
+			return e
+		}
+		out.Orders, e = list[Order](ctx, tx, `SELECT f.id,f.car_id,concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,a.location_id,b.location_id,f.stage,greatest(0,f.ready_at-s.elapsed_minutes)
+ FROM freight f JOIN commodity c ON c.id=f.commodity_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer CROSS JOIN simulation s ORDER BY f.id`)
+		if e != nil {
+			return e
+		}
+		out.Receipts, e = list[Receipt](ctx, tx, `SELECT id,car,cargo,origin,destination,to_char(delivered_at,'YYYY-MM-DD HH24:MI') FROM freight_receipt ORDER BY delivered_at DESC,id DESC LIMIT 50`)
+		return e
+	})
+	return
+}
+
+// All reservation and stock mutations take the simulation lock first.
+func (s Store) SetCapacity(ctx context.Context, p Capacity) error {
+	if !p.Remove && (!amount(p.Capacity) || p.Capacity == 0 || p.Load < 0 || p.Unload < 0 || p.Load > 525600 || p.Unload > 525600) {
+		return Invalid("Enter positive capacity and handling times from 0 to 525600 minutes.")
+	}
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT singleton FROM simulation FOR UPDATE"); err != nil {
+			return err
+		}
+		var busy bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM freight WHERE car_id::text=$1)", p.CarID).Scan(&busy); err != nil {
+			return err
+		}
+		if busy {
+			return Invalid("Finish or cancel this car’s assignment first.")
+		}
+		query := "DELETE FROM car_capacity WHERE car_id::text=$1 AND commodity_id::text=$2"
+		args := []any{p.CarID, p.CommodityID}
+		if !p.Remove {
+			query = `INSERT INTO car_capacity(car_id,commodity_id,capacity,load_minutes,unload_minutes)
+ SELECT e.id,c.id,$3,$4,$5 FROM equipment e JOIN commodity c USING(railroad_id)
+ WHERE e.id::text=$1 AND c.id::text=$2 AND lower(e.kind) NOT IN ('locomotive','caboose','passenger car')
+ ON CONFLICT(car_id,commodity_id) DO UPDATE SET capacity=excluded.capacity,load_minutes=excluded.load_minutes,unload_minutes=excluded.unload_minutes`
+			args = append(args, p.Capacity, p.Load, p.Unload)
+		}
+		tag, err := tx.Exec(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return Invalid("Choose an existing freight car and commodity.")
+		}
+		return nil
+	})
+}
+
+// Each pass reserves one car. Recompute both balances before choosing the next.
+// Prefer cars already spotted at the source, then larger loads and stable IDs.
+func generate(ctx context.Context, tx pgx.Tx) (int, error) {
+	count := 0
+	for {
+		tag, err := tx.Exec(ctx, `WITH available AS (
+ SELECT v.*,v.quantity60/60 AS stock FROM inventory v WHERE enabled
+ ), candidates AS (
+ SELECT e.id AS car,p.commodity_id,p.industry_id AS supplier,d.industry_id AS customer,
+ e.location_id=a.location_id AS spotted,
+ trunc(least(k.capacity,
+ p.stock-coalesce((SELECT sum(amount) FROM freight WHERE supplier=p.industry_id AND commodity_id=p.commodity_id AND stage IN ('assigned','loading')),0),
+ d.target-d.stock-coalesce((SELECT sum(amount) FROM freight WHERE customer=d.industry_id AND commodity_id=d.commodity_id),0)),3) AS qty
+ FROM available p JOIN available d ON d.commodity_id=p.commodity_id AND d.industry_id<>p.industry_id
+ JOIN industry a ON a.id=p.industry_id JOIN industry b ON b.id=d.industry_id
+ JOIN car_capacity k ON k.commodity_id=p.commodity_id JOIN equipment e ON e.id=k.car_id
+ WHERE p.direction='produces' AND d.direction='consumes' AND d.stock<=d.threshold AND a.location_id<>b.location_id
+ AND lower(e.kind) NOT IN ('locomotive','caboose','passenger car')
+ AND NOT EXISTS(SELECT FROM freight WHERE car_id=e.id)
+ ) INSERT INTO freight(car_id,commodity_id,supplier,customer,amount)
+ SELECT car,commodity_id,supplier,customer,qty FROM candidates WHERE qty>0
+ ORDER BY spotted DESC NULLS LAST,qty DESC,car,commodity_id,supplier,customer LIMIT 1`)
+		if err != nil {
+			return count, err
+		}
+		if tag.RowsAffected() == 0 {
+			return count, nil
+		}
+		count++
+	}
+}
+
+func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) {
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var elapsed int64
+		if e := tx.QueryRow(ctx, "SELECT elapsed_minutes FROM simulation FOR UPDATE").Scan(&elapsed); e != nil {
+			return e
+		}
+		switch d.Action {
+		case "generate":
+			var e error
+			count, e = generate(ctx, tx)
+			return e
+		case "enable", "disable":
+			_, e := tx.Exec(ctx, "UPDATE simulation SET auto_freight=$1", d.Action == "enable")
+			return e
+		}
+		var stage string
+		var ready int64
+		var pickup, dropoff bool
+		e := tx.QueryRow(ctx, `SELECT f.stage,f.ready_at,coalesce(e.location_id=a.location_id,false),coalesce(e.location_id=b.location_id,false)
+ FROM freight f JOIN equipment e ON e.id=f.car_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer
+ WHERE f.id=$1 FOR UPDATE OF e,f`, d.ID).Scan(&stage, &ready, &pickup, &dropoff)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return Invalid("Assignment no longer active. Refresh freight.")
+		}
+		if e != nil {
+			return e
+		}
+		switch {
+		case d.Action == "cancel" && (stage == "assigned" || stage == "loading"):
+			_, e = tx.Exec(ctx, "DELETE FROM freight WHERE id=$1", d.ID)
+		case d.Action == "load" && stage == "assigned" && pickup:
+			_, e = tx.Exec(ctx, `UPDATE freight f SET stage='loading',ready_at=$2::bigint+k.load_minutes FROM car_capacity k
+ WHERE f.id=$1 AND k.car_id=f.car_id AND k.commodity_id=f.commodity_id`, d.ID, elapsed)
+		case d.Action == "depart" && stage == "loading" && pickup && elapsed >= ready:
+			if err := transfer(ctx, tx, d.ID, false); err != nil {
+				return err
+			}
+			_, e = tx.Exec(ctx, "UPDATE freight SET stage='loaded',ready_at=0 WHERE id=$1", d.ID)
+		case d.Action == "unload" && stage == "loaded" && dropoff:
+			_, e = tx.Exec(ctx, `UPDATE freight f SET stage='unloading',ready_at=$2::bigint+k.unload_minutes FROM car_capacity k
+ WHERE f.id=$1 AND k.car_id=f.car_id AND k.commodity_id=f.commodity_id`, d.ID, elapsed)
+		case d.Action == "deliver" && stage == "unloading" && dropoff && elapsed >= ready:
+			if err := transfer(ctx, tx, d.ID, true); err != nil {
+				return err
+			}
+			_, e = tx.Exec(ctx, `WITH done AS (DELETE FROM freight WHERE id=$1 RETURNING *)
+ INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at)
+ SELECT f.id,concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,s.simulated_at
+ FROM done f JOIN equipment e ON e.id=f.car_id JOIN commodity c ON c.id=f.commodity_id
+ JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer CROSS JOIN simulation s`, d.ID)
+		default:
+			return Invalid("Check the assignment stage, recorded location and remaining handling time.")
+		}
+		return e
+	})
+	return
+}
+
+func transfer(ctx context.Context, tx pgx.Tx, id int64, receive bool) error {
+	tag, err := tx.Exec(ctx, `UPDATE inventory v SET quantity60=v.quantity60+f.amount*60*CASE WHEN $2 THEN 1 ELSE -1 END
+ FROM freight f WHERE f.id=$1 AND v.commodity_id=f.commodity_id AND
+ (($2 AND v.industry_id=f.customer AND v.direction='consumes' AND v.quantity60+f.amount*60<=v.capacity*60)
+ OR (NOT $2 AND v.industry_id=f.supplier AND v.direction='produces' AND v.quantity60>=f.amount*60))`, id, receive)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return Invalid("Inventory cannot accommodate this transfer.")
+	}
+	_, err = tx.Exec(ctx, "UPDATE simulation SET revision=revision+1")
+	return err
+}
