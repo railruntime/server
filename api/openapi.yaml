@@ -103,6 +103,29 @@ paths:
               schema: {$ref: '#/components/schemas/Equipment'}
         '409': {description: Create a railroad first}
         default: {$ref: '#/components/responses/Error'}
+  /api/equipment/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, roadNumber]
+              additionalProperties: false
+              properties:
+                kind: {type: string, minLength: 1, maxLength: 48}
+                roadNumber: {type: string, minLength: 1, maxLength: 32}
+      responses:
+        '200':
+          description: Equipment updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Equipment'}
+        '404': {description: Unknown equipment}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}

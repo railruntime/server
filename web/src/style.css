@@ -248,3 +248,42 @@ td + td {
     margin-left: auto;
   }
 }
+.actions {
+  display: flex;
+  gap: 4px;
+}
+.actions button,
+.cancel {
+  background: #f5f4ef;
+  color: #171c22;
+  height: 38px;
+  padding: 0 10px;
+}
+.actions button:hover,
+.cancel:hover {
+  background: #fae7d3;
+}
+.actions svg {
+  margin: 0;
+  color: inherit;
+}
+.cancel {
+  margin-top: 12px;
+}
+td:last-child {
+  font: inherit;
+}
+@media (max-width: 600px) {
+  th,
+  td {
+    padding: 12px 6px;
+    font-size: 14px;
+  }
+  th {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  td:first-child svg {
+    display: none;
+  }
+}

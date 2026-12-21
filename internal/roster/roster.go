@@ -71,7 +71,7 @@ func (s Store) Create(ctx context.Context, name string) (Railroad, error) {
 	}
 	return r, err
 }
-func (s Store) Add(ctx context.Context, kind, number string) (Equipment, error) {
+func equipment(kind, number string) (Equipment, error) {
 	e := Equipment{Kind: strings.TrimSpace(kind), Number: strings.TrimSpace(number)}
 	if !valid(e.Kind, 48) {
 		return e, Invalid("Enter an equipment type of 1–48 characters.")
@@ -79,9 +79,30 @@ func (s Store) Add(ctx context.Context, kind, number string) (Equipment, error) 
 	if !valid(e.Number, 32) {
 		return e, Invalid("Enter a road number of 1–32 characters.")
 	}
-	err := s.DB.QueryRow(ctx, "INSERT INTO equipment(railroad_id,kind,road_number) SELECT id,$1,$2 FROM railroad RETURNING id", e.Kind, e.Number).Scan(&e.ID)
+	return e, nil
+}
+func (s Store) Add(ctx context.Context, kind, number string) (Equipment, error) {
+	e, err := equipment(kind, number)
+	if err != nil {
+		return e, err
+	}
+	err = s.DB.QueryRow(ctx, "INSERT INTO equipment(railroad_id,kind,road_number) SELECT id,$1,$2 FROM railroad RETURNING id", e.Kind, e.Number).Scan(&e.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return e, ErrMissing
+	}
+	return e, err
+}
+
+var ErrNotFound = errors.New("Equipment no longer exists. Reload the roster.")
+
+func (s Store) Update(ctx context.Context, id, kind, number string) (Equipment, error) {
+	e, err := equipment(kind, number)
+	if err != nil {
+		return e, err
+	}
+	err = s.DB.QueryRow(ctx, "UPDATE equipment SET kind=$2,road_number=$3 WHERE id::text=$1 RETURNING id", id, e.Kind, e.Number).Scan(&e.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return e, ErrNotFound
 	}
 	return e, err
 }

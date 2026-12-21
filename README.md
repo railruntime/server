@@ -1,6 +1,6 @@
 # RailRuntime — Local server
 
-Create one railroad, add locomotives and rolling stock, and search by type or road number. The Go server embeds the React interface and saves the roster in PostgreSQL. After installation it runs without internet access or connected hardware.
+Create one railroad, add locomotives and rolling stock, and search by type or road number. Use the pencil action to edit a record in place. The Go server embeds the React interface and saves the roster in PostgreSQL. After installation it runs without internet access or connected hardware.
 
 One operator password protects the roster. Keep the HTTP service on loopback and use an SSH tunnel for remote access. The UI files and health check are public. There are no individual accounts or roles.
 

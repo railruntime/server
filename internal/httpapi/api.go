@@ -24,6 +24,8 @@ func result(w http.ResponseWriter, status int, v any, err error) {
 		send(w, status, v)
 	case errors.As(err, &invalid):
 		send(w, 400, err.Error())
+	case errors.Is(err, roster.ErrNotFound):
+		send(w, 404, err.Error())
 	case errors.Is(err, roster.ErrExists), errors.Is(err, roster.ErrMissing):
 		send(w, 409, err.Error())
 	default:
@@ -73,6 +75,14 @@ func routes(s roster.Store, assets http.Handler) http.Handler {
 		}
 		v, err := s.Add(r.Context(), body.Kind, body.RoadNumber)
 		result(w, 201, v, err)
+	})
+	mux.HandleFunc("PUT /api/equipment/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Kind, RoadNumber string }
+		if !decode(w, r, &body) {
+			return
+		}
+		v, err := s.Update(r.Context(), r.PathValue("id"), body.Kind, body.RoadNumber)
+		result(w, 200, v, err)
 	})
 	mux.Handle("GET /", assets)
 	return mux

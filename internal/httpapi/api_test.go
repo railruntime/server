@@ -39,6 +39,10 @@ func check(t *testing.T, h http.Handler, path, body string, status int) []byte {
 	if body == "" {
 		method = "GET"
 	}
+	return checkMethod(t, h, method, path, body, status)
+}
+func checkMethod(t *testing.T, h http.Handler, method, path, body string, status int) []byte {
+	t.Helper()
 	req := httptest.NewRequest(method, "/api/"+path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -105,6 +109,14 @@ func TestPersistence(t *testing.T) {
 	if before.Railroad == nil || before.Railroad.ID == "" || len(before.Equipment) != 2 || before.Equipment[0].Number != "0204" || before.Equipment[0].ID == before.Equipment[1].ID {
 		t.Fatal(before)
 	}
+	id := before.Equipment[0].ID
+	checkMethod(t, h, "PUT", "equipment/"+id, `{"kind":"Boxcar","roadNumber":"2026"}`, 200)
+	checkMethod(t, h, "PUT", "equipment/"+id, `{"kind":"","roadNumber":"0204"}`, 400)
+	updated := read(h)
+	if updated.Equipment[0].ID != id || updated.Equipment[0].Kind != "Boxcar" || updated.Equipment[0].Number != "2026" || updated.Equipment[1] != before.Equipment[1] {
+		t.Fatal(updated)
+	}
+	before = updated
 	db.Close()
 	db, h = open()
 	defer db.Close()

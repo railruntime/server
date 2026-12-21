@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
   Plus,
+  Pencil,
   TrainFront,
   Container,
   Search,
@@ -41,6 +42,7 @@ function App() {
   const [data, setData] = useState<Roster>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<Equipment>();
   const [search, setSearch] = useState("");
   const [login, setLogin] = useState(false);
   useEffect(() => {
@@ -101,7 +103,19 @@ function App() {
     setSaving(true);
     setError("");
     try {
-      if (railroad) {
+      if (editing) {
+        const item = await request<Equipment>(
+          "equipment/" + editing.id,
+          body,
+          "PUT",
+        );
+        setData({
+          ...data,
+          equipment: data.equipment.map((e) => (e.id === item.id ? item : e)),
+        });
+        setEditing(undefined);
+        setSearch("");
+      } else if (railroad) {
         const item = await request<Equipment>("equipment", body);
         setData({ ...data, equipment: [item, ...data.equipment] });
         setSearch("");
@@ -204,11 +218,11 @@ function App() {
             </div>
             <h1>Equipment roster</h1>
             <section className="entry">
-              <h2>Add equipment</h2>
-              <form onSubmit={submit}>
+              <h2>{editing ? "Edit equipment" : "Add equipment"}</h2>
+              <form key={editing?.id ?? "add"} onSubmit={submit}>
                 <label>
                   Equipment type
-                  <select name="kind">
+                  <select name="kind" defaultValue={editing?.kind}>
                     {[
                       "Locomotive",
                       "Hopper",
@@ -228,15 +242,34 @@ function App() {
                   Road number
                   <input
                     name="roadNumber"
+                    defaultValue={editing?.roadNumber}
                     placeholder="e.g. 0204"
                     required
                     maxLength={32}
                   />
                 </label>
                 <button disabled={saving}>
-                  <Plus size={18} /> Add equipment
+                  {editing ? (
+                    "Save changes"
+                  ) : (
+                    <>
+                      <Plus size={18} /> Add equipment
+                    </>
+                  )}
                 </button>
               </form>
+              {editing && (
+                <button
+                  className="cancel"
+                  disabled={saving}
+                  onClick={() => {
+                    setEditing(undefined);
+                    setError("");
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
               {error && <p role="alert">{error}</p>}
             </section>
             <section className="list">
@@ -261,6 +294,7 @@ function App() {
                     <tr>
                       <th>Equipment type</th>
                       <th>Road number</th>
+                      <th>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -275,6 +309,23 @@ function App() {
                           {e.kind}
                         </td>
                         <td>{e.roadNumber}</td>
+                        <td>
+                          <div className="actions">
+                            <button
+                              disabled={saving}
+                              aria-label={"Edit " + e.kind + " " + e.roadNumber}
+                              onClick={() => {
+                                setEditing(e);
+                                setError("");
+                                document
+                                  .querySelector(".entry")
+                                  ?.scrollIntoView({ block: "center" });
+                              }}
+                            >
+                              <Pencil size={17} />
+                            </button>
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
