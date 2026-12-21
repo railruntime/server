@@ -1,0 +1,128 @@
+package layout
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+type Commodity struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Revision int64  `json:"revision"`
+}
+
+type Industry struct {
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	LocationID string   `json:"locationId"`
+	Produces   []string `json:"produces"`
+	Consumes   []string `json:"consumes"`
+	Revision   int64    `json:"revision"`
+}
+
+const industryQuery = `
+ SELECT i.id,i.name,i.location_id,
+ coalesce(array_agg(f.commodity_id::text ORDER BY f.commodity_id) FILTER (WHERE f.direction='produces'),'{}'),
+ coalesce(array_agg(f.commodity_id::text ORDER BY f.commodity_id) FILTER (WHERE f.direction='consumes'),'{}'),
+ i.revision
+ FROM industry i LEFT JOIN industry_flow f ON f.industry_id=i.id
+ GROUP BY i.id ORDER BY lower(i.name),i.id`
+
+const staleCatalog = Conflict("This entry changed or was removed. Refresh before trying again.")
+
+func catalogError(err error) error {
+	var db *pgconn.PgError
+	if errors.As(err, &db) {
+		switch db.Code {
+		case "23505":
+			return Conflict("That commodity name or industry at this location already exists.")
+		case "23503":
+			return Conflict("Remove this commodity from its industries before deleting it.")
+		}
+	}
+	return check(err)
+}
+
+func (s Store) SaveCommodity(ctx context.Context, id string, c Commodity) (Commodity, error) {
+	c.Name = strings.TrimSpace(c.Name)
+	if c.Name == "" || !valid(c.Name, 80) {
+		return c, Invalid("Enter a commodity name up to 80 characters.")
+	}
+	var err error
+	if id == "" {
+		err = s.DB.QueryRow(ctx, "INSERT INTO commodity(railroad_id,name) SELECT id,$1 FROM railroad RETURNING id,revision", c.Name).Scan(&c.ID, &c.Revision)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return c, Conflict("Create a railroad first.")
+		}
+	} else {
+		err = s.DB.QueryRow(ctx, "UPDATE commodity SET name=$2,revision=revision+1 WHERE id::text=$1 AND revision=$3 RETURNING id,revision", id, c.Name, c.Revision).Scan(&c.ID, &c.Revision)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return c, staleCatalog
+		}
+	}
+	return c, catalogError(err)
+}
+
+func (s Store) SaveIndustry(ctx context.Context, id string, i Industry) (Industry, error) {
+	i.Name = strings.TrimSpace(i.Name)
+	if i.Name == "" || !valid(i.Name, 80) || i.LocationID == "" {
+		return i, Invalid("Enter an industry name up to 80 characters and select a location.")
+	}
+	if i.Produces == nil || i.Consumes == nil || len(i.Produces)+len(i.Consumes) == 0 {
+		return i, Invalid("Provide both lists and select at least one commodity.")
+	}
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var location string
+		if err := tx.QueryRow(ctx, "SELECT id FROM location WHERE id::text=$1 FOR KEY SHARE", i.LocationID).Scan(&location); err != nil {
+			return err
+		}
+		if id == "" {
+			if err := tx.QueryRow(ctx, "INSERT INTO industry(name,location_id) VALUES($1,$2) RETURNING id,revision", i.Name, location).Scan(&i.ID, &i.Revision); err != nil {
+				return err
+			}
+		} else {
+			err := tx.QueryRow(ctx, `UPDATE industry SET name=$1,location_id=$2,revision=revision+1
+ WHERE id::text=$3 AND revision=$4 RETURNING id,revision`, i.Name, location, id, i.Revision).Scan(&i.ID, &i.Revision)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return staleCatalog
+			}
+			if err != nil {
+				return err
+			}
+			if _, err = tx.Exec(ctx, "DELETE FROM industry_flow WHERE industry_id=$1", i.ID); err != nil {
+				return err
+			}
+		}
+		for direction, ids := range map[string][]string{"produces": i.Produces, "consumes": i.Consumes} {
+			tag, err := tx.Exec(ctx, `INSERT INTO industry_flow(industry_id,commodity_id,direction)
+ SELECT $1,id,$2 FROM commodity WHERE id::text=ANY($3::text[])`, i.ID, direction, ids)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != int64(len(ids)) {
+				return Invalid("Select existing commodities only once per list.")
+			}
+		}
+		return nil
+	})
+	return i, catalogError(err)
+}
+
+func (s Store) DeleteCatalogEntry(ctx context.Context, id string, revision int64, industry bool) error {
+	query := "DELETE FROM commodity WHERE id::text=$1 AND revision=$2"
+	if industry {
+		query = "DELETE FROM industry WHERE id::text=$1 AND revision=$2"
+	}
+	tag, err := s.DB.Exec(ctx, query, id, revision)
+	if err != nil {
+		return catalogError(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return staleCatalog
+	}
+	return nil
+}

@@ -46,10 +46,12 @@ type Movement struct {
 	RecordedAt  time.Time `json:"recordedAt"`
 }
 type Map struct {
-	Consists  []Consist  `json:"consists"`
-	Locations []Location `json:"locations"`
-	Tracks    []Track    `json:"tracks"`
-	Positions []Position `json:"positions"`
+	Commodities []Commodity `json:"commodities"`
+	Industries  []Industry  `json:"industries"`
+	Consists    []Consist   `json:"consists"`
+	Locations   []Location  `json:"locations"`
+	Tracks      []Track     `json:"tracks"`
+	Positions   []Position  `json:"positions"`
 }
 type Move struct {
 	EquipmentID string  `json:"equipmentId"`
@@ -91,6 +93,14 @@ func (s Store) Read(ctx context.Context) (m Map, err error) {
 		if e != nil {
 			return e
 		}
+		m.Commodities, e = rows[Commodity](ctx, tx, "SELECT id,name,revision FROM commodity ORDER BY lower(name)")
+		if e != nil {
+			return e
+		}
+		m.Industries, e = rows[Industry](ctx, tx, industryQuery)
+		if e != nil {
+			return e
+		}
 		m.Positions, e = rows[Position](ctx, tx, "SELECT id,coalesce(location_id::text,''),revision FROM equipment")
 		return e
 	})
@@ -107,6 +117,9 @@ func check(err error) error {
 		case "23505":
 			return Conflict("That location name, grid position or track already exists.")
 		case "23503":
+			if db.ConstraintName == "industry_location_id_fkey" {
+				return Conflict("Move or remove the industries at this location first.")
+			}
 			return Conflict("Check the endpoints. Remove connected tracks and relocate equipment before deleting a location.")
 		}
 	}

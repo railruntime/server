@@ -52,7 +52,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	if _, ok := v.(*roster.Input); ok {
 		limit = 7 << 20
 	}
-	if _, ok := v.(*layout.Consist); ok {
+	switch v.(type) {
+	case *layout.Consist, *layout.Industry:
 		limit = 1 << 20
 	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))

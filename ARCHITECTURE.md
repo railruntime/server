@@ -64,3 +64,9 @@ Each manual move locks the equipment row, checks its position revision, incremen
 A consist has a stable ID, a revision and an ordered list of equipment IDs. An equipment ID can appear in at most one consist. Assembly requires matching recorded positions, including an all-unknown group. It does not change any position. Disbanding deletes only membership and the consist definition.
 
 The server serializes edits and group moves on the consist revision. One transaction updates all member positions and appends a row per member with a shared batch UUID, timestamp and snapshot of the consist name. A failed write rolls back the entire move. Individual moves and roster deletion require detaching the member first. No locomotive or minimum train length is required to record a group of cars.
+
+## Industries and commodities
+
+Each industry uses a layout location as its service point. Several industries can share a siding. A location named or typed as an industry is still just a location until an operator defines the business. Commodity UUIDs link producers and consumers independently of display names.
+
+An industry edit replaces both commodity lists within one transaction. Revision checks reject stale changes. Deleting the industry removes its links while retaining its location and commodities. Referenced commodities and service points are protected. These definitions describe potential traffic without assigning cars, reserving routes or simulating inventory.

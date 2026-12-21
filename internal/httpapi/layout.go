@@ -19,6 +19,22 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 		if pair.status == 200 {
 			suffix = "/{id}"
 		}
+		m.HandleFunc(pair.pattern+"/api/commodities"+suffix, func(w http.ResponseWriter, r *http.Request) {
+			var c layout.Commodity
+			if !decode(w, r, &c) {
+				return
+			}
+			v, err := s.SaveCommodity(r.Context(), r.PathValue("id"), c)
+			result(w, pair.status, v, err)
+		})
+		m.HandleFunc(pair.pattern+"/api/industries"+suffix, func(w http.ResponseWriter, r *http.Request) {
+			var i layout.Industry
+			if !decode(w, r, &i) {
+				return
+			}
+			v, err := s.SaveIndustry(r.Context(), r.PathValue("id"), i)
+			result(w, pair.status, v, err)
+		})
 		m.HandleFunc(pair.pattern+"/api/consists"+suffix, func(w http.ResponseWriter, r *http.Request) {
 			var c layout.Consist
 			if !decode(w, r, &c) {
@@ -47,6 +63,16 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 	for _, resource := range []string{"locations", "tracks"} {
 		m.HandleFunc("DELETE /api/"+resource+"/{id}", func(w http.ResponseWriter, r *http.Request) {
 			result(w, 200, "Deleted", s.Delete(r.Context(), r.PathValue("id"), resource == "tracks"))
+		})
+	}
+	for _, resource := range []string{"commodities", "industries"} {
+		m.HandleFunc("DELETE /api/"+resource+"/{id}", func(w http.ResponseWriter, r *http.Request) {
+			rev, err := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
+			if err != nil || rev < 1 {
+				send(w, 400, "Current revision required.")
+				return
+			}
+			result(w, 200, "Deleted", s.DeleteCatalogEntry(r.Context(), r.PathValue("id"), rev, resource == "industries"))
 		})
 	}
 	m.HandleFunc("DELETE /api/consists/{id}", func(w http.ResponseWriter, r *http.Request) {

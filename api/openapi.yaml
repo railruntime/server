@@ -176,7 +176,15 @@ paths:
                 - tracks
                 - positions
                 - consists
+                - industries
+                - commodities
                 properties:
+                  industries:
+                    type: array
+                    items: {$ref: '#/components/schemas/Industry'}
+                  commodities:
+                    type: array
+                    items: {$ref: '#/components/schemas/Commodity'}
                   consists:
                     type: array
                     items: {$ref: '#/components/schemas/Consist'}
@@ -420,6 +428,82 @@ paths:
         '201': {description: All equipment moved and journal entries recorded}
         '409': {description: Stale revision}
         default: {$ref: '#/components/responses/Error'}
+  /api/commodities:
+    post:
+      summary: Create a new commodity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Commodity'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Commodity'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/commodities/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Replace commodity using the current revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Commodity'}
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Commodity'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      parameters:
+        - {name: revision, in: query, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200': {description: Deleted}
+        default: {$ref: '#/components/responses/Error'}
+  /api/industries:
+    post:
+      summary: Create a new industry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Industry'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Industry'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/industries/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Replace industry using the current revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Industry'}
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Industry'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      parameters:
+        - {name: revision, in: query, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200': {description: Deleted}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
@@ -488,6 +572,24 @@ components:
         revision:
           type: integer
           format: int64
+    Commodity:
+      type: object
+      required: [name]
+      properties:
+        id: {type: string, format: uuid, readOnly: true}
+        name: {type: string, minLength: 1, maxLength: 80}
+        revision: {type: integer, format: int64, description: Required for updates}
+    Industry:
+      type: object
+      description: Select at least one commodity across the two lists.
+      required: [name, locationId, produces, consumes]
+      properties:
+        id: {type: string, format: uuid, readOnly: true}
+        name: {type: string, minLength: 1, maxLength: 80}
+        locationId: {type: string, format: uuid}
+        produces: {type: array, uniqueItems: true, items: {type: string, format: uuid}}
+        consumes: {type: array, uniqueItems: true, items: {type: string, format: uuid}}
+        revision: {type: integer, format: int64, description: Required for updates}
     Consist:
       type: object
       required: [name, members]
