@@ -1,0 +1,316 @@
+.views,
+.coords,
+.panels,
+.item {
+  display: flex;
+  gap: 12px;
+}
+.views {
+  margin: 18px 0 32px;
+  border-bottom: 1px solid #d6d5cd;
+}
+.views button {
+  border-radius: 0;
+  background: transparent;
+  color: #545f6c;
+  border-bottom: 3px solid transparent;
+}
+.views button[aria-pressed="true"] {
+  color: #171c22;
+  border-color: #e67828;
+}
+.views button:hover {
+  background: #eee9e0;
+}
+.tools small {
+  color: #555;
+}
+.mapWindow {
+  overflow: auto;
+  max-height: 440px;
+  background: radial-gradient(#d5d4cd 1px, transparent 1px) 0 0/18px 18px
+    #f8f7f2;
+  border-block: 1px solid #deded7;
+}
+.mapGrid {
+  position: relative;
+  margin: auto;
+}
+.mapGrid svg {
+  fill: none;
+}
+.node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 142px;
+  display: block;
+  text-align: left;
+  background: #202831;
+  color: white;
+  height: 68px;
+  box-shadow: 0 3px 6px #0002;
+  border-left: 4px solid #ef9144;
+}
+.node:hover {
+  background: #374550;
+}
+.node strong,
+.node span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.node span {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.caption {
+  padding: 16px 24px;
+  font-size: 14px;
+  margin: 0;
+}
+.panels {
+  gap: 22px;
+  align-items: flex-start;
+}
+.panels section,
+.coords label {
+  flex: 1;
+  min-width: 0;
+}
+.stack {
+  display: grid;
+  gap: 16px;
+  margin: 20px 0;
+}
+.item {
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid #ebeae6;
+  overflow-wrap: anywhere;
+}
+.item .actions {
+  flex-shrink: 0;
+}
+.actions .primary {
+  background: #ef9144;
+  height: 46px;
+  padding: 0 18px;
+}
+.actions .primary:hover {
+  background: #ffab63;
+}
+#layoutError p {
+  margin-bottom: 16px;
+}
+@media (max-width: 760px) {
+  .panels {
+    display: block;
+  }
+  .panels section {
+    padding: 20px;
+  }
+  .views {
+    gap: 4px;
+  }
+  .views button {
+    font-size: 14px;
+    padding: 0 8px;
+  }
+}
+.position {
+  padding: 0;
+  height: auto;
+  min-height: 32px;
+  gap: 5px;
+  background: transparent;
+  color: #87410f;
+  font: 600 14px system-ui;
+  text-align: left;
+  overflow-wrap: anywhere;
+  margin: 0 0 6px;
+  max-width: 100%;
+}
+.position:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+.position svg {
+  flex-shrink: 0;
+  margin: 0;
+}
+.historyTools {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  margin: 20px 0;
+}
+.historyTools label {
+  flex: 1;
+}
+.historyTools button {
+  height: 48px;
+}
+.event {
+  padding: 18px 0;
+  border-top: 1px solid #deded7;
+  overflow-wrap: anywhere;
+}
+.event > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.event time,
+.event p {
+  color: #535b63;
+  font-size: 14px;
+}
+.event p {
+  white-space: pre-wrap;
+  margin: 6px 0 0;
+}
+.route {
+  color: #924411;
+  margin-top: 6px;
+  font-weight: 550;
+}
+.last {
+  background: #f5f4ef;
+  padding: 12px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.last strong {
+  display: block;
+}
+[role="status"] {
+  color: #226040;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.stack select {
+  min-width: 0;
+}
+.stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.views {
+  flex-wrap: wrap;
+}
+.trainTools {
+  margin: 20px 0;
+}
+.train .tools {
+  padding: 0;
+  gap: 12px;
+}
+.train h2,
+.trainList,
+.lineup,
+.train .meta {
+  overflow-wrap: anywhere;
+}
+.trainList,
+.lineup {
+  padding: 0;
+  margin: 0;
+}
+.lineup {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+  list-style: decimal inside;
+}
+.lineup li {
+  background: #222d36;
+  color: #fff;
+  padding: 12px 16px;
+  border-radius: 6px;
+  border-bottom: 4px solid #ef9144;
+}
+.trainMove {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 16px;
+  align-items: end;
+}
+@media (max-width: 760px) {
+  .trainMove {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .train {
+    padding: 18px;
+  }
+  .views button {
+    padding: 0 5px;
+    font-size: 13px;
+  }
+  .trainList .item {
+    flex-wrap: wrap;
+  }
+}
+.flows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.flows fieldset {
+  border: 1px solid #deded7;
+  border-radius: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+}
+.flows legend {
+  font-weight: 650;
+  font-size: 14px;
+}
+.flows label {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.flows input {
+  flex-shrink: 0;
+  accent-color: #934411;
+}
+.freight .meta {
+  margin: 6px 0;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 2fr 24px 2fr;
+  gap: 14px;
+  align-items: center;
+  overflow-wrap: anywhere;
+  border-top: 1px solid #deded7;
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.pair strong,
+.pair svg {
+  color: #91430d;
+}
+#industries > p {
+  margin-top: 18px;
+}
+@media (max-width: 600px) {
+  .pair {
+    grid-template-columns: 1fr 20px 1fr;
+    font-size: 14px;
+  }
+  .pair strong {
+    grid-column: 1/-1;
+  }
+  .flows fieldset {
+    padding: 6px;
+  }
+  .views {
+    row-gap: 0;
+  }
+}

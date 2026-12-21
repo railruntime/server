@@ -1,0 +1,29 @@
+package migrations
+
+import _ "embed"
+
+//go:embed 001_roster.sql
+var Initial string
+
+//go:embed 002_details.sql
+var details string
+
+//go:embed 003_photo.sql
+var photo string
+
+//go:embed 004_layout.sql
+var layout string
+
+//go:embed 005_consists.sql
+var consists string
+
+//go:embed 006_industries.sql
+var industries string
+
+//go:embed 007_economy.sql
+var economy string
+
+//go:embed 008_freight.sql
+var freight string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight

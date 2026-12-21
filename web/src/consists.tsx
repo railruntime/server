@@ -1,0 +1,328 @@
+import { useState } from "react";
+import { ArrowUp, ArrowDown, X } from "lucide-react";
+import type { Equipment } from "./main";
+import { label, locationName, type Layout, type Consist } from "./layout";
+import { request } from "./request";
+
+type Props = {
+  layout: Layout;
+  equipment: Equipment[];
+  refresh: () => Promise<void>;
+};
+export function Consists({ layout, equipment, refresh }: Props) {
+  const [draft, setDraft] = useState<Consist>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const items = new Map(equipment.map((e) => [e.id, e]));
+  const positions = new Map(
+    layout.positions.map((p) => [p.equipmentId, p.locationId]),
+  );
+  const place = (id: string) => locationName(layout, positions.get(id) ?? "");
+  const describe = (id: string) => {
+    const item = items.get(id);
+    return item ? label(item) : "Missing equipment";
+  };
+  const assigned = new Set(
+    layout.consists.filter((c) => c.id !== draft?.id).flatMap((c) => c.members),
+  );
+  const available = equipment.filter(
+    (e) => !assigned.has(e.id) && !draft?.members.includes(e.id),
+  );
+  function edit(train?: Consist) {
+    setDraft(train);
+    setMessage("");
+    setError("");
+    window.scrollTo(0, 0);
+  }
+  function reorder(index: number, offset: number) {
+    if (!draft) return;
+    const members = [...draft.members];
+    const [member] = members.splice(index, 1);
+    if (offset) members.splice(index + offset, 0, member);
+    setDraft({ ...draft, members });
+  }
+  async function save(
+    path: string,
+    method: string,
+    body: object,
+    success: string,
+  ) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await request("consists" + path, body, method);
+      await refresh();
+      setDraft(undefined);
+      setMessage(success);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      window.scrollTo(0, 0);
+    }
+  }
+  return (
+    <>
+      <h1>Consists</h1>
+      <p>
+        Group equipment in order from front to rear. A move records the same
+        location for every member without sending commands to trains.
+      </p>
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      {draft ? (
+        <section>
+          <h2>{draft.id ? "Edit consist" : "New consist"}</h2>
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save(
+                draft.id ? "/" + draft.id : "",
+                draft.id ? "PUT" : "POST",
+                {
+                  name: draft.name,
+                  members: draft.members,
+                  revision: draft.revision,
+                },
+                "Saved " + draft.name + ".",
+              );
+            }}
+          >
+            <label>
+              Consist name
+              <input
+                required
+                maxLength={80}
+                placeholder="Local Freight 101"
+                value={draft.name}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              />
+            </label>
+            <label>
+              Add equipment
+              <select
+                value=""
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    members: [...draft.members, e.target.value],
+                  })
+                }
+              >
+                <option disabled value="">
+                  {available.length
+                    ? "Select a locomotive or car"
+                    : "No unassigned equipment"}
+                </option>
+                {available.map((e) => (
+                  <option
+                    key={e.id}
+                    value={e.id}
+                    disabled={
+                      draft.members.length > 0 &&
+                      positions.get(e.id) !== positions.get(draft.members[0])
+                    }
+                  >
+                    {label(e)} · {place(e.id)} · {e.id.slice(0, 6)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="meta">
+              Members must share the same recorded location. Use Movements to
+              update individual locations first.
+            </div>
+            <ol className="trainList">
+              {draft.members.map((id, i) => (
+                <li className="item" key={id}>
+                  <div>
+                    {i + 1}. {describe(id)}
+                    <div className="meta">
+                      {place(id)} · {id.slice(0, 6)}
+                    </div>
+                  </div>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      aria-label={"Move " + describe(id) + " forward"}
+                      disabled={i === 0}
+                      onClick={() => reorder(i, -1)}
+                    >
+                      <ArrowUp size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={"Move " + describe(id) + " back"}
+                      disabled={i === draft.members.length - 1}
+                      onClick={() => reorder(i, 1)}
+                    >
+                      <ArrowDown size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={"Detach " + describe(id)}
+                      onClick={() => reorder(i, 0)}
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <div className="actions">
+              <button
+                className="primary"
+                disabled={busy || !draft.members.length}
+              >
+                Save consist
+              </button>
+              <button disabled={busy} type="button" onClick={() => edit()}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : (
+        <>
+          <div className="actions trainTools">
+            <button
+              className="primary"
+              disabled={busy || !available.length}
+              onClick={() =>
+                edit({ id: "", members: [], name: "", revision: 0 })
+              }
+            >
+              New consist
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => {
+                setError("");
+                setMessage("");
+                void refresh();
+              }}
+            >
+              Refresh
+            </button>
+          </div>
+          {!available.length && (
+            <p>
+              {equipment.length
+                ? "All equipment is assigned. Detach a member to start another consist."
+                : "Add equipment to the roster to create your first consist."}
+            </p>
+          )}
+          {layout.consists.map((train) => {
+            const current = positions.get(train.members[0]);
+            return (
+              <section key={train.id} className="train">
+                <div className="tools">
+                  <h2>{train.name}</h2>
+                  <div className="actions">
+                    <button disabled={busy} onClick={() => edit(train)}>
+                      Edit consist
+                    </button>
+                    <button
+                      disabled={busy}
+                      className="delete"
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Disband " +
+                              train.name +
+                              "? Equipment, locations and history will remain.",
+                          )
+                        )
+                          void save(
+                            "/" + train.id + "?revision=" + train.revision,
+                            "DELETE",
+                            {},
+                            "Disbanded " + train.name + ".",
+                          );
+                      }}
+                    >
+                      Disband
+                    </button>
+                  </div>
+                </div>
+                <div className="meta">
+                  Last recorded at {place(train.members[0])} ·{" "}
+                  {train.members.length}{" "}
+                  {train.members.length === 1 ? "member" : "members"}
+                </div>
+                <ol className="lineup">
+                  {train.members.map((id) => (
+                    <li key={id}>{describe(id)}</li>
+                  ))}
+                </ol>
+                {layout.locations.length ? (
+                  <form
+                    className="trainMove"
+                    key={train.revision}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const f = new FormData(e.currentTarget);
+                      const dest = String(f.get("destination"));
+                      void save(
+                        "/" + train.id + "/movements",
+                        "POST",
+                        {
+                          revision: train.revision,
+                          destination: dest === "unknown" ? "" : dest,
+                          note: f.get("note"),
+                        },
+                        "Recorded " +
+                          train.name +
+                          " at " +
+                          locationName(layout, dest) +
+                          ".",
+                      );
+                    }}
+                  >
+                    <label>
+                      Destination
+                      <select required name="destination" defaultValue="">
+                        <option value="" disabled>
+                          Choose destination
+                        </option>
+                        {layout.locations.map((l) => (
+                          <option
+                            key={l.id}
+                            value={l.id}
+                            disabled={current === l.id}
+                          >
+                            {l.name}
+                          </option>
+                        ))}
+                        {current && (
+                          <option value="unknown">
+                            Unknown · clear location
+                          </option>
+                        )}
+                      </select>
+                    </label>
+                    <label>
+                      Movement note
+                      <input
+                        name="note"
+                        maxLength={500}
+                        placeholder="Optional"
+                      />
+                    </label>
+                    <button disabled={busy}>Record consist move</button>
+                  </form>
+                ) : (
+                  <p>Add a location in Track layout to record a move.</p>
+                )}
+              </section>
+            );
+          })}
+        </>
+      )}
+    </>
+  );
+}

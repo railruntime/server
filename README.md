@@ -1,11 +1,99 @@
 # RailRuntime — Local server
 
-The first RailRuntime application will let an operator create a railroad and manage its roster from a browser on the local network. It is still in planning. There is no installable build yet.
+Create one railroad, add locomotives and rolling stock, and search by type or road number. Use the pencil action to edit a record in place. The trash action permanently deletes only the selected equipment after confirmation. There is no undo. The Go server embeds the React interface and saves the roster in PostgreSQL. After installation it runs without internet access or connected hardware.
 
-Start with one local application and persistent storage. Give each piece of equipment a stable identity independent of its name, road number or future RFID tag. The first workflow needs no radio, device gateway or cloud service.
+Expand **Equipment details & photo** to add optional reporting marks, manufacturers, locomotive classes or car subtypes, and notes. Search covers these fields. Existing records start with empty details.
 
-The [server design](ARCHITECTURE.md) pairs Go and PostgreSQL with a React interface built using TypeScript and Vite. A dashboard, operations and economy can grow within this application. Future physical controls must handle stopping and communication loss independently of it.
+Attach one JPEG or PNG per item (5 MiB and 16 megapixels maximum). Select a thumbnail to see the full image. Edit to replace or remove it. PostgreSQL stores the original file including its metadata. Deleting the equipment also removes its photo.
 
-[First demo](ROADMAP.md) · [System proposal](https://github.com/railruntime/architecture/blob/main/SYSTEM_CONTEXT.md) · [Contributing](https://github.com/railruntime/.github/blob/main/CONTRIBUTING.md)
+One operator password protects the roster. Keep the HTTP service on loopback and use an SSH tunnel for remote access. The UI files and health check are public. There are no individual accounts or roles.
+
+## Docker Compose
+
+From this directory with Docker Compose v2 and OpenSSL installed, create a local password once and build the containers. Keep the same password when reusing the database volume.
+
+```sh
+test -f .env || (umask 077 && printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env)
+grep -q '^RAILRUNTIME_PASSWORD=' .env || (umask 077 && printf 'RAILRUNTIME_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env)
+docker compose up --build -d
+```
+
+Sign in with the RAILRUNTIME_PASSWORD value in the private .env file. Keep it separate from the database password. Change it and recreate the server container to rotate access. Sessions expire after 12 hours or server restart.
+
+Open [localhost:8080](http://localhost:8080). For a remote home server, run `ssh -L 8080:127.0.0.1:8080 user@server` from your workstation and open the same address there.
+
+Use `docker compose logs server` for startup errors, `docker compose restart server` to restart the application, and `docker compose down` to stop both services. The named volume holds the roster. Removing the volume erases it. Start again with `docker compose up -d`.
+
+## Native development
+
+Use Node 22.24+, npm, Go 1.26.12 and a dedicated PostgreSQL database. Set `RAILRUNTIME_PASSWORD` to a private random password (16–512 bytes) and `DATABASE_URL` to a pgx connection string for a role that can create tables. The server applies the initial schema on startup.
+
+```sh
+npm --prefix web ci
+npm --prefix web run build
+go run -buildvcs=false ./cmd/railruntime
+```
+
+Rebuild the web assets before restarting Go after frontend changes. The default address is 127.0.0.1:8080. Check database connectivity with `GET /api/health`.
+
+## Verification
+
+After building the UI, run `go test ./...` and `go vet ./...`. Set `TEST_DATABASE_URL` to a dedicated test database to enable the persistence test. It creates and drops an isolated schema and needs permission to create schemas. Without that variable the database test skips.
+
+The native demo was exercised with Chrome and PostgreSQL 19. Docker Compose deployment still needs a smoke test.
+
+[Demo checklist](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [OpenAPI](api/openapi.yaml) · [Contributing](https://github.com/railruntime/.github/blob/main/CONTRIBUTING.md)
 
 Licensing awaits founder approval.
+
+## Define the layout
+
+Open **Track layout**. Add a yard, a siding and an industry. Choose a column and row for each. Select a location on the schematic to change its name, type or position. Connect two endpoints and give the track an optional name. Use distinct names for parallel tracks. Delete links and move any assigned equipment before removing a location.
+
+This is a logical diagram. Crossing lines connect only at shared endpoints. The grid does not model distance, turnout state or safe routing.
+
+## Record a move
+
+Select the location under **Last recorded / actions** in a roster row or open **Movements** and choose equipment. Record its destination and an optional note. Choose **Unknown** to clear an unreliable position. Roster search includes the last recorded location. Use **Refresh** if another operator has recorded a newer move.
+
+The journal shows up to 50 entries at a time, with older pages available. Filter by equipment or choose **All equipment**. The journal retains the original equipment label, locations, time and notes after renames or deletions. Record a correction as a new entry. These manual records never command hardware or establish continuous occupancy.
+
+## Assemble a consist
+
+Open **Consists** and choose **New consist**. Name the train and select equipment in order from front to rear. Use the arrows to reorder it. Cars can form a group without a locomotive. Each member must be unassigned and share the same recorded location, including when all positions are unknown. Check the physical train separately.
+
+Choose a destination and select **Record consist move** once. Every member gets the same location and a journal entry under the train name. If the consist has changed in another browser, refresh to see its current membership before retrying.
+
+Use **Edit consist** to rename, detach or add members. Detach equipment before moving it individually or deleting it. **Disband** releases the whole train and preserves all positions, records and movement history.
+
+## Define industries and commodities
+
+Open **Industries** and add a commodity such as Coal. In **Track layout**, create the locations where cars will be spotted. Return to **Industries**, add Summit Mine at its siding and select Coal under **Produces**. Add Valley Power at its own service point and select Coal under **Consumes**.
+
+**Potential shipments** now pairs Summit Mine with Valley Power. Each pair represents a possible shipment based on matching commodities. This list does not evaluate connectivity or availability. The optional Economy screen calculates inventory and low-stock demand separately. Automatic assignments are optional and start disabled.
+
+Use the pencil to change names, service points or commodity lists. Several industries may use one location. Remove industry links before deleting a commodity or location. Deleting an industry retains its service point and the commodity catalog.
+
+## Run an optional economy
+
+Leave **Economy** untouched for a roster-only railroad. The simulation starts paused with no configured inventories. Existing industries continue to work.
+
+1. In **Industries**, set a measurement unit for Coal, such as tons. Choose it before adding inventory. Changing units does not convert quantities.
+2. In **Economy**, configure the mine's output with a capacity of 500, starting stock of 100 and production of 10 per simulated hour.
+3. Configure the plant's input with a capacity of 250, starting stock of 54 and consumption of 4 per hour. Set the reorder threshold to 50 and target to 200.
+4. Advance 60 minutes. The mine should show 110 tons and the plant 50. The plant needs 150 tons to reach its target. This is a suggestion. Enable planning in Freight or generate orders manually to allocate cars. Inventory moves only on confirmation.
+
+**Clock settings** lets you set the calendar and a whole-number multiplier from 1× through 1440×. Changing the displayed date does not recalculate stock. Use **Advance** for manual operation or **Resume** for real-time or accelerated operation. Advance processes whole simulated minutes. Inventory stops at zero or capacity. Each input and output runs independently. Amounts and rates accept up to three decimal places.
+
+While running, the clock continues after the browser closes. Pause at the end of an operating session. By default the server restarts paused at the last saved tick. Enable offline progression to count downtime and resume a previously running clock on startup. The simulated calendar has no time zone or daylight saving adjustments.
+
+Pause before editing inventory. Leave **Set stock** blank to keep the exact balance. Disable an inventory to preserve its settings without processing it. To remove an industry link or change a commodity's unit, first remove the affected inventories. Removal permanently discards those balances and settings. No simulation setting affects hardware controls.
+
+## Dispatch a carload
+
+1. Create a hopper and set up the mine and power plant example above at different locations. In **Freight**, select the hopper and Coal. Enter 70 tons, 15 loading minutes and 10 unloading minutes. Each car can have separate capacities for different commodities.
+2. Select **Generate orders**. Alternatively enable **Generate on clock advances** for automatic planning. The planner assigns one order per available compatible car, splitting demand across cars and reserving supplier stock. It favors cars already at the pickup location. Route connectivity, turnout state and physical clearance remain the operator's responsibility.
+3. Follow the switching list. Record the empty car at the pickup point using **Movements** or move its entire consist. Select **Start loading**. Advance or run the simulation for 15 minutes, then **Confirm loaded** to debit the source. This does not move the car.
+4. Record the car at the customer, select **Start unloading**, and advance 10 simulated minutes. **Confirm delivery** credits the customer, archives a receipt and frees the car for another order.
+
+You can cancel before confirming a load. With automatic generation enabled the next clock advance can assign the released car again. A car being loaded or unloaded blocks recorded movement of its consist. Finish pending orders before editing affected capacities, service points or inventory settings. The planner never issues physical commands. Recent deliveries shows up to 50 receipts.

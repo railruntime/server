@@ -1,0 +1,66 @@
+.dispatchBar,
+.itinerary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.dispatchBar {
+  margin-bottom: 20px;
+}
+.dispatchBar .clear {
+  margin-left: auto;
+}
+.jobs,
+.compat {
+  overflow-wrap: anywhere;
+}
+.job {
+  border-top: 1px solid #deded7;
+  margin-top: 18px;
+  padding-top: 18px;
+}
+.job h3 {
+  margin: 6px 0 12px;
+}
+.job .dispatchBar {
+  margin: 14px 0 0;
+}
+.job .primary {
+  max-width: 100%;
+  height: auto;
+  min-height: 46px;
+}
+.itinerary {
+  gap: 20px;
+  margin-bottom: 14px;
+}
+.itinerary svg {
+  color: #91430d;
+}
+.compat .fields {
+  padding: 0;
+}
+.compat form > button {
+  justify-self: start;
+}
+.compat .item {
+  flex-wrap: wrap;
+}
+@media (max-width: 700px) {
+  .dispatchBar .clear {
+    margin-left: 0;
+  }
+  .compat .coords {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .itinerary {
+    display: grid;
+    grid-template-columns: 1fr 18px 1fr;
+    gap: 10px;
+  }
+  .job .actions button {
+    font-size: 14px;
+  }
+}

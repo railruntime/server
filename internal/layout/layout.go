@@ -1,0 +1,228 @@
+// Package layout describes the single local railroad and manual observations.
+// Track links are descriptive. They never grant movement authority.
+package layout
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Store struct{ DB *pgxpool.Pool }
+type Location struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	X    int    `json:"x"`
+	Y    int    `json:"y"`
+}
+type Track struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	A    string `json:"a"`
+	B    string `json:"b"`
+}
+type Position struct {
+	EquipmentID string `json:"equipmentId"`
+	LocationID  string `json:"locationId"`
+	Revision    int64  `json:"revision"`
+}
+type Movement struct {
+	ConsistName string    `json:"consistName"`
+	BatchID     string    `json:"batchId"`
+	Seq         int64     `json:"seq"`
+	EquipmentID string    `json:"equipmentId"`
+	Label       string    `json:"label"`
+	Origin      string    `json:"origin"`
+	Destination string    `json:"destination"`
+	Source      string    `json:"source"`
+	Note        string    `json:"note"`
+	RecordedAt  time.Time `json:"recordedAt"`
+}
+type Map struct {
+	Commodities []Commodity `json:"commodities"`
+	Industries  []Industry  `json:"industries"`
+	Consists    []Consist   `json:"consists"`
+	Locations   []Location  `json:"locations"`
+	Tracks      []Track     `json:"tracks"`
+	Positions   []Position  `json:"positions"`
+}
+type Move struct {
+	EquipmentID string  `json:"equipmentId"`
+	Destination *string `json:"destination"`
+	Revision    *int64  `json:"revision"`
+	Note        string  `json:"note"`
+}
+
+type Invalid string
+
+func (e Invalid) Error() string { return string(e) }
+
+type Conflict string
+
+func (e Conflict) Error() string { return string(e) }
+
+var Missing = errors.New("Record not found. Refresh the layout.")
+
+func rows[T any](ctx context.Context, q pgx.Tx, sql string, args ...any) ([]T, error) {
+	r, err := q.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(r, pgx.RowToStructByPos[T])
+}
+func (s Store) Read(ctx context.Context) (m Map, err error) {
+	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		var e error
+		m.Locations, e = rows[Location](ctx, tx, "SELECT id,name,kind,x,y FROM location ORDER BY lower(name)")
+		if e != nil {
+			return e
+		}
+		m.Tracks, e = rows[Track](ctx, tx, "SELECT id,name,a,b FROM track ORDER BY name,id")
+		if e != nil {
+			return e
+		}
+		m.Consists, e = rows[Consist](ctx, tx, `SELECT c.id,c.name,array_agg(m.equipment_id::text ORDER BY m.ordinal),c.revision
+ FROM consist c JOIN consist_member m ON c.id=m.consist_id GROUP BY c.id ORDER BY lower(c.name)`)
+		if e != nil {
+			return e
+		}
+		m.Commodities, e = rows[Commodity](ctx, tx, "SELECT unit,id,name,revision FROM commodity ORDER BY lower(name)")
+		if e != nil {
+			return e
+		}
+		m.Industries, e = rows[Industry](ctx, tx, industryQuery)
+		if e != nil {
+			return e
+		}
+		m.Positions, e = rows[Position](ctx, tx, "SELECT id,coalesce(location_id::text,''),revision FROM equipment")
+		return e
+	})
+	return
+}
+
+func valid(s string, n int) bool {
+	return utf8.RuneCountInString(s) <= n && !strings.ContainsRune(s, 0)
+}
+func check(err error) error {
+	var db *pgconn.PgError
+	if errors.As(err, &db) {
+		switch db.Code {
+		case "P7001":
+			return Conflict("Finish loading or unloading before recording this move.")
+		case "23505":
+			return Conflict("That location name, grid position or track already exists.")
+		case "23503":
+			if db.ConstraintName == "industry_location_id_fkey" {
+				return Conflict("Move or remove the industries at this location first.")
+			}
+			return Conflict("Check the endpoints. Remove connected tracks and relocate equipment before deleting a location.")
+		}
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Missing
+	}
+	return err
+}
+func (s Store) SaveLocation(ctx context.Context, id string, l Location) (Location, error) {
+	l.Name = strings.TrimSpace(l.Name)
+	l.Kind = strings.TrimSpace(l.Kind)
+	if l.Name == "" || strings.EqualFold(l.Name, "Unknown") || !valid(l.Name, 80) || l.Kind == "" || !valid(l.Kind, 40) || l.X < 1 || l.X > 100 || l.Y < 1 || l.Y > 100 {
+		return l, Invalid("Enter a location name other than Unknown, type and grid coordinates between 1 and 100.")
+	}
+	var err error
+	if id == "" {
+		err = s.DB.QueryRow(ctx, "INSERT INTO location(railroad_id,name,kind,x,y) SELECT id,$1,$2,$3,$4 FROM railroad RETURNING id", l.Name, l.Kind, l.X, l.Y).Scan(&l.ID)
+	} else {
+		err = s.DB.QueryRow(ctx, "UPDATE location SET name=$2,kind=$3,x=$4,y=$5 WHERE id::text=$1 RETURNING id", id, l.Name, l.Kind, l.X, l.Y).Scan(&l.ID)
+	}
+	return l, check(err)
+}
+func (s Store) SaveTrack(ctx context.Context, id string, t Track) (Track, error) {
+	t.Name = strings.TrimSpace(t.Name)
+	if t.A == "" || t.B == "" || t.A == t.B || !valid(t.Name, 80) {
+		return t, Invalid("Choose two different endpoints and a track name up to 80 characters.")
+	}
+	var err error
+	if id == "" {
+		err = s.DB.QueryRow(ctx, `INSERT INTO track(name,a,b)
+ SELECT $1,a.id,b.id FROM location a JOIN location b USING(railroad_id)
+ WHERE a.id::text=$2 AND b.id::text=$3 RETURNING id`, t.Name, t.A, t.B).Scan(&t.ID)
+	} else {
+		err = s.DB.QueryRow(ctx, `UPDATE track SET name=$1,a=l.id,b=r.id FROM location l JOIN location r USING(railroad_id)
+ WHERE l.id::text=$2 AND r.id::text=$3 AND track.id::text=$4 RETURNING track.id`, t.Name, t.A, t.B, id).Scan(&t.ID)
+	}
+	return t, check(err)
+}
+func (s Store) Delete(ctx context.Context, id string, track bool) error {
+	sql := "DELETE FROM location WHERE id::text=$1"
+	if track {
+		sql = "DELETE FROM track WHERE id::text=$1"
+	}
+	tag, err := s.DB.Exec(ctx, sql, id)
+	if err != nil {
+		return check(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return Missing
+	}
+	return nil
+}
+
+func (s Store) Record(ctx context.Context, in Move) error {
+	in.Note = strings.TrimSpace(in.Note)
+	if in.EquipmentID == "" || in.Destination == nil || in.Revision == nil || !valid(in.Note, 500) {
+		return Invalid("Equipment, destination and current revision are required. Notes can be up to 500 characters.")
+	}
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var current, label, origin, destination string
+		var revision int64
+		err := tx.QueryRow(ctx, `SELECT coalesce(e.location_id::text,''),e.revision,
+ concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),coalesce(l.name,'Unknown')
+ FROM equipment e LEFT JOIN location l ON l.id=e.location_id WHERE e.id::text=$1 FOR UPDATE OF e`, in.EquipmentID).Scan(&current, &revision, &label, &origin)
+		if err != nil {
+			return check(err)
+		}
+		var assigned bool
+		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM consist_member WHERE equipment_id=$1)", in.EquipmentID).Scan(&assigned); err != nil {
+			return err
+		}
+		if assigned {
+			return Conflict("Move the whole consist or detach this member first.")
+		}
+		if revision != *in.Revision {
+			return Conflict("Another move was recorded. Refresh before continuing.")
+		}
+		if current == *in.Destination {
+			return Invalid("Choose a different location.")
+		}
+		destination = "Unknown"
+		if *in.Destination != "" {
+			err = tx.QueryRow(ctx, "SELECT name FROM location WHERE id::text=$1 FOR SHARE", *in.Destination).Scan(&destination)
+			if err != nil {
+				return check(err)
+			}
+		}
+		_, err = tx.Exec(ctx, "UPDATE equipment SET location_id=nullif($2,'')::uuid, revision=revision+1 WHERE id::text=$1", in.EquipmentID, *in.Destination)
+		if err != nil {
+			return check(err)
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO movement(equipment_id,label,origin,destination,note)
+ VALUES($1,$2,$3,$4,$5)`, in.EquipmentID, label, origin, destination, in.Note)
+		return err
+	})
+}
+func (s Store) History(ctx context.Context, id string, before int64) ([]Movement, error) {
+	r, err := s.DB.Query(ctx, `SELECT consist_name,coalesce(batch_id::text,''),seq,equipment_id,label,origin,destination,source,note,recorded_at FROM movement
+ WHERE ($1='' OR equipment_id::text=$1) AND ($2::bigint=0 OR seq<$2) ORDER BY seq DESC LIMIT 50`, id, before)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(r, pgx.RowToStructByPos[Movement])
+}

@@ -1,0 +1,114 @@
+package httpapi
+
+import (
+	"github.com/railruntime/server/internal/layout"
+	"net/http"
+	"strconv"
+)
+
+func layoutRoutes(m *http.ServeMux, s layout.Store) {
+	m.HandleFunc("GET /api/layout", func(w http.ResponseWriter, r *http.Request) {
+		v, err := s.Read(r.Context())
+		result(w, 200, v, err)
+	})
+	for _, pair := range []struct {
+		pattern string
+		status  int
+	}{{"POST ", 201}, {"PUT ", 200}} {
+		suffix := ""
+		if pair.status == 200 {
+			suffix = "/{id}"
+		}
+		m.HandleFunc(pair.pattern+"/api/commodities"+suffix, func(w http.ResponseWriter, r *http.Request) {
+			var c layout.Commodity
+			if !decode(w, r, &c) {
+				return
+			}
+			v, err := s.SaveCommodity(r.Context(), r.PathValue("id"), c)
+			result(w, pair.status, v, err)
+		})
+		m.HandleFunc(pair.pattern+"/api/industries"+suffix, func(w http.ResponseWriter, r *http.Request) {
+			var i layout.Industry
+			if !decode(w, r, &i) {
+				return
+			}
+			v, err := s.SaveIndustry(r.Context(), r.PathValue("id"), i)
+			result(w, pair.status, v, err)
+		})
+		m.HandleFunc(pair.pattern+"/api/consists"+suffix, func(w http.ResponseWriter, r *http.Request) {
+			var c layout.Consist
+			if !decode(w, r, &c) {
+				return
+			}
+			v, err := s.SaveConsist(r.Context(), r.PathValue("id"), c)
+			result(w, pair.status, v, err)
+		})
+		m.HandleFunc(pair.pattern+"/api/locations"+suffix, func(w http.ResponseWriter, r *http.Request) {
+			var l layout.Location
+			if !decode(w, r, &l) {
+				return
+			}
+			v, err := s.SaveLocation(r.Context(), r.PathValue("id"), l)
+			result(w, pair.status, v, err)
+		})
+		m.HandleFunc(pair.pattern+"/api/tracks"+suffix, func(w http.ResponseWriter, r *http.Request) {
+			var t layout.Track
+			if !decode(w, r, &t) {
+				return
+			}
+			v, err := s.SaveTrack(r.Context(), r.PathValue("id"), t)
+			result(w, pair.status, v, err)
+		})
+	}
+	for _, resource := range []string{"locations", "tracks"} {
+		m.HandleFunc("DELETE /api/"+resource+"/{id}", func(w http.ResponseWriter, r *http.Request) {
+			result(w, 200, "Deleted", s.Delete(r.Context(), r.PathValue("id"), resource == "tracks"))
+		})
+	}
+	for _, resource := range []string{"commodities", "industries"} {
+		m.HandleFunc("DELETE /api/"+resource+"/{id}", func(w http.ResponseWriter, r *http.Request) {
+			rev, err := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
+			if err != nil || rev < 1 {
+				send(w, 400, "Current revision required.")
+				return
+			}
+			result(w, 200, "Deleted", s.DeleteCatalogEntry(r.Context(), r.PathValue("id"), rev, resource == "industries"))
+		})
+	}
+	m.HandleFunc("DELETE /api/consists/{id}", func(w http.ResponseWriter, r *http.Request) {
+		rev, err := strconv.ParseInt(r.URL.Query().Get("revision"), 10, 64)
+		if err != nil || rev < 1 {
+			send(w, 400, "Current revision required.")
+			return
+		}
+		result(w, 200, "Disbanded", s.Disband(r.Context(), r.PathValue("id"), rev))
+	})
+	m.HandleFunc("POST /api/consists/{id}/movements", func(w http.ResponseWriter, r *http.Request) {
+		var move layout.TrainMove
+		if !decode(w, r, &move) {
+			return
+		}
+		result(w, 201, "Recorded", s.MoveConsist(r.Context(), r.PathValue("id"), move))
+	})
+	m.HandleFunc("POST /api/movements", func(w http.ResponseWriter, r *http.Request) {
+		var in layout.Move
+		if !decode(w, r, &in) {
+			return
+		}
+		result(w, 201, "Recorded", s.Record(r.Context(), in))
+	})
+	m.HandleFunc("GET /api/movements", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		var before int64
+		if raw := q.Get("before"); raw != "" {
+			n, e := strconv.ParseInt(raw, 10, 64)
+			if e != nil || n < 1 {
+				send(w, 400, "Invalid cursor.")
+				return
+			}
+			before = n
+		}
+		v, err := s.History(r.Context(), q.Get("equipmentId"), before)
+		result(w, 200, v, err)
+	})
+}

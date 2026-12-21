@@ -1,0 +1,475 @@
+import { useState, useEffect, useRef } from "react";
+import { Pause, Play, FastForward, Settings2 } from "lucide-react";
+import { request } from "./request";
+import "./economy.css";
+
+type Clock = {
+  date: string;
+  multiplier: number;
+  running: boolean;
+  offline: boolean;
+  revision: number;
+};
+type Stock = {
+  industryId: string;
+  commodityId: string;
+  direction: "produces" | "consumes";
+  industry: string;
+  commodity: string;
+  location: string;
+  unit: string;
+  configured: boolean;
+  enabled: boolean;
+  capacity: number;
+  quantity: number;
+  rate: number;
+  threshold: number;
+  target: number;
+  demand: number;
+};
+type Snapshot = { clock: Clock; stocks: Stock[] };
+type Write = (body: object) => Promise<boolean>;
+const format = (v: number) =>
+  v.toLocaleString(undefined, { maximumFractionDigits: 3 });
+
+function ClockPanel({
+  clock,
+  busy,
+  write,
+}: {
+  clock: Clock;
+  busy: boolean;
+  write: Write;
+}) {
+  const [settings, setSettings] = useState(false);
+  const date = new Date(clock.date + "Z");
+  return (
+    <section className="clock">
+      <div className="clockFace">
+        <div>
+          <b>Simulation clock · {clock.running ? "Running" : "Paused"}</b>
+          <div className="simTime">
+            {clock.date.slice(11)} <small>{clock.multiplier}×</small>
+          </div>
+          <div>
+            {date.toLocaleDateString(undefined, {
+              dateStyle: "long",
+              timeZone: "UTC",
+            })}
+          </div>
+        </div>
+        <div className="clockActions">
+          <button
+            disabled={busy}
+            onClick={() => {
+              setSettings(false);
+              void write({ action: clock.running ? "pause" : "resume" });
+            }}
+          >
+            {clock.running ? (
+              <>
+                <Pause size={16} />
+                Pause
+              </>
+            ) : (
+              <>
+                <Play size={16} />
+                Resume
+              </>
+            )}
+          </button>
+          <button
+            className="secondary"
+            disabled={busy || clock.running}
+            onClick={() => setSettings(!settings)}
+          >
+            <Settings2 size={17} />
+            Clock settings
+          </button>
+        </div>
+      </div>
+      {clock.running ? (
+        <p className="meta">
+          Time advances on the server. Pause to edit inventories or advance
+          manually.
+        </p>
+      ) : settings ? (
+        <form
+          className="stack"
+          key={clock.revision}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const next = String(f.get("date"));
+            if (
+              await write({
+                action: "settings",
+                multiplier: Number(f.get("multiplier")),
+                date: next === clock.date ? "" : next,
+                offline: f.has("offline"),
+              })
+            )
+              setSettings(false);
+          }}
+        >
+          <div className="fields">
+            <label>
+              Simulation date and time
+              <input
+                name="date"
+                type="datetime-local"
+                defaultValue={clock.date}
+                required
+              />
+            </label>
+            <label>
+              Speed multiplier
+              <input
+                type="number"
+                name="multiplier"
+                required
+                min="1"
+                max="1440"
+                defaultValue={clock.multiplier}
+              />
+            </label>
+          </div>
+          <label className="clear">
+            <input
+              type="checkbox"
+              defaultChecked={clock.offline}
+              name="offline"
+            />
+            Continue a running clock during server downtime
+          </label>
+          <div className="meta">
+            Changing the calendar sets the displayed time without changing
+            stock. Use Advance to process elapsed time.
+          </div>
+          <button disabled={busy}>Save clock settings</button>
+        </form>
+      ) : (
+        <form
+          className="advance"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void write({
+              action: "advance",
+              minutes: Number(new FormData(e.currentTarget).get("minutes")),
+            });
+          }}
+        >
+          <label>
+            Simulated minutes
+            <input
+              type="number"
+              name="minutes"
+              required
+              min="1"
+              max="525600"
+              defaultValue="60"
+            />
+          </label>
+          <button disabled={busy}>
+            <FastForward size={18} />
+            Advance
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
+function StockPanel({
+  stock: s,
+  busy,
+  running,
+  write,
+}: {
+  stock: Stock;
+  busy: boolean;
+  running: boolean;
+  write: Write;
+}) {
+  const [edit, setEdit] = useState(false);
+  const isInput = s.direction === "consumes";
+  const key = {
+    industryId: s.industryId,
+    commodityId: s.commodityId,
+    direction: s.direction,
+  };
+  async function submit(e: React.SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const quantity = f.get("quantity");
+    if (
+      await write({
+        ...key,
+        capacity: Number(f.get("capacity")),
+        quantity: quantity === "" ? undefined : Number(quantity),
+        rate: Number(f.get("rate")),
+        threshold: Number(f.get("threshold")),
+        target: Number(f.get("target")),
+        enabled: f.has("enabled"),
+      })
+    )
+      setEdit(false);
+  }
+  const number = { type: "number", min: "0", step: "0.001", max: "1000000000" };
+  return (
+    <section className="stock">
+      <div className="stockTitle">
+        <b>
+          {s.direction} · {s.commodity}
+        </b>
+        <span>
+          {!s.configured
+            ? "Not configured"
+            : s.enabled
+              ? "Enabled"
+              : "Disabled"}
+        </span>
+      </div>
+      <h2>{s.industry}</h2>
+      <div className="meta">{s.location}</div>
+      {s.configured && (
+        <>
+          <div className="balance">
+            <strong>{format(s.quantity)}</strong> / {format(s.capacity)}{" "}
+            {s.unit}
+          </div>
+          <progress
+            aria-label={s.industry + " " + s.commodity + " inventory"}
+            value={s.quantity}
+            max={s.capacity}
+          />
+          <div className="meta">
+            {isInput ? "Consumption" : "Production"} · {format(s.rate)} {s.unit}{" "}
+            per hour
+          </div>
+          {s.demand > 0 && (
+            <div className="demand">
+              Low stock · Replenish {format(s.demand)} {s.unit}
+            </div>
+          )}
+        </>
+      )}
+      {edit && !running ? (
+        <form className="stack" onSubmit={submit}>
+          <div className="coords">
+            <label>
+              Capacity ({s.unit})
+              <input
+                {...number}
+                min="0.001"
+                required
+                name="capacity"
+                defaultValue={s.capacity || ""}
+              />
+            </label>
+            <label>
+              {s.configured ? "Set stock" : "Starting stock"}
+              <input
+                {...number}
+                name="quantity"
+                required={!s.configured}
+                placeholder={s.configured ? "Keep current" : "0"}
+                defaultValue={s.configured ? "" : 0}
+              />
+            </label>
+          </div>
+          <label>
+            {isInput ? "Consumption" : "Production"} rate ({s.unit}/hour)
+            <input {...number} name="rate" required defaultValue={s.rate} />
+          </label>
+          {isInput && (
+            <>
+              <div className="coords">
+                <label>
+                  Reorder at
+                  <input
+                    {...number}
+                    name="threshold"
+                    required
+                    defaultValue={s.threshold}
+                  />
+                </label>
+                <label>
+                  Target stock
+                  <input
+                    {...number}
+                    name="target"
+                    required
+                    defaultValue={s.target}
+                  />
+                </label>
+              </div>
+              <div className="meta">
+                At or below the threshold, demand equals the gap to target. Set
+                both to zero to disable demand.
+              </div>
+            </>
+          )}
+          <label className="clear">
+            <input
+              name="enabled"
+              type="checkbox"
+              defaultChecked={!s.configured || s.enabled}
+            />
+            Enable this inventory
+          </label>
+          <div className="actions">
+            <button className="primary" disabled={busy}>
+              Save inventory
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setEdit(false)}
+            >
+              Cancel
+            </button>
+            {s.configured && (
+              <button
+                className="delete"
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  if (
+                    confirm(
+                      "Remove " +
+                        s.commodity +
+                        " inventory and its settings at " +
+                        s.industry +
+                        "?",
+                    ) &&
+                    (await write({ ...key, remove: true }))
+                  )
+                    setEdit(false);
+                }}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+        </form>
+      ) : (
+        <button
+          className="cancel"
+          disabled={running || busy}
+          onClick={() => setEdit(true)}
+        >
+          {s.configured ? "Edit inventory" : "Configure inventory"}
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function Economy({ showIndustries }: { showIndustries: () => void }) {
+  const [state, setState] = useState<Snapshot>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const seq = useRef(0);
+  async function load() {
+    const n = ++seq.current;
+    try {
+      const next = await request<Snapshot>("economy");
+      if (seq.current === n) {
+        setState(next);
+        setError("");
+      }
+    } catch (e) {
+      if (seq.current === n) setError((e as Error).message);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  useEffect(() => {
+    if (!state?.clock.running || busy) return;
+    const timer = setInterval(() => void load(), 2000);
+    return () => clearInterval(timer);
+  }, [state?.clock.running, busy]);
+  async function write(inventory: boolean, body: object) {
+    if (!state || busy) return false;
+    setBusy(true);
+    seq.current++;
+    try {
+      await request(
+        inventory ? "economy/inventory" : "economy/clock",
+        { ...body, revision: state.clock.revision },
+        inventory ? "PUT" : "POST",
+      );
+      await load();
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      window.scrollTo(0, 0);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <h1>Economy</h1>
+      <p>
+        Run an operating session or advance by hand. Only enabled inventories
+        change.
+      </p>
+      {error && (
+        <div role="alert">
+          {error} <button onClick={() => void load()}>Refresh</button>
+        </div>
+      )}
+      {!state && !error && <section>Loading economy…</section>}
+      {state && (
+        <>
+          <ClockPanel
+            clock={state.clock}
+            busy={busy}
+            write={(body) => write(false, body)}
+          />
+          <div className="stockTools">
+            <h2>
+              Industry inventories{" "}
+              <em>{state.stocks.filter((s) => s.enabled).length} enabled</em>
+            </h2>
+            <button
+              className="cancel"
+              disabled={busy}
+              onClick={() => void load()}
+            >
+              Refresh
+            </button>
+          </div>
+          {!state.stocks.length ? (
+            <section>
+              <p>
+                Define a commodity and link it to a producer or consumer first.
+              </p>
+              <button onClick={showIndustries}>Open industries</button>
+            </section>
+          ) : (
+            <div className="stockGrid">
+              {state.stocks.map((s) => (
+                <StockPanel
+                  key={
+                    s.industryId +
+                    s.commodityId +
+                    s.direction +
+                    state.clock.revision
+                  }
+                  stock={s}
+                  running={state.clock.running}
+                  busy={busy}
+                  write={(body) => write(true, body)}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}

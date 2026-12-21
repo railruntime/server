@@ -1,6 +1,6 @@
 # Local server architecture
 
-The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0002-local-server.md) is accepted. The implementation details below are a starting design for the roster demo.
+The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0002-local-server.md) is accepted. The roster is the first implementation. Docker Compose deployment remains to be verified.
 
 ## Runtime
 
@@ -11,13 +11,13 @@ The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0
                                                      │
                                                Persistent volume
 
-Vite builds the browser assets. Go embeds and serves them locally, including styles and fonts. Docker Compose starts the server and PostgreSQL. Keep the database internal to the Compose network. Start development on loopback and decide who may read and edit records before exposing the app on the LAN.
+Vite builds the browser assets. Go embeds and serves them locally, including styles and fonts. Docker Compose starts the server and PostgreSQL. Keep the database internal to the Compose network. Keep the server on loopback. One operator signs in with an environment-provided password. The Go process holds revocable session tokens in memory. No session survives a restart.
 
 ## One request through the application
 
 1. The operator adds hopper 0204. React sends a JSON request following the OpenAPI contract.
 2. The Go roster operation validates the fields, checks the railroad, assigns an ID and saves the record in a PostgreSQL transaction.
-3. After commit the API returns the saved record. React refreshes the roster from the server. Reloading the page repeats only the read.
+3. After commit the API returns the saved record. React prepends the returned record to the roster. Reloading the page repeats only the read.
 4. Invalid input returns a field error and leaves the form populated. Failed writes roll back.
 
 ## Data to keep
@@ -25,11 +25,11 @@ Vite builds the browser assets. Go embeds and serves them locally, including sty
 | Record | Proposed fields | Reason |
 |---|---|---|
 | Railroad | UUID, name | The first screen manages one railroad. An explicit owner keeps its roster together. |
-| Equipment | UUID, railroad ID, type, road number | One roster can show locomotives and freight cars together. Keep road numbers as text so 0204 stays intact. |
+| Equipment | UUID, railroad ID, type, road number, reporting mark, manufacturer, classification and notes | One roster can show locomotives and freight cars together. Keep road numbers as text so 0204 stays intact. |
 
-Start with a required type such as locomotive or hopper. Keep the road number editable and allow it to recur on different equipment. Use the UUID in links and references. Enforce ownership with a PostgreSQL foreign key. Leave tags, positions and assignments out of the first schema.
+Start with a required type such as locomotive or hopper. Allow the road number to recur on different equipment. Use the UUID in links and references. Enforce ownership with a PostgreSQL foreign key. Leave tags, positions and assignments out of the first schema.
 
-## Suggested code organization
+## Code organization
 
 - `cmd/railruntime/` starts the server and coordinates shutdown.
 - `internal/roster/` owns railroad and equipment operations and persistence.
@@ -37,7 +37,7 @@ Start with a required type such as locomotive or hopper. Keep the road number ed
 - `migrations/` tracks PostgreSQL schema changes.
 - `web/` holds the React and TypeScript project.
 
-Start with Go’s standard HTTP library, pgx, sqlc and Goose as candidate tools. Keep the handler layer thin so future device events can reuse operations without calling the web API.
+The demo uses Go’s standard HTTP library, pgx and an embedded idempotent SQL schema. Each write is a single atomic SQL statement. Apply numbered, idempotent SQL scripts in order on startup. Existing records keep their UUIDs. Keep the handler layer thin so future device events can reuse operations without calling the web API.
 
 ## Future live operation
 
@@ -48,3 +48,37 @@ Keep simulation time independent of wall time and embedded watchdogs. Persist si
 ## First implementation check
 
 Create a railroad, add a locomotive and a hopper, reject a blank road number, refresh and restart. Verify the same two IDs, names and road numbers in a fresh browser session and a database test. Run the test against a newly migrated database. Check that no page fetches assets from the internet.
+
+## Equipment photos
+
+The equipment write accepts an optional base64 image and saves it in the same statement as the other fields. A missing photo field preserves the stored bytes. An empty string clears them. Roster responses include a photo version, and authenticated browsers fetch the original bytes separately on demand. Database backups include the images.
+
+## Layout and recorded movements
+
+The single railroad has a graph of locations and undirected track links. Grid coordinates control the drawing only. A named parallel track can share endpoints. Crossings have no connectivity unless they share a location. Locations with links or assigned equipment cannot be deleted.
+
+Each manual move locks the equipment row, checks its position revision, increments it and appends an observation in one PostgreSQL transaction. The empty location ID means unknown. The log keeps a snapshot of equipment and location names even after deletion. Corrections are new observations. Manual transfers can cross disconnected tracks. Neither the layout nor the journal proves occupancy, grants routes or sends hardware commands.
+
+## Consists
+
+A consist has a stable ID, a revision and an ordered list of equipment IDs. An equipment ID can appear in at most one consist. Assembly requires matching recorded positions, including an all-unknown group. It does not change any position. Disbanding deletes only membership and the consist definition.
+
+The server serializes edits and group moves on the consist revision. One transaction updates all member positions and appends a row per member with a shared batch UUID, timestamp and snapshot of the consist name. A failed write rolls back the entire move. Individual moves and roster deletion require detaching the member first. No locomotive or minimum train length is required to record a group of cars.
+
+## Industries and commodities
+
+Each industry uses a layout location as its service point. Several industries can share a siding. A location named or typed as an industry is still just a location until an operator defines the business. Commodity UUIDs link producers and consumers independently of display names.
+
+An industry edit replaces both commodity lists within one transaction. Revision checks reject stale changes. Deleting the industry removes its links while retaining its location and commodities. Referenced commodities and service points are protected. These definitions describe potential traffic without assigning cars, reserving routes or simulating inventory.
+
+## Optional economy
+
+One simulation row per installation serializes clock commands and inventory edits. A Go worker checks for completed simulated minutes while the server is running. The database wall clock supplies elapsed time. Pausing preserves partial minutes. A single transaction updates each enabled balance, the clock and its wall-time anchor. Default startup pauses at the last committed tick. With offline progression enabled, an already running clock catches up from that anchor. A paused clock never catches up.
+
+Each industry input or output may have a separate inventory. Stock is kept in sixtieths of a unit so minute increments preserve three-decimal hourly rates exactly. Rates are independent, with no recipe constraints or implicit commodity transfers. A low consumer balance yields a suggested replenishment quantity, never an automatic order. No hardware timing depends on simulation time.
+
+## Freight assignments
+
+A capacity represents compatibility between a specific car and commodity. The planner uses enabled flows at distinct service points. Each pass reserves one available car, bounded by capacity, unreserved supply and outstanding demand. Cars already spotted at the source take priority. Rechecking balances after each allocation prevents overbooking. This greedy policy makes no route or schedule guarantees.
+
+Generation and transfers serialize on the simulation row. Automatic planning defaults off. A monotonically increasing count of simulated minutes drives handling deadlines independently of calendar edits. The operator starts loading, confirms the load to debit the supplier, records movement, starts unloading and confirms delivery to credit the customer. Transactions couple each balance update to its stage change. Delivery archives a receipt and releases the car. A handling car blocks recorded moves for its entire consist. No freight action commands hardware.

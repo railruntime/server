@@ -1,17 +1,39 @@
-# First demo — A local roster
+# Local railroad, layout and operations
 
 ## Now
+- [x] Configure car compatibility and follow a switching list through confirmed delivery.
+- [x] Reserve carloads against demand, time loading and unloading, and post confirmed transfers.
+- [x] Configure commodity units, clocks, enabled balances, rates and reorder thresholds through the browser.
+- [x] Persist an optional simulation clock, bounded inventory balances and reorder demand.
+- [x] Manage industry definitions and see potential shipments by commodity.
+- [x] Persist industries, service points and their commodity inputs and outputs.
+- [x] Assemble, reorder, move and disband named consists from the browser.
+- [x] Store ordered consists and record all member movements atomically.
+- [x] Record moves from the roster, clear unknown positions and review the journal.
+- [x] Draw and edit locations and track connections on a schematic grid.
+- [x] Store layout connectivity, manual locations and a persistent movement journal.
 
+- [x] Record and search marks, manufacturers, locomotive classes, car subtypes and notes.
+- [x] Attach, view, replace and remove one local equipment photo.
+
+- [x] Require local operator sign-in for roster access.
+- [x] Edit equipment type and road number without changing its ID.
+
+- [x] Confirm individual equipment deletions and preserve unrelated records.
 - [x] Choose the [server stack](ARCHITECTURE.md).
-- [ ] Build the Go server and React UI with PostgreSQL and document how to install, start and restart it on a home server.
-- [ ] Open a browser to an empty installation, name a railroad and save it locally.
-- [ ] Add a locomotive and a freight car to that railroad. Show both in a roster with their equipment type and road number.
-- [ ] Persist the railroad and equipment with stable IDs. Test that reloading and restarting preserve the records.
+- [x] Build the Go server and React UI with PostgreSQL and document how to install, start and restart it on a home server.
+- [x] Open a browser to an empty installation, name a railroad and save it locally.
+- [x] Add a locomotive and a freight car to that railroad. Show both in a roster with their equipment type and road number.
+- [x] Persist the railroad and equipment with stable IDs. Test that reloading and restarting preserve the records.
+
+- [ ] Verify Docker Compose installation and container replacement on a Docker host.
 
 ## How to check the result
 
-Start with empty storage. After installation, disconnect internet access while keeping the LAN available. In a browser create North Valley Railroad, add locomotive 2026 and hopper 204, then refresh the page. Restart the application and reopen it in a fresh browser session.
+Start with empty storage. After installation, disconnect internet access while keeping the LAN available. In a browser create North Valley Railroad, add locomotive 2026 and hopper 0204, then refresh the page. Restart the application and reopen it in a fresh browser session and sign in again.
 
 Expect the same railroad with exactly two entries, each retaining its original identity and details. Verify IDs in a persistence test. No RFID tags or connected devices should be needed.
 
 After trying the demo, choose the next improvement from operator feedback. See the [ecosystem roadmap](https://github.com/railruntime/architecture/blob/main/ROADMAP.md) for possibilities.
+
+For a manual operating session, create North Yard and Coal Mine and connect them with a track. Record hopper 0204 at North Yard, then at Coal Mine. Refresh and check its location, the schematic counts and both history entries. Mark the position unknown and verify that the previous entries remain visible.

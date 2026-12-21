@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: railruntime
+      POSTGRES_DB: railruntime
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - railroad-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "railruntime", "-d", "railruntime", "-h", "127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  server:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      LISTEN_ADDR: ":8080"
+      RAILRUNTIME_PASSWORD: ${RAILRUNTIME_PASSWORD:?Set RAILRUNTIME_PASSWORD in .env}
+      DATABASE_URL: "host=db user=railruntime dbname=railruntime sslmode=disable"
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:8080:8080"
+volumes:
+  railroad-data:
