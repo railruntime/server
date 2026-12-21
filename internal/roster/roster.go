@@ -1,0 +1,87 @@
+package roster
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Store struct{ DB *pgxpool.Pool }
+type Railroad struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+type Equipment struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"`
+	Number string `json:"roadNumber"`
+}
+type Roster struct {
+	Railroad  *Railroad   `json:"railroad"`
+	Equipment []Equipment `json:"equipment"`
+}
+
+var ErrExists = errors.New("A railroad already exists. Reload to view it.")
+var ErrMissing = errors.New("Create a railroad first.")
+
+type Invalid string
+
+func (e Invalid) Error() string { return string(e) }
+
+func valid(s string, max int) bool {
+	return s != "" && utf8.RuneCountInString(s) <= max && !strings.ContainsRune(s, 0)
+}
+func (s Store) Read(ctx context.Context) (Roster, error) {
+	out := Roster{Equipment: []Equipment{}}
+	var r Railroad
+	err := s.DB.QueryRow(ctx, "SELECT id,name FROM railroad").Scan(&r.ID, &r.Name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	out.Railroad = &r
+	rows, err := s.DB.Query(ctx, "SELECT id,kind,road_number FROM equipment WHERE railroad_id=$1 ORDER BY created_at DESC,id", r.ID)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e Equipment
+		if err := rows.Scan(&e.ID, &e.Kind, &e.Number); err != nil {
+			return out, err
+		}
+		out.Equipment = append(out.Equipment, e)
+	}
+	return out, rows.Err()
+}
+func (s Store) Create(ctx context.Context, name string) (Railroad, error) {
+	r := Railroad{Name: strings.TrimSpace(name)}
+	if !valid(r.Name, 100) {
+		return r, Invalid("Enter a railroad name of 1–100 characters.")
+	}
+	err := s.DB.QueryRow(ctx, "INSERT INTO railroad(name) VALUES ($1) ON CONFLICT(singleton) DO NOTHING RETURNING id", r.Name).Scan(&r.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return r, ErrExists
+	}
+	return r, err
+}
+func (s Store) Add(ctx context.Context, kind, number string) (Equipment, error) {
+	e := Equipment{Kind: strings.TrimSpace(kind), Number: strings.TrimSpace(number)}
+	if !valid(e.Kind, 48) {
+		return e, Invalid("Enter an equipment type of 1–48 characters.")
+	}
+	if !valid(e.Number, 32) {
+		return e, Invalid("Enter a road number of 1–32 characters.")
+	}
+	err := s.DB.QueryRow(ctx, "INSERT INTO equipment(railroad_id,kind,road_number) SELECT id,$1,$2 FROM railroad RETURNING id", e.Kind, e.Number).Scan(&e.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return e, ErrMissing
+	}
+	return e, err
+}

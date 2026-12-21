@@ -1,0 +1,114 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/railruntime/server/internal/roster"
+	"github.com/railruntime/server/migrations"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestRejectedRequests(t *testing.T) {
+	h := New(roster.Store{}, http.NotFoundHandler())
+	for _, tc := range []struct {
+		path, body string
+		status     int
+	}{
+		{"railroad", `{"name":"  "}`, 400},
+		{"equipment", `{"kind":"Hopper","roadNumber":" "}`, 400},
+		{"equipment", `{"kind":"","roadNumber":"204"}`, 400},
+		{"railroad", `{"unknown":true}`, 400},
+		{"railroad", `{"name":"Valley"}{}`, 400},
+		{"railroad", strings.Repeat(" ", 5000), 400},
+	} {
+		check(t, h, tc.path, tc.body, tc.status)
+	}
+}
+
+func check(t *testing.T, h http.Handler, path, body string, status int) []byte {
+	t.Helper()
+	method := "POST"
+	if body == "" {
+		method = "GET"
+	}
+	req := httptest.NewRequest(method, "/api/"+path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != status {
+		t.Fatalf("%s got %d want %d: %s", path, w.Code, status, w.Body)
+	}
+	return w.Body.Bytes()
+}
+
+func TestPersistence(t *testing.T) {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("set TEST_DATABASE_URL to run PostgreSQL integration test")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	admin, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	schema := fmt.Sprintf("roster_test_%d", time.Now().UnixNano())
+	if _, err = admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Error(err)
+		}
+	}()
+	open := func() (*pgxpool.Pool, http.Handler) {
+		cfg := admin.Config()
+		cfg.ConnConfig.RuntimeParams["search_path"] = schema
+		db, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec(ctx, migrations.Roster); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+		return db, New(roster.Store{DB: db}, http.NotFoundHandler())
+	}
+	read := func(h http.Handler) roster.Roster {
+		var r roster.Roster
+		if err := json.Unmarshal(check(t, h, "roster", "", 200), &r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	db, h := open()
+	defer db.Close()
+	if r := read(h); r.Railroad != nil || r.Equipment == nil || len(r.Equipment) != 0 {
+		t.Fatal(r)
+	}
+	check(t, h, "equipment", `{"kind":"Hopper","roadNumber":"204"}`, 409)
+	check(t, h, "railroad", `{"name":"North Valley"}`, 201)
+	check(t, h, "railroad", `{"name":"Another"}`, 409)
+	check(t, h, "equipment", `{"kind":"Locomotive","roadNumber":"2026"}`, 201)
+	check(t, h, "equipment", `{"kind":"Hopper","roadNumber":"0204"}`, 201)
+	check(t, h, "equipment", `{"kind":"Hopper","roadNumber":" "}`, 400)
+	before := read(h)
+	if before.Railroad == nil || before.Railroad.ID == "" || len(before.Equipment) != 2 || before.Equipment[0].Number != "0204" || before.Equipment[0].ID == before.Equipment[1].ID {
+		t.Fatal(before)
+	}
+	db.Close()
+	db, h = open()
+	defer db.Close()
+	if after := read(h); !reflect.DeepEqual(before, after) {
+		t.Fatal(after)
+	}
+}

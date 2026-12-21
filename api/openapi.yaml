@@ -1,0 +1,97 @@
+openapi: 3.0.3
+info:
+  title: RailRuntime local roster
+  version: 0.1.0
+paths:
+  /api/health:
+    get:
+      responses:
+        '200':
+          description: Database reachable
+          content:
+            application/json:
+              schema: {type: string, enum: [ok]}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/roster:
+    get:
+      responses:
+        '200':
+          description: Single railroad and equipment, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [railroad, equipment]
+                properties:
+                  railroad:
+                    type: object
+                    nullable: true
+                    required: [id, name]
+                    properties:
+                      id: {type: string, format: uuid}
+                      name: {type: string}
+                  equipment:
+                    type: array
+                    items: {$ref: '#/components/schemas/Equipment'}
+        '500': {$ref: '#/components/responses/Error'}
+  /api/railroad:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: {type: string, minLength: 1, maxLength: 100}
+      responses:
+        '201':
+          description: Railroad created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name]
+                properties:
+                  id: {type: string, format: uuid}
+                  name: {type: string}
+        '409': {description: Railroad already exists}
+        default: {$ref: '#/components/responses/Error'}
+  /api/equipment:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, roadNumber]
+              additionalProperties: false
+              properties:
+                kind: {type: string, minLength: 1, maxLength: 48}
+                roadNumber: {type: string, minLength: 1, maxLength: 32}
+      responses:
+        '201':
+          description: Equipment added
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Equipment'}
+        '409': {description: Create a railroad first}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  schemas:
+    Equipment:
+      type: object
+      required: [id, kind, roadNumber]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string}
+        roadNumber: {type: string}
+  responses:
+    Error:
+      description: Error message
+      content:
+        application/json:
+          schema: {type: string}

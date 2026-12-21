@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 210">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#f7b565"/><stop offset="1" stop-color="#ffdc9c"/></linearGradient>
+<path id="pine" d="M0 0l-7 18h3l-7 13h5l-9 15h30L6 31h5L4 18h3Z"/>
+<g id="car"><rect width="56" height="17" rx="1"/><circle cx="8" cy="18" r="3"/><circle cx="48" cy="18" r="3"/><path stroke="#fbb66b" opacity=".38" d="M4 4h48m-48 3h48m-48 3h48m-48 3h48"/></g>
+<path id="truss" d="M0 0v55L55 0v55ZM55 0v55l55-55v55Z" fill="none" stroke="#242b31" stroke-width="4"/>
+</defs>
+<path fill="url(#sky)" d="M0 0h800v210H0z"/>
+<circle cx="570" cy="85" r="59" fill="#fff1cc"/>
+<path fill="#da8a50" d="M0 88 106 29l58 35 63-20 61 38 110-41 91 59 90-20 44 6 92-57 85 50v131H0"/>
+<path fill="#a35b3a" d="M0 34 77 60l116 49 92-22 91 22 71-21 84 31 107-44 40 4 122-56v187H0"/>
+<path fill="#634139" d="M0 43 219 122l132 46 154-29 100-14 195-74v159H0"/>
+<g fill="#242b31">
+<use href="#truss" x="250" y="139"/><use href="#truss" x="360" y="139"/><use href="#truss" x="470" y="139"/>
+<path d="M130 135h540v6H130zM350 140h18l5 70h-28zm110 0h18l5 70h-28z"/>
+<use href="#car" x="198" y="114"/><use href="#car" x="257" y="114"/><use href="#car" x="316" y="114"/><use href="#car" x="375" y="114"/>
+<path d="M434 114h12v-4h7v4h30v-6h21l4 8h13l6 15h-93zM482 106h23v3h-23z"/>
+<path fill="#ffca82" d="M489 111h6v7h-6zm8 0h5l3 7h-8z"/>
+<circle cx="448" cy="132" r="4"/><circle cx="510" cy="132" r="4"/>
+<path d="M0 68 150 129l55 9 188 72H0zm800 3-100 39-128 26-119 74h347z"/>
+<use href="#pine" transform="translate(42 11) scale(2.5)"/><use href="#pine" transform="translate(90 48) scale(2)"/><use href="#pine" transform="translate(126 81) scale(1.3)"/><use href="#pine" transform="translate(680 74)"/><use href="#pine" transform="translate(720 42) scale(2)"/><use href="#pine" transform="translate(770 13) scale(2.2)"/>
+</g></svg>

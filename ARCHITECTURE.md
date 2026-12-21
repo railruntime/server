@@ -1,6 +1,6 @@
 # Local server architecture
 
-The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0002-local-server.md) is accepted. The implementation details below are a starting design for the roster demo.
+The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0002-local-server.md) is accepted. The roster is the first implementation. Docker Compose deployment remains to be verified.
 
 ## Runtime
 
@@ -17,7 +17,7 @@ Vite builds the browser assets. Go embeds and serves them locally, including sty
 
 1. The operator adds hopper 0204. React sends a JSON request following the OpenAPI contract.
 2. The Go roster operation validates the fields, checks the railroad, assigns an ID and saves the record in a PostgreSQL transaction.
-3. After commit the API returns the saved record. React refreshes the roster from the server. Reloading the page repeats only the read.
+3. After commit the API returns the saved record. React prepends the returned record to the roster. Reloading the page repeats only the read.
 4. Invalid input returns a field error and leaves the form populated. Failed writes roll back.
 
 ## Data to keep
@@ -27,9 +27,9 @@ Vite builds the browser assets. Go embeds and serves them locally, including sty
 | Railroad | UUID, name | The first screen manages one railroad. An explicit owner keeps its roster together. |
 | Equipment | UUID, railroad ID, type, road number | One roster can show locomotives and freight cars together. Keep road numbers as text so 0204 stays intact. |
 
-Start with a required type such as locomotive or hopper. Keep the road number editable and allow it to recur on different equipment. Use the UUID in links and references. Enforce ownership with a PostgreSQL foreign key. Leave tags, positions and assignments out of the first schema.
+Start with a required type such as locomotive or hopper. Allow the road number to recur on different equipment. Use the UUID in links and references. Enforce ownership with a PostgreSQL foreign key. Leave tags, positions and assignments out of the first schema.
 
-## Suggested code organization
+## Code organization
 
 - `cmd/railruntime/` starts the server and coordinates shutdown.
 - `internal/roster/` owns railroad and equipment operations and persistence.
@@ -37,7 +37,7 @@ Start with a required type such as locomotive or hopper. Keep the road number ed
 - `migrations/` tracks PostgreSQL schema changes.
 - `web/` holds the React and TypeScript project.
 
-Start with Go’s standard HTTP library, pgx, sqlc and Goose as candidate tools. Keep the handler layer thin so future device events can reuse operations without calling the web API.
+The demo uses Go’s standard HTTP library, pgx and an embedded idempotent SQL schema. Each write is a single atomic SQL statement. Introduce versioned upgrades when the schema changes. Keep the handler layer thin so future device events can reuse operations without calling the web API.
 
 ## Future live operation
 
