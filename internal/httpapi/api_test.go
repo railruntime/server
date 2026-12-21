@@ -222,3 +222,41 @@ func TestSession(t *testing.T) {
 		}
 	}
 }
+
+func TestRailroadSettings(t *testing.T) {
+	db, h := database(t)()
+	defer db.Close()
+	r := parse[roster.Railroad](t, check(t, h, "railroad", `{"name":"Valley"}`, 201))
+	if r.Advance != 60 || r.Load != 15 || r.Unload != 10 {
+		t.Fatal(r)
+	}
+	save := func(v roster.Railroad, status int) []byte {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return checkMethod(t, h, "PUT", "railroad", string(b), status)
+	}
+	checkMethod(t, h, "PUT", "railroad", `{"name":"Lost","advanceMinutes":2}`, 400)
+	invalid := r
+	invalid.Advance = 0
+	save(invalid, 400)
+	invalid = r
+	invalid.Load = 525601
+	save(invalid, 400)
+	invalid = r
+	invalid.Name = " "
+	save(invalid, 400)
+	r.Name = "  New Valley "
+	r.Advance = 90
+	r.Load = 0
+	r.Unload = 20
+	updated := parse[roster.Railroad](t, save(r, 200))
+	save(r, 409)
+	r.Name = "New Valley"
+	r.Revision++
+	got := parse[roster.Roster](t, check(t, h, "roster", "", 200))
+	if updated != r || *got.Railroad != r {
+		t.Fatal(updated, got)
+	}
+}

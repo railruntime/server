@@ -1,0 +1,5 @@
+ALTER TABLE railroad
+    ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 1,
+    ADD COLUMN IF NOT EXISTS advance_minutes integer NOT NULL DEFAULT 60 CHECK (advance_minutes BETWEEN 1 AND 525600),
+    ADD COLUMN IF NOT EXISTS load_minutes integer NOT NULL DEFAULT 15 CHECK (load_minutes BETWEEN 0 AND 525600),
+    ADD COLUMN IF NOT EXISTS unload_minutes integer NOT NULL DEFAULT 10 CHECK (unload_minutes BETWEEN 0 AND 525600);

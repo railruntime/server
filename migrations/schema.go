@@ -26,4 +26,7 @@ var economy string
 //go:embed 008_freight.sql
 var freight string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight
+//go:embed 009_settings.sql
+var settings string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings
