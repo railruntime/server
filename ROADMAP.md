@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Configure car compatibility and follow a switching list through confirmed delivery.
 - [x] Reserve carloads against demand, time loading and unloading, and post confirmed transfers.
 - [x] Configure commodity units, clocks, enabled balances, rates and reorder thresholds through the browser.
 - [x] Persist an optional simulation clock, bounded inventory balances and reorder demand.

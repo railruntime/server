@@ -15,6 +15,7 @@ import "./style.css";
 import { request } from "./request";
 import { LayoutEditor, type Layout } from "./layout";
 import "./layout.css";
+import { Freight } from "./freight";
 import { Economy } from "./economy";
 import { Industries } from "./industries";
 import { Consists } from "./consists";
@@ -424,6 +425,7 @@ function App() {
                 "Movements",
                 "Industries",
                 "Economy",
+                "Freight",
               ].map((name) => (
                 <button
                   key={name}
@@ -448,6 +450,22 @@ function App() {
                 layout={layout}
                 refresh={refreshLayout}
                 equipment={data.equipment}
+              />
+            )}
+            {page === "Freight" && layout && (
+              <Freight
+                equipment={data.equipment}
+                layout={layout}
+                refresh={refreshLayout}
+                move={(id) => {
+                  select(id);
+                  setPage(membership.has(id) ? "Consists" : "Movements");
+                  window.scrollTo(0, 0);
+                }}
+                clock={() => {
+                  setPage("Economy");
+                  window.scrollTo(0, 0);
+                }}
               />
             )}
             {page === "Economy" && (

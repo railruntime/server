@@ -70,7 +70,7 @@ Use **Edit consist** to rename, detach or add members. Detach equipment before m
 
 Open **Industries** and add a commodity such as Coal. In **Track layout**, create the locations where cars will be spotted. Return to **Industries**, add Summit Mine at its siding and select Coal under **Produces**. Add Valley Power at its own service point and select Coal under **Consumes**.
 
-**Potential shipments** now pairs Summit Mine with Valley Power. Each pair represents a possible shipment based on matching commodities. This list does not evaluate connectivity or availability. The optional Economy screen calculates inventory and low-stock demand separately. The application creates no freight orders automatically.
+**Potential shipments** now pairs Summit Mine with Valley Power. Each pair represents a possible shipment based on matching commodities. This list does not evaluate connectivity or availability. The optional Economy screen calculates inventory and low-stock demand separately. Automatic assignments are optional and start disabled.
 
 Use the pencil to change names, service points or commodity lists. Several industries may use one location. Remove industry links before deleting a commodity or location. Deleting an industry retains its service point and the commodity catalog.
 
@@ -81,10 +81,19 @@ Leave **Economy** untouched for a roster-only railroad. The simulation starts pa
 1. In **Industries**, set a measurement unit for Coal, such as tons. Choose it before adding inventory. Changing units does not convert quantities.
 2. In **Economy**, configure the mine's output with a capacity of 500, starting stock of 100 and production of 10 per simulated hour.
 3. Configure the plant's input with a capacity of 250, starting stock of 54 and consumption of 4 per hour. Set the reorder threshold to 50 and target to 200.
-4. Advance 60 minutes. The mine should show 110 tons and the plant 50. The plant needs 150 tons to reach its target. This is a suggestion. No shipment or transfer occurs automatically.
+4. Advance 60 minutes. The mine should show 110 tons and the plant 50. The plant needs 150 tons to reach its target. This is a suggestion. Enable planning in Freight or generate orders manually to allocate cars. Inventory moves only on confirmation.
 
 **Clock settings** lets you set the calendar and a whole-number multiplier from 1× through 1440×. Changing the displayed date does not recalculate stock. Use **Advance** for manual operation or **Resume** for real-time or accelerated operation. Advance processes whole simulated minutes. Inventory stops at zero or capacity. Each input and output runs independently. Amounts and rates accept up to three decimal places.
 
 While running, the clock continues after the browser closes. Pause at the end of an operating session. By default the server restarts paused at the last saved tick. Enable offline progression to count downtime and resume a previously running clock on startup. The simulated calendar has no time zone or daylight saving adjustments.
 
 Pause before editing inventory. Leave **Set stock** blank to keep the exact balance. Disable an inventory to preserve its settings without processing it. To remove an industry link or change a commodity's unit, first remove the affected inventories. Removal permanently discards those balances and settings. No simulation setting affects hardware controls.
+
+## Dispatch a carload
+
+1. Create a hopper and set up the mine and power plant example above at different locations. In **Freight**, select the hopper and Coal. Enter 70 tons, 15 loading minutes and 10 unloading minutes. Each car can have separate capacities for different commodities.
+2. Select **Generate orders**. Alternatively enable **Generate on clock advances** for automatic planning. The planner assigns one order per available compatible car, splitting demand across cars and reserving supplier stock. It favors cars already at the pickup location. Route connectivity, turnout state and physical clearance remain the operator's responsibility.
+3. Follow the switching list. Record the empty car at the pickup point using **Movements** or move its entire consist. Select **Start loading**. Advance or run the simulation for 15 minutes, then **Confirm loaded** to debit the source. This does not move the car.
+4. Record the car at the customer, select **Start unloading**, and advance 10 simulated minutes. **Confirm delivery** credits the customer, archives a receipt and frees the car for another order.
+
+You can cancel before confirming a load. With automatic generation enabled the next clock advance can assign the released car again. A car being loaded or unloaded blocks recorded movement of its consist. Finish pending orders before editing affected capacities, service points or inventory settings. The planner never issues physical commands. Recent deliveries shows up to 50 receipts.

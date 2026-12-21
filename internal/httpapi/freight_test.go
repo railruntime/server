@@ -68,12 +68,29 @@ func TestFreight(t *testing.T) {
 	if len(jobs) != 1 || jobs[0].Cargo != "70 tons Coal" {
 		t.Fatal(jobs)
 	}
+	// Another 70-ton car should receive only the remaining 20 tons of demand.
+	other := parse[roster.Equipment](t, check(t, h, "equipment", `{"kind":"Hopper","roadNumber":"0205"}`, 201))
+	capacity.CarID = other.ID
+	checkMethod(t, h, "PUT", "freight/capacity", encode(capacity), 200)
+	dispatch("generate", 0, 200)
+	dispatch("generate", 0, 200)
+	split := board().Orders
+	if len(split) != 2 || split[1].Cargo != "20 tons Coal" || split[1].CarID != other.ID {
+		t.Fatal(split)
+	}
+	dispatch("cancel", split[1].ID, 200)
+	if len(board().Orders) != 1 || state().Stocks[0].Quantity != 100 {
+		t.Fatal("cancellation changed stock")
+	}
 	id := jobs[0].ID
 	checkMethod(t, h, "DELETE", "equipment/"+car.ID, "", 409)
 	dispatch("load", id, 400)
 	move(a, 0, 201)
 	dispatch("load", id, 200)
 	move(b, 1, 409)
+	train := parse[layout.Consist](t, check(t, h, "consists", encode(layout.Consist{Name: "Local", Members: []string{car.ID}}), 201))
+	check(t, h, "consists/"+train.ID+"/movements", encode(layout.TrainMove{Destination: &b, Revision: train.Revision}), 409)
+	checkMethod(t, h, "DELETE", "consists/"+train.ID+"?revision=1", "", 200)
 	dispatch("depart", id, 400)
 	advance(15)
 	dispatch("depart", id, 200)
