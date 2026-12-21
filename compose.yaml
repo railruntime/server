@@ -19,6 +19,7 @@ services:
         condition: service_healthy
     environment:
       LISTEN_ADDR: ":8080"
+      RAILRUNTIME_PASSWORD: ${RAILRUNTIME_PASSWORD:?Set RAILRUNTIME_PASSWORD in .env}
       DATABASE_URL: "host=db user=railruntime dbname=railruntime sslmode=disable"
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:

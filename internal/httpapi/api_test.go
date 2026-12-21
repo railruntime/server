@@ -17,7 +17,7 @@ import (
 )
 
 func TestRejectedRequests(t *testing.T) {
-	h := New(roster.Store{}, http.NotFoundHandler())
+	h := routes(roster.Store{}, http.NotFoundHandler())
 	for _, tc := range []struct {
 		path, body string
 		status     int
@@ -81,7 +81,7 @@ func TestPersistence(t *testing.T) {
 			db.Close()
 			t.Fatal(err)
 		}
-		return db, New(roster.Store{DB: db}, http.NotFoundHandler())
+		return db, routes(roster.Store{DB: db}, http.NotFoundHandler())
 	}
 	read := func(h http.Handler) roster.Roster {
 		var r roster.Roster
@@ -110,5 +110,37 @@ func TestPersistence(t *testing.T) {
 	defer db.Close()
 	if after := read(h); !reflect.DeepEqual(before, after) {
 		t.Fatal(after)
+	}
+}
+
+func TestSession(t *testing.T) {
+	const password = "example-only-123456"
+	h := New(roster.Store{}, http.NotFoundHandler(), password)
+	check(t, h, "roster", "", 401)
+	check(t, h, "session", `{"password":"wrong"}`, 401)
+	req := httptest.NewRequest("POST", "/api/session", strings.NewReader(`{"password":"`+password+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	c := w.Result().Cookies()[0]
+	if !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
+		t.Fatal("cookie attributes")
+	}
+	for _, step := range []struct {
+		method, path string
+		code         int
+	}{
+		{"POST", "equipment", 415}, {"DELETE", "session", 200}, {"POST", "equipment", 401},
+	} {
+		r := httptest.NewRequest(step.method, "/api/"+step.path, nil)
+		r.AddCookie(c)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != step.code {
+			t.Fatal(rec.Code)
+		}
 	}
 }

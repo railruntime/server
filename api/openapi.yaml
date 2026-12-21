@@ -2,9 +2,32 @@ openapi: 3.0.3
 info:
   title: RailRuntime local roster
   version: 0.1.0
+security:
+  - operator: []
 paths:
+  /api/session:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: {type: string, format: password}
+      responses:
+        '200': {description: Signed in and session cookie issued}
+        '401': {description: Incorrect password}
+        '429': {description: Too many attempts}
+    delete:
+      responses:
+        '200': {description: Signed out}
+        '401': {description: No session cookie}
   /api/health:
     get:
+      security: []
       responses:
         '200':
           description: Database reachable
@@ -81,6 +104,8 @@ paths:
         '409': {description: Create a railroad first}
         default: {$ref: '#/components/responses/Error'}
 components:
+  securitySchemes:
+    operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
     Equipment:
       type: object

@@ -45,7 +45,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	}
 	return true
 }
-func New(s roster.Store, assets http.Handler) http.Handler {
+func routes(s roster.Store, assets http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		if s.DB.Ping(r.Context()) != nil {
@@ -75,5 +75,5 @@ func New(s roster.Store, assets http.Handler) http.Handler {
 		result(w, 201, v, err)
 	})
 	mux.Handle("GET /", assets)
-	return http.NewCrossOriginProtection().Handler(mux)
+	return mux
 }

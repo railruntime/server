@@ -25,6 +25,10 @@ func main() {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	password := os.Getenv("RAILRUNTIME_PASSWORD")
+	if len(password) < 16 || len(password) > 512 {
+		return errors.New("RAILRUNTIME_PASSWORD must contain 16–512 bytes")
+	}
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
 		return errors.New("DATABASE_URL required")
@@ -41,7 +45,7 @@ func run() error {
 	if addr == "" {
 		addr = "127.0.0.1:8080"
 	}
-	srv := http.Server{Addr: addr, Handler: httpapi.New(roster.Store{DB: db}, web.Assets()), ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+	srv := http.Server{Addr: addr, Handler: httpapi.New(roster.Store{DB: db}, web.Assets(), password), ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
 	done := make(chan error, 1)
 	go func() { done <- srv.ListenAndServe() }()
 	log.Print("Listening on ", addr)

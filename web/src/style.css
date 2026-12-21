@@ -230,3 +230,21 @@ td + td {
     font-size: 12px;
   }
 }
+.logout {
+  height: 34px;
+  background: transparent;
+  border: 1px solid #777;
+  color: white;
+  font-size: 14px;
+}
+.logout:hover {
+  background: #424951;
+}
+@media (max-width: 480px) {
+  .bar:has(.logout) small {
+    display: none;
+  }
+  .logout {
+    margin-left: auto;
+  }
+}

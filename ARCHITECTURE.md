@@ -11,7 +11,7 @@ The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0
                                                      │
                                                Persistent volume
 
-Vite builds the browser assets. Go embeds and serves them locally, including styles and fonts. Docker Compose starts the server and PostgreSQL. Keep the database internal to the Compose network. Start development on loopback and decide who may read and edit records before exposing the app on the LAN.
+Vite builds the browser assets. Go embeds and serves them locally, including styles and fonts. Docker Compose starts the server and PostgreSQL. Keep the database internal to the Compose network. Keep the server on loopback. One operator signs in with an environment-provided password. The Go process holds revocable session tokens in memory. No session survives a restart.
 
 ## One request through the application
 

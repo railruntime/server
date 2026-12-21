@@ -2,7 +2,7 @@
 
 Create one railroad, add locomotives and rolling stock, and search by type or road number. The Go server embeds the React interface and saves the roster in PostgreSQL. After installation it runs without internet access or connected hardware.
 
-This early demo supports creation and viewing. Editing, deletion, accounts and device control are outside its current scope. Keep it on loopback. Anyone who can reach the application can change the roster.
+One operator password protects the roster. Keep the HTTP service on loopback and use an SSH tunnel for remote access. The UI files and health check are public. There are no individual accounts or roles.
 
 ## Docker Compose
 
@@ -10,8 +10,11 @@ From this directory with Docker Compose v2 and OpenSSL installed, create a local
 
 ```sh
 test -f .env || (umask 077 && printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env)
+grep -q '^RAILRUNTIME_PASSWORD=' .env || (umask 077 && printf 'RAILRUNTIME_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env)
 docker compose up --build -d
 ```
+
+Sign in with the RAILRUNTIME_PASSWORD value in the private .env file. Keep it separate from the database password. Change it and recreate the server container to rotate access. Sessions expire after 12 hours or server restart.
 
 Open [localhost:8080](http://localhost:8080). For a remote home server, run `ssh -L 8080:127.0.0.1:8080 user@server` from your workstation and open the same address there.
 
@@ -19,7 +22,7 @@ Use `docker compose logs server` for startup errors, `docker compose restart ser
 
 ## Native development
 
-Use Node 22.24+, npm, Go 1.26.12 and a dedicated PostgreSQL database. Set `DATABASE_URL` to a pgx connection string for a role that can create tables. The server applies the initial schema on startup.
+Use Node 22.24+, npm, Go 1.26.12 and a dedicated PostgreSQL database. Set `RAILRUNTIME_PASSWORD` to a private random password (16–512 bytes) and `DATABASE_URL` to a pgx connection string for a role that can create tables. The server applies the initial schema on startup.
 
 ```sh
 npm --prefix web ci

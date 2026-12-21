@@ -15,17 +15,23 @@ type Railroad = { id: string; name: string };
 type Equipment = { id: string; kind: string; roadNumber: string };
 type Roster = { railroad: Railroad | null; equipment: Equipment[] };
 
-async function request<T>(path: string, body?: object): Promise<T> {
+async function request<T>(
+  path: string,
+  body?: object,
+  method = "POST",
+): Promise<T> {
   const response = await fetch(
     "/api/" + path,
     body
       ? {
-          method: "POST",
+          method,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }
       : {},
   );
+  if (response.status === 401 && path !== "session")
+    window.dispatchEvent(new Event("signed-out"));
   const data = await response.json();
   if (!response.ok)
     throw Error(typeof data === "string" ? data : "Request failed");
@@ -36,12 +42,49 @@ function App() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
+  const [login, setLogin] = useState(false);
+  useEffect(() => {
+    function reset() {
+      setData(undefined);
+      setLogin(true);
+      setError("");
+      setSearch("");
+    }
+    window.addEventListener("signed-out", reset);
+    return () => window.removeEventListener("signed-out", reset);
+  }, []);
+  async function signIn(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await request(
+        "session",
+        Object.fromEntries(new FormData(event.currentTarget)),
+      );
+      location.reload();
+    } catch (e) {
+      setSaving(false);
+      setError(e instanceof Error ? e.message : "Sign-in failed.");
+    }
+  }
+  async function signOut() {
+    try {
+      await request("session", {}, "DELETE");
+      location.reload();
+    } catch {
+      setError("Could not sign out. Please retry.");
+    }
+  }
   useEffect(() => {
     request<Roster>("roster")
       .then(setData)
-      .catch(() =>
-        setError("Could not load the roster. Check the server and try again."),
-      );
+      .catch((e) => {
+        if (e.message !== "Sign in required.")
+          setError(
+            "Could not load the roster. Check the server and try again.",
+          );
+      });
   }, []);
   const railroad = data?.railroad;
   const rows =
@@ -84,10 +127,38 @@ function App() {
           <small>
             <Database size={15} /> Local server
           </small>
+          {data && (
+            <button className="logout" disabled={saving} onClick={signOut}>
+              Sign out
+            </button>
+          )}
         </div>
       </header>
       <main>
-        {!data ? (
+        {login ? (
+          <section className="welcome">
+            <div className="scene" aria-hidden="true" />
+            <div className="setup">
+              <b>Local operator</b>
+              <h1>Sign in to RailRuntime</h1>
+              <form onSubmit={signIn}>
+                <label>
+                  Operator password
+                  <input
+                    type="password"
+                    name="password"
+                    required
+                    autoComplete="current-password"
+                  />
+                </label>
+                {error && <p role="alert">{error}</p>}
+                <button disabled={saving}>
+                  Sign in <ArrowRight size={18} />
+                </button>
+              </form>
+            </div>
+          </section>
+        ) : !data ? (
           <section>
             {error ? (
               <>

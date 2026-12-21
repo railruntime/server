@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Require local operator sign-in for roster access.
+
 - [x] Choose the [server stack](ARCHITECTURE.md).
 - [x] Build the Go server and React UI with PostgreSQL and document how to install, start and restart it on a home server.
 - [x] Open a browser to an empty installation, name a railroad and save it locally.
@@ -12,7 +14,7 @@
 
 ## How to check the result
 
-Start with empty storage. After installation, disconnect internet access while keeping the LAN available. In a browser create North Valley Railroad, add locomotive 2026 and hopper 0204, then refresh the page. Restart the application and reopen it in a fresh browser session.
+Start with empty storage. After installation, disconnect internet access while keeping the LAN available. In a browser create North Valley Railroad, add locomotive 2026 and hopper 0204, then refresh the page. Restart the application and reopen it in a fresh browser session and sign in again.
 
 Expect the same railroad with exactly two entries, each retaining its original identity and details. Verify IDs in a persistence test. No RFID tags or connected devices should be needed.
 
