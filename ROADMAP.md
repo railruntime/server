@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Manage industry definitions and see potential shipments by commodity.
 - [x] Persist industries, service points and their commodity inputs and outputs.
 - [x] Assemble, reorder, move and disband named consists from the browser.
 - [x] Store ordered consists and record all member movements atomically.

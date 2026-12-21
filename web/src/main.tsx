@@ -15,6 +15,7 @@ import "./style.css";
 import { request } from "./request";
 import { LayoutEditor, type Layout } from "./layout";
 import "./layout.css";
+import { Industries } from "./industries";
 import { Consists } from "./consists";
 import { Movements } from "./movements";
 
@@ -415,22 +416,26 @@ function App() {
               {railroad.name}
             </div>
             <nav className="views">
-              {["Roster", "Track layout", "Consists", "Movements"].map(
-                (name) => (
-                  <button
-                    key={name}
-                    disabled={saving}
-                    aria-pressed={page === name}
-                    onClick={() => {
-                      if (name === "Movements" && page !== "Movements")
-                        select("");
-                      setPage(name);
-                    }}
-                  >
-                    {name}
-                  </button>
-                ),
-              )}
+              {[
+                "Roster",
+                "Track layout",
+                "Consists",
+                "Movements",
+                "Industries",
+              ].map((name) => (
+                <button
+                  key={name}
+                  disabled={saving}
+                  aria-pressed={page === name}
+                  onClick={() => {
+                    if (name === "Movements" && page !== "Movements")
+                      select("");
+                    setPage(name);
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
             </nav>
             {layoutError && <p role="alert">{layoutError}</p>}
             {!layout && !layoutError && page !== "Roster" && (
@@ -441,6 +446,13 @@ function App() {
                 layout={layout}
                 refresh={refreshLayout}
                 equipment={data.equipment}
+              />
+            )}
+            {page === "Industries" && layout && (
+              <Industries
+                layout={layout}
+                refresh={refreshLayout}
+                showLayout={() => setPage("Track layout")}
               />
             )}
             {page === "Consists" && layout && (

@@ -11,7 +11,15 @@ export type Consist = {
   revision: number;
   members: string[];
 };
+export type Commodity = { id: string; name: string; revision: number };
+export type Industry = Commodity & {
+  locationId: string;
+  produces: string[];
+  consumes: string[];
+};
 export type Layout = {
+  commodities: Commodity[];
+  industries: Industry[];
   consists: Consist[];
   locations: Place[];
   tracks: Track[];
@@ -297,6 +305,13 @@ export function LayoutEditor({
                 <div className="meta">
                   {l.kind} · {l.x}, {l.y}
                 </div>
+                {layout.industries
+                  .filter((i) => i.locationId === l.id)
+                  .map((i) => (
+                    <div key={i.id} className="meta">
+                      Serves {i.name}
+                    </div>
+                  ))}
                 {equipment
                   .filter((e) =>
                     layout.positions.some(

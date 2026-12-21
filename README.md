@@ -65,3 +65,11 @@ Open **Consists** and choose **New consist**. Name the train and select equipmen
 Choose a destination and select **Record consist move** once. Every member gets the same location and a journal entry under the train name. If the consist has changed in another browser, refresh to see its current membership before retrying.
 
 Use **Edit consist** to rename, detach or add members. Detach equipment before moving it individually or deleting it. **Disband** releases the whole train and preserves all positions, records and movement history.
+
+## Define industries and commodities
+
+Open **Industries** and add a commodity such as Coal. In **Track layout**, create the locations where cars will be spotted. Return to **Industries**, add Summit Mine at its siding and select Coal under **Produces**. Add Valley Power at its own service point and select Coal under **Consumes**.
+
+**Potential shipments** now pairs Summit Mine with Valley Power. Each pair represents a possible shipment based on matching commodities. Track connectivity, available stock and customer demand are not evaluated yet. The application creates no freight orders automatically.
+
+Use the pencil to change names, service points or commodity lists. Several industries may use one location. Remove industry links before deleting a commodity or location. Deleting an industry retains its service point and the commodity catalog.

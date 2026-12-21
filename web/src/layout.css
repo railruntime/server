@@ -255,3 +255,62 @@
     flex-wrap: wrap;
   }
 }
+.flows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.flows fieldset {
+  border: 1px solid #deded7;
+  border-radius: 8px;
+  min-width: 0;
+  padding: 8px 12px;
+}
+.flows legend {
+  font-weight: 650;
+  font-size: 14px;
+}
+.flows label {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.flows input {
+  flex-shrink: 0;
+  accent-color: #934411;
+}
+.freight .meta {
+  margin: 6px 0;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 2fr 24px 2fr;
+  gap: 14px;
+  align-items: center;
+  overflow-wrap: anywhere;
+  border-top: 1px solid #deded7;
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.pair strong,
+.pair svg {
+  color: #91430d;
+}
+#industries > p {
+  margin-top: 18px;
+}
+@media (max-width: 600px) {
+  .pair {
+    grid-template-columns: 1fr 20px 1fr;
+    font-size: 14px;
+  }
+  .pair strong {
+    grid-column: 1/-1;
+  }
+  .flows fieldset {
+    padding: 6px;
+  }
+  .views {
+    row-gap: 0;
+  }
+}
