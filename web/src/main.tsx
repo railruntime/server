@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
@@ -15,6 +15,7 @@ import "./style.css";
 import { request } from "./request";
 import { LayoutEditor, type Layout } from "./layout";
 import "./layout.css";
+import { Movements } from "./movements";
 
 type Railroad = { id: string; name: string };
 export type Equipment = {
@@ -152,14 +153,20 @@ function EquipmentFields({ item }: { item?: Equipment }) {
   );
 }
 function App() {
+  const [selected, select] = useState("");
   const [page, setPage] = useState("Roster");
   const [layout, setLayout] = useState<Layout>();
   const [layoutError, setLayoutError] = useState("");
+  const layoutRequest = useRef(0);
   async function refreshLayout() {
+    const seq = ++layoutRequest.current;
     try {
-      setLayout(await request<Layout>("layout"));
+      const snapshot = await request<Layout>("layout");
+      if (seq !== layoutRequest.current) return;
+      setLayout(snapshot);
       setLayoutError("");
     } catch {
+      if (seq !== layoutRequest.current) return;
       setLayoutError(
         "Could not refresh the layout. Reload before making changes.",
       );
@@ -220,6 +227,13 @@ function App() {
   useEffect(() => {
     if (railroad) void refreshLayout();
   }, [railroad?.id, page, data?.equipment.length]);
+  const names = new Map(layout?.locations.map((l) => [l.id, l.name]));
+  const places = new Map(
+    layout?.positions.map((p) => [
+      p.equipmentId,
+      names.get(p.locationId) ?? "Unknown",
+    ]),
+  );
   const rows =
     data?.equipment.filter((e) =>
       [
@@ -229,6 +243,7 @@ function App() {
         e.manufacturer,
         e.classification,
         e.notes,
+        places.get(e.id),
       ]
         .join(" ")
         .toLowerCase()
@@ -243,7 +258,7 @@ function App() {
           [item.kind, item.reportingMark].filter(Boolean).join(" ") +
           " " +
           item.roadNumber +
-          " from the roster? This cannot be undone.",
+          " from the roster? Movement history will remain. This cannot be undone.",
       )
     )
       return;
@@ -393,23 +408,40 @@ function App() {
               {railroad.name}
             </div>
             <nav className="views">
-              {["Roster", "Track layout"].map((name) => (
+              {["Roster", "Track layout", "Movements"].map((name) => (
                 <button
                   key={name}
                   disabled={saving}
                   aria-pressed={page === name}
-                  onClick={() => setPage(name)}
+                  onClick={() => {
+                    if (name === "Movements" && page !== "Movements")
+                      select("");
+                    setPage(name);
+                  }}
                 >
                   {name}
                 </button>
               ))}
             </nav>
             {layoutError && <p role="alert">{layoutError}</p>}
+            {!layout && !layoutError && page !== "Roster" && (
+              <section>Loading layout…</section>
+            )}
             {page === "Track layout" && layout && (
               <LayoutEditor
                 layout={layout}
                 refresh={refreshLayout}
                 equipment={data.equipment}
+              />
+            )}
+            {page === "Movements" && layout && (
+              <Movements
+                layout={layout}
+                equipment={data.equipment}
+                selected={selected}
+                select={select}
+                refresh={refreshLayout}
+                showLayout={() => setPage("Track layout")}
               />
             )}
             <div hidden={page !== "Roster"}>
@@ -464,7 +496,7 @@ function App() {
                       <tr>
                         <th>Equipment type</th>
                         <th>Mark / number</th>
-                        <th>Actions</th>
+                        <th>Last recorded / actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -513,6 +545,20 @@ function App() {
                               .join(" ")}
                           </td>
                           <td>
+                            <button
+                              type="button"
+                              className="position"
+                              aria-label={"Move " + e.kind + " " + e.roadNumber}
+                              disabled={saving || !layout}
+                              onClick={() => {
+                                select(e.id);
+                                setPage("Movements");
+                                window.scrollTo(0, 0);
+                              }}
+                            >
+                              <MapPin size={14} />
+                              {places.get(e.id) ?? "Unknown"}
+                            </button>
                             <div className="actions">
                               <button
                                 disabled={saving}

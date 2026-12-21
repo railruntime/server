@@ -1,6 +1,7 @@
-# First demo — A local roster
+# Local railroad, layout and operations
 
 ## Now
+- [x] Record moves from the roster, clear unknown positions and review the journal.
 - [x] Draw and edit locations and track connections on a schematic grid.
 - [x] Store layout connectivity, manual locations and a persistent movement journal.
 
@@ -26,3 +27,5 @@ Start with empty storage. After installation, disconnect internet access while k
 Expect the same railroad with exactly two entries, each retaining its original identity and details. Verify IDs in a persistence test. No RFID tags or connected devices should be needed.
 
 After trying the demo, choose the next improvement from operator feedback. See the [ecosystem roadmap](https://github.com/railruntime/architecture/blob/main/ROADMAP.md) for possibilities.
+
+For a manual operating session, create North Yard and Coal Mine and connect them with a track. Record hopper 0204 at North Yard, then at Coal Mine. Refresh and check its location, the schematic counts and both history entries. Mark the position unknown and verify that the previous entries remain visible.

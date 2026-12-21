@@ -120,3 +120,82 @@
     padding: 0 8px;
   }
 }
+.position {
+  padding: 0;
+  height: auto;
+  min-height: 32px;
+  gap: 5px;
+  background: transparent;
+  color: #87410f;
+  font: 600 14px system-ui;
+  text-align: left;
+  overflow-wrap: anywhere;
+  margin: 0 0 6px;
+  max-width: 100%;
+}
+.position:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+.position svg {
+  flex-shrink: 0;
+  margin: 0;
+}
+.historyTools {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  margin: 20px 0;
+}
+.historyTools label {
+  flex: 1;
+}
+.historyTools button {
+  height: 48px;
+}
+.event {
+  padding: 18px 0;
+  border-top: 1px solid #deded7;
+  overflow-wrap: anywhere;
+}
+.event > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.event time,
+.event p {
+  color: #535b63;
+  font-size: 14px;
+}
+.event p {
+  white-space: pre-wrap;
+  margin: 6px 0 0;
+}
+.route {
+  color: #924411;
+  margin-top: 6px;
+  font-weight: 550;
+}
+.last {
+  background: #f5f4ef;
+  padding: 12px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.last strong {
+  display: block;
+}
+[role="status"] {
+  color: #226040;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.stack select {
+  min-width: 0;
+}
+.stack {
+  grid-template-columns: minmax(0, 1fr);
+}

@@ -51,3 +51,9 @@ Licensing awaits founder approval.
 Open **Track layout**. Add a yard, a siding and an industry. Choose a column and row for each. Select a location on the schematic to change its name, type or position. Connect two endpoints and give the track an optional name. Use distinct names for parallel tracks. Delete links and move any assigned equipment before removing a location.
 
 This is a logical diagram. Crossing lines connect only at shared endpoints. The grid does not model distance, turnout state or safe routing.
+
+## Record a move
+
+Select the location under **Last recorded / actions** in a roster row or open **Movements** and choose equipment. Record its destination and an optional note. Choose **Unknown** to clear an unreliable position. Roster search includes the last recorded location. Use **Refresh** if another operator has recorded a newer move.
+
+The journal shows up to 50 entries at a time, with older pages available. Filter by equipment or choose **All equipment**. The journal retains the original equipment label, locations, time and notes after renames or deletions. Record a correction as a new entry. These manual records never command hardware or establish continuous occupancy.
