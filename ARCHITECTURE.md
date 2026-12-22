@@ -49,6 +49,12 @@ Migration 011 stores named accounts with a random 16-byte salt and PBKDF2-HMAC-S
 
 Credential checks and account edits serialize within one process. An edit invalidates that account's sessions and WebSockets. Requests already admitted can finish. Usernames cannot be renamed or reused through the API. Each manual movement stores the username in the same transaction as its position change. All members of a consist move receive the same attribution. A blank value preserves unattributed history. See Activity for the wider change history.
 
+## Dispatcher
+
+Dispatcher and Overview share the browser snapshot reader in `web/src/snapshot.ts`. The freight board returns session participants with the orders in one repeatable-read transaction. Its crew list reflects participation, including operators without active claims. The roster, layout, simulation and movement reads can represent slightly different moments. A failed refresh preserves the last complete snapshot. Simulation and freight notifications refresh only the economy and board unless a full retry is pending.
+
+The dispatcher reuses the saved layout renderer and zoom controls. The step index is shared with Freight so handling deadlines and recorded positions drive the same next step. Order pins identify endpoints and recorded car positions. There is no route inference, interlocking or control API. The operator link opens the current freight record by order ID and the server still checks ownership on every action.
+
 ## Operating sessions
 
 Migration 014 adds one shared active session and a history of closed sessions. The operating session ID is independent of each browser login. Operators and admins can start, join, include equipment and end sessions. Commands after start must target the current ID. Viewers have read access.

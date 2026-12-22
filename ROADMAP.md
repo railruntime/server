@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Inspect the live Dispatcher view, filter by location and crew, and follow order markers to the switching list.
 - [x] Claim and hand off switching jobs, follow pickup and delivery steps and review crew work by session.
 - [x] Start, join and close a shared operating session and review elapsed time, crew, equipment, moves and deliveries.
 - [x] Record inspections, repairs and service history. Filter due and out-of-service equipment and exclude unavailable stock from new assignments.
@@ -46,6 +47,8 @@
 Start with empty storage. After installation, disconnect internet access while keeping the LAN available. In a browser create North Valley Railroad, add locomotive 2026 and hopper 0204, then refresh the page. Restart the application and reopen it in a fresh browser session and sign in again.
 
 Sign in from two browsers. Move a car in one and watch the other browser's full-screen board. Repeat with the movement journal open. Edit defaults in both browsers and save one draft. Check the other warns before discarding edits. Disconnect one browser, change the roster and reconnect. Confirm the missing change appears without a reload.
+
+In separate browser profiles open Dispatcher and Freight during an operating session. Claim an order, select the claimant in Dispatcher and inspect the order pins. Record the pickup and delivery positions, confirm delivery and check the order leaves the list. Try the Unknown filter, search for a consist and verify that a viewer cannot open the freight editor.
 
 Open each destination from the sidebar and from the mobile menu. Check the active link, page title and heading. Reload Track layout, then use Back and Forward. Check that Escape dismisses the mobile menu and restores focus. From Roster choose a car's position and verify Movements selects that car.
 

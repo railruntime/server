@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  RadioTower,
   History,
   BookOpen,
   Timer,
@@ -21,6 +22,7 @@ const groups = [
     title: "Operations",
     items: [
       ["Overview", LayoutDashboard],
+      ["Dispatcher", RadioTower],
       ["Sessions", Timer],
       ["Movements", BookOpen],
       ["Consists", TrainFront],
@@ -70,7 +72,12 @@ export function usePage() {
 type Identity = import("./accounts").Identity;
 export function canVisit(role: Identity["role"], page: Page) {
   if (role === "viewer")
-    return page === "Overview" || page === "Sessions" || page === "Movements";
+    return (
+      page === "Dispatcher" ||
+      page === "Overview" ||
+      page === "Sessions" ||
+      page === "Movements"
+    );
   return role === "admin" || (page !== "Settings" && page !== "Activity");
 }
 type Props = {

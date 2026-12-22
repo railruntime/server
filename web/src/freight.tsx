@@ -1,3 +1,4 @@
+import { stepIndex } from "./dispatchModel";
 import { useChanges } from "./live";
 import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect, useRef } from "react";
@@ -46,6 +47,7 @@ export type Board = {
 };
 export type WorkFilter = "all" | "mine" | "open";
 type Props = {
+  focusOrder?: number;
   identity: import("./accounts").Identity;
   filter: WorkFilter;
   setFilter: (filter: WorkFilter) => void;
@@ -74,14 +76,7 @@ function Instructions({
   layout: Layout;
   current: string;
 }) {
-  const atPickup = current === order.pickup;
-  const atDrop = current === order.dropoff;
-  const next = {
-    assigned: atPickup ? 1 : 0,
-    loading: 2,
-    loaded: atDrop ? 4 : 3,
-    unloading: 5,
-  }[order.stage];
+  const next = stepIndex(order, current);
   const instructions = [
     "Spot empty car at " + locationName(layout, order.pickup),
     "Start loading at " + order.supplier,
@@ -119,6 +114,7 @@ function Instructions({
   );
 }
 export function Freight({
+  focusOrder,
   identity,
   filter,
   setFilter,
@@ -136,6 +132,16 @@ export function Freight({
   const [carId, setCar] = useState("");
   const [commodityId, setCommodity] = useState("");
   const sequence = useRef(0);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focusOrder || !board || focused.current) return;
+    focused.current = true;
+    const row = document.getElementById("order-" + focusOrder);
+    if (row) {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "center" });
+    } else setMessage("Order #" + focusOrder + " is no longer active.");
+  }, [focusOrder, board]);
   const cars = equipment.filter(
     (e) =>
       !["locomotive", "caboose", "passenger car"].includes(
@@ -317,7 +323,13 @@ export function Freight({
               );
               const [action, code] = steps[o.stage];
               return (
-                <article className="job" key={o.id}>
+                <article
+                  className="job"
+                  key={o.id}
+                  id={"order-" + o.id}
+                  tabIndex={-1}
+                  aria-label={"Order " + o.id}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <b>
                       Order #{o.id} · {o.stage}

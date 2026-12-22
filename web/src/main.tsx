@@ -7,6 +7,7 @@ import {
   type ServiceState,
 } from "./maintenance";
 import { Activity } from "./activity";
+import { Dispatcher } from "./dispatcher";
 import { Sessions } from "./sessions";
 import { Overview } from "./overview";
 import { useState, useEffect, useRef } from "react";
@@ -176,6 +177,7 @@ function EquipmentFields({ item }: { item?: Equipment }) {
 function App() {
   const [selected, select] = useState("");
   const [identity, setIdentity] = useState<Identity>();
+  const [focusOrder, setFocusOrder] = useState<number>();
   const route = usePage();
   const page = identity && canVisit(identity.role, route) ? route : "Overview";
   useEffect(() => {
@@ -183,6 +185,7 @@ function App() {
   }, [identity, page, route]);
   useEffect(() => {
     if (page !== "Movements") select("");
+    if (page !== "Freight") setFocusOrder(undefined);
   }, [page]);
   const [layout, setLayout] = useState<Layout>();
   const [layoutError, setLayoutError] = useState("");
@@ -287,7 +290,8 @@ function App() {
     page !== "Overview" &&
     page !== "Settings" &&
     page !== "Activity" &&
-    page !== "Sessions";
+    page !== "Sessions" &&
+    page !== "Dispatcher";
   const connection = useConnection(!!data);
   const rosterRead = useRef(0);
   const [stale, setStale] = useState(false);
@@ -546,6 +550,16 @@ function App() {
             {needsLayout && !layout && !layoutError && page !== "Roster" && (
               <section>Loading layout…</section>
             )}
+            {page === "Dispatcher" && identity && (
+              <Dispatcher
+                identity={identity}
+                openOrder={(id) => {
+                  setWorkFilter("all");
+                  setFocusOrder(id);
+                  navigate("Freight");
+                }}
+              />
+            )}
             {page === "Overview" && (
               <Overview viewer={identity?.role === "viewer"} go={navigate} />
             )}
@@ -578,6 +592,7 @@ function App() {
             )}
             {page === "Freight" && layout && identity && (
               <Freight
+                focusOrder={focusOrder}
                 identity={identity}
                 filter={workFilter}
                 setFilter={setWorkFilter}

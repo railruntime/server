@@ -14,6 +14,17 @@ Expand **Equipment details & photo** to add optional reporting marks, manufactur
 
 Attach one JPEG or PNG per item (5 MiB and 16 megapixels maximum). Select a thumbnail to see the full image. Edit to replace or remove it. PostgreSQL stores the original file including its metadata. Deleting the equipment also removes its photo.
 
+## Dispatcher
+
+Open **Operations → Dispatcher** or bookmark `/#/dispatcher`. All signed-in users can inspect the saved schematic, the session crew and open freight work. **Focus mode** hides navigation until you exit or press Escape. Use **Fit** to bring the whole layout back into view.
+
+- Select a location on the map or in the dropdown to see equipment recorded there and orders involving that stop, including pickups, deliveries and cars currently recorded there. **Unknown** finds equipment and orders without a recorded position.
+- Search equipment by type, reporting mark, road number, consist or location. Select a crew member to filter by owner, or choose **Unclaimed**. The session totals cover the entire railroad.
+- Select an order to mark its pickup, delivery and last recorded car position. The work list shows the next step or simulated handling time remaining. Operators and admins can use **Open order** to go directly to that job in Freight.
+- Use **Refresh** to retry a failed update. The previous snapshot stays visible with its update time.
+
+Dispatcher is read-only. Map badges count individual equipment records, including consist members. The locations and order markers cannot establish track occupancy, route clearance or permission to move.
+
 ## Operating sessions
 
 Open **Sessions** under Operations. An operator or admin can name and start one shared session for the railroad. Other operators can select **Join session**. Viewers can follow along and review past sessions.
@@ -40,7 +51,7 @@ Sign in as **admin** using the existing `RAILRUNTIME_PASSWORD`. Create the railr
 
 | Role | Access |
 | --- | --- |
-| Viewer | Read railroad data, including photos, through the API. The browser shows Overview, the full-screen board, Sessions and movement history. |
+| Viewer | Read railroad data, including photos, through the API. The browser shows Overview, Dispatcher, the full-screen board, Sessions and movement history. |
 | Operator | Also create, edit and delete equipment, consists, locations and industries, record moves and manage operating sessions, freight, inventory and simulation time. |
 | Admin | Also create the railroad, edit its name and defaults, manage accounts and inspect the activity log. |
 
