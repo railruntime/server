@@ -1,8 +1,13 @@
 import { useState, useRef, useLayoutEffect } from "react";
 import { Maximize2, X, Scan, Minus, Plus } from "lucide-react";
-import { Layer } from "./schematic";
+import { PlanScene } from "./planScene";
+import { request } from "./request";
+import type { Plan } from "./geometry";
+import { useChanges } from "./live";
+import "./schematic.css";
+
 import { Button } from "./ui";
-import { trackBounds } from "./grid";
+
 import { label, type Layout } from "./layoutModel";
 import type { Equipment } from "./main";
 type BoardProps = { layout: Layout; equipment: Equipment[] };
@@ -13,7 +18,6 @@ export function BoardButton(props: BoardProps) {
   return (
     <>
       <Button
-        disabled={!props.layout.locations.length}
         onClick={() => {
           modal.current?.showModal();
           setOpen(true);
@@ -39,9 +43,9 @@ function Board({
   equipment,
   close,
 }: BoardProps & { close: () => void }) {
-  const { locations, positions, tracks } = layout;
+  const { locations, positions } = layout;
   const [id, setId] = useState("");
-  const current = locations.find((l) => l.id === id);
+
   const located = positions.filter(
     (p) => p.locationId && (!id || p.locationId === id),
   );
@@ -82,20 +86,6 @@ function Board({
             </div>
           );
         })}
-        <h2>{current ? "Connecting tracks" : "Tracks"}</h2>
-        {tracks
-          .filter((t) => !current || t.a === id || t.b === id)
-          .map((t) => (
-            <div key={t.id} className="boardRow">
-              <strong>
-                <i className="railSwatch" style={{ background: t.color }} />
-                {t.name || "Unnamed track"}
-              </strong>
-              <div>
-                {byId.get(t.a)} ↔ {byId.get(t.b)}
-              </div>
-            </div>
-          ))}
       </div>
     </div>
   );
@@ -103,7 +93,6 @@ function Board({
 
 export function BoardMap({
   layout,
-  equipment,
   id,
   select,
   pins,
@@ -112,95 +101,102 @@ export function BoardMap({
   select: (id: string) => void;
   pins?: Record<string, string>;
 }) {
-  const { locations, tracks } = layout;
-  const area = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(1);
-  const [scale, setScale] = useState<number>();
-  const box = trackBounds(locations, tracks);
-  const zoom = scale ?? fit;
+  const [plan, setPlan] = useState<Plan>();
+  const [failed, fail] = useState(false);
+  const seq = useRef(0);
+  function read() {
+    const ticket = ++seq.current;
+    request<Plan>("layout/plan")
+      .then((next) => {
+        if (ticket === seq.current) {
+          setPlan(next);
+          fail(false);
+        }
+      })
+      .catch(() => {
+        if (ticket === seq.current) fail(true);
+      });
+  }
+  useChanges(["plan"], read);
   useLayoutEffect(() => {
-    const el = area.current!;
-    const observer = new ResizeObserver(() => {
-      setFit(
-        Math.min(2, el.clientWidth / box.width, el.clientHeight / box.height),
-      );
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [box.width, box.height]);
-
+    read();
+  }, []);
+  const area = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
   useLayoutEffect(() => {
     const el = area.current;
-    if (!id || !el) return;
-    const node = Array.from(
-      el.querySelectorAll<HTMLElement>("[data-location]"),
+    if (!el) return;
+    const pin = Array.from(
+      el.querySelectorAll<SVGGElement>("[data-location]"),
     ).find((n) => n.dataset.location === id);
-    if (!node) return;
-    const outer = el.getBoundingClientRect(),
-      inner = node.getBoundingClientRect();
-    el.scrollBy(
-      inner.left + inner.width / 2 - outer.left - outer.width / 2,
-      inner.top + inner.height / 2 - outer.top - outer.height / 2,
-    );
-  }, [id, zoom]);
+    if (pin) {
+      const a = el.getBoundingClientRect(),
+        b = pin.getBoundingClientRect();
+      el.scrollBy(
+        b.left + b.width / 2 - a.left - a.width / 2,
+        b.top + b.height / 2 - a.top - a.height / 2,
+      );
+    }
+  }, [id, zoom, plan]);
+  const d = plan?.drawing;
   return (
     <div className="boardMap">
       <div className="boardZoom">
         <Button
           aria-label="Zoom out"
-          disabled={zoom <= 0.015}
-          onClick={() => setScale(Math.max(0.015, zoom / 1.25))}
+          disabled={zoom <= 1}
+          onClick={() => setZoom(Math.max(1, zoom / 1.5))}
         >
           <Minus size={15} />
         </Button>
-        <Button aria-label="Reset zoom" onClick={() => setScale(1)}>
+        <Button aria-label="Reset zoom" onClick={() => setZoom(1)}>
           {Math.round(zoom * 100)}%
         </Button>
         <Button
           aria-label="Zoom in"
-          disabled={zoom >= 2}
-          onClick={() => setScale(Math.min(2, zoom * 1.25))}
+          disabled={zoom >= 8}
+          onClick={() => setZoom(Math.min(8, zoom * 1.5))}
         >
           <Plus size={15} />
         </Button>
-        <Button onClick={() => setScale(undefined)}>
+        <Button onClick={() => setZoom(1)}>
           <Scan size={16} />
           Fit
         </Button>
       </div>
+      {failed && <div role="alert">Unable to refresh the plan.</div>}
+      {d && id && id !== "unknown" && !d.pins[id] && (
+        <small>Location has no map pin.</small>
+      )}
       <div
-        ref={area}
         className="boardScroll"
-        tabIndex={0}
+        ref={area}
         role="region"
-        aria-label="Saved schematic"
+        aria-label="Saved physical plan"
+        tabIndex={0}
       >
-        <div
-          style={{
-            width: box.width * zoom,
-            height: box.height * zoom,
-            margin: "auto",
-            flexShrink: 0,
-            overflow: "clip",
-          }}
-        >
-          <div
-            style={{
-              width: box.width,
-              transform: "scale(" + zoom + ")",
-              transformOrigin: "top left",
-            }}
-          >
-            <Layer
-              equipment={equipment}
-              layout={layout}
-              {...box}
-              select={(p) => select(p.id === id ? "" : p.id)}
-              pins={pins}
-              highlight={[id]}
-            />
-          </div>
-        </div>
+        {plan &&
+          d &&
+          (d.segments.length || plan.image || Object.keys(d.pins).length ? (
+            <svg
+              style={{
+                width: zoom * 100 + "%",
+                height: zoom * 100 + "%",
+                flexShrink: 0,
+              }}
+              viewBox={[-1, -1, d.width + 2, d.height + 2].join(" ")}
+            >
+              <PlanScene
+                plan={plan}
+                layout={layout}
+                location={id}
+                select={select}
+                pins={pins}
+              />
+            </svg>
+          ) : (
+            <div className="m-auto p-4">No physical plan drawn yet.</div>
+          ))}
       </div>
     </div>
   );

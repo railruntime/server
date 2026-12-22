@@ -15,17 +15,6 @@ export type Track = {
   bend: number;
   showLabel: boolean;
 };
-export function newTrack(a: string, b: string): Track {
-  return {
-    id: "",
-    a,
-    b,
-    name: "",
-    color: "#384452",
-    bend: 0,
-    showLabel: false,
-  };
-}
 export type Consist = {
   drive?: Record<string, { trim: number; reversed: boolean }>;
   id: string;

@@ -1,9 +1,9 @@
 import { useSnapshot } from "./snapshot";
-import { Button, RefreshButton, PageHeading } from "./ui";
+import { RefreshButton, PageHeading } from "./ui";
 import type { Page } from "./navigation";
 import { ChevronRight } from "lucide-react";
-import { BoardButton } from "./board";
-import { Diagram } from "./schematic";
+import { BoardButton, BoardMap } from "./board";
+
 import { label } from "./layout";
 import { format } from "./economy";
 import "./overview.css";
@@ -87,28 +87,23 @@ export function Overview({
       </section>
       <section className="schematic">
         {heading("Recorded locations", "Track layout")}
-        {layout.locations.length ? (
-          <>
-            {viewer && (
-              <BoardButton layout={layout} equipment={roster.equipment} />
-            )}
-            <Diagram
-              equipment={roster.equipment}
-              layout={layout}
-              select={viewer ? undefined : () => go("Track layout")}
-            />
-            <div className="pt-3 text-xs">
-              Manual position records only. Verify track occupancy on the
-              railroad.
-            </div>
-          </>
-        ) : viewer ? (
-          "No locations recorded."
-        ) : (
-          <Button onClick={() => go("Track layout")}>
-            Add your first location
-          </Button>
-        )}
+        <div className="overviewPlan">
+          <BoardMap
+            equipment={roster.equipment}
+            layout={layout}
+            id=""
+            select={() => {
+              if (!viewer) go("Track layout");
+            }}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-3 flex-wrap mt-3">
+          <span className="text-xs">
+            Manual position records only. Verify track occupancy on the
+            railroad.
+          </span>
+          <BoardButton layout={layout} equipment={roster.equipment} />
+        </div>
       </section>
       <div className="overviewGrid grid items-start gap-x-8 md:grid-cols-2">
         <section>

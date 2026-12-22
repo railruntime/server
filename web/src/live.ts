@@ -1,7 +1,13 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 export type Change =
-  "activity" | "railroad" | "freight" | "simulation" | "throttle" | "all";
+  | "activity"
+  | "railroad"
+  | "freight"
+  | "simulation"
+  | "plan"
+  | "throttle"
+  | "all";
 type Listener = (change: Change) => void;
 const listeners = new Set<Listener>();
 export type Connection = "Connecting" | "Live" | "Reconnecting";

@@ -15,8 +15,8 @@
 - [x] Search saved changes by actor, action or subject and filter by area from the admin Activity screen.
 - [x] Manage named local operators and viewers, revoke sessions and attribute individual and consist moves.
 - [x] Refresh signed-in browsers after local changes and simulation ticks, including recovery after disconnects.
-- [x] Customize track colors, labels and curves and inspect recorded equipment on a read-only full-screen schematic.
-- [x] Place, reposition and connect locations on a zoomable, pannable schematic with explicit saves.
+- [x] Share a physical track drawing across Track layout, Dispatcher, Overview and the full-screen board.
+- [x] Trace raster images with straight, circular and flexible track, grid snapping and independent location pins.
 - [x] Share page headings and action controls across the screens and combine roster type filtering with search.
 - [x] Group the screens in persistent desktop navigation and a mobile menu with bookmarkable routes.
 - [x] Back up the local database and recover into a separate copy with the clock paused.
@@ -31,7 +31,7 @@
 - [x] Assemble, reorder, move and disband named consists from the browser.
 - [x] Store ordered consists and record all member movements atomically.
 - [x] Record moves from the roster, clear unknown positions and review the journal.
-- [x] Draw and edit locations and track connections on a schematic grid.
+- [x] Configure table dimensions in inches and measure track sections independently of locations.
 - [x] Store layout connectivity, manual locations and a persistent movement journal.
 
 - [x] Record and search marks, manufacturers, locomotive classes, car subtypes and notes.
@@ -65,8 +65,6 @@ Expect the same railroad with exactly two entries, each retaining its original i
 
 After trying the demo, choose the next improvement from operator feedback. See the [ecosystem roadmap](https://github.com/railruntime/architecture/blob/main/ROADMAP.md) for possibilities.
 
-Place two locations with the pointer, connect them and reload. Check that dragging onto an occupied cell leaves both locations unchanged. Drag to a free cell, cancel and reload. Repeat with Save location and verify the new position, both endpoints and an unchanged movement journal. Check Fit and touch selection at phone width.
+Draw an oval without locations. Use a JPEG or PNG as a tracing guide, set a circular radius, move a shared endpoint and undo. Save and reload. Add two operational locations, pin one and move it without changing the track. Check that Overview, Dispatcher and Full screen display the saved drawing. Try saving from a second editor with an older revision and verify the saved drawing remains intact.
 
-Set a track color, curve and name label, save and reload. Check that Overview, Track layout and Full screen agree. Cancel a color change. Select a location on the full-screen board and check its equipment and connections. Closing the board should leave the saved graph and movement journal unchanged.
-
-For a manual operating session, create North Yard and Coal Mine and connect them with a track. Record hopper 0204 at North Yard, then at Coal Mine. Refresh and check its location, the schematic counts and both history entries. Mark the position unknown and verify that the previous entries remain visible.
+For a manual operating session, create North Yard and Coal Mine and place them on the drawing. Record hopper 0204 at North Yard, then at Coal Mine. Refresh and check its location, the schematic counts and both history entries. Mark the position unknown and verify that the previous entries remain visible.

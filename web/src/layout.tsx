@@ -1,365 +1,727 @@
-import { BoardButton } from "./board";
-import { Planner } from "./schematic";
-import { Button, PageHeading } from "./ui";
-import { useState } from "react";
-import { request } from "./request";
-import type { Equipment } from "./main";
-import { Pencil, Trash2 } from "lucide-react";
-
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
-  newTrack,
-  label,
-  locationName,
-  type Layout,
-  type Track,
-  type Place,
-} from "./layoutModel";
+  MousePointer2,
+  Hand,
+  Minus,
+  Plus,
+  Undo2,
+  Redo2,
+  Scan,
+  MapPin,
+  Trash2,
+  Save,
+  Slash,
+  Orbit,
+  Spline,
+} from "lucide-react";
+import { request } from "./request";
+import { Button, PageHeading } from "./ui";
+import { BoardButton } from "./board";
+import { PlanScene } from "./planScene";
+import {
+  distance,
+  geometry,
+  moveJoint,
+  snap,
+  type Plan,
+  type Segment,
+  type Point,
+} from "./geometry";
+import type { Equipment } from "./main";
+import { Dimensions, Locations, Radius } from "./planPanels";
+import type { Layout } from "./layoutModel";
+import "./physical.css";
 export * from "./layoutModel";
-const kinds = [
-  "Yard",
-  "Siding",
-  "Industry",
-  "Station",
-  "Mainline",
-  "Junction",
-  "Turnout",
-  "Staging",
-  "Interchange",
-  "Engine terminal",
-  "Other",
-];
 
-function freeCell(locations: Place[]) {
-  const used = new Set(locations.map((l) => l.x + "," + l.y));
-  for (let y = 1; y <= 100; y++)
-    for (let x = 1; x <= 5; x++) if (!used.has(x + "," + y)) return { x, y };
-  for (let y = 1; y <= 100; y++)
-    for (let x = 6; x <= 100; x++) if (!used.has(x + "," + y)) return { x, y };
-  return { x: 1, y: 1 };
+const tools = [
+  ["select", "Select", MousePointer2],
+  ["pan", "Pan", Hand],
+  ["straight", "Straight", Slash],
+  ["arc", "Arc", Orbit],
+  ["flex", "Flex", Spline],
+  ["pin", "Pin", MapPin],
+] as const;
+type Tool = (typeof tools)[number][0];
+type Props = {
+  layout: Layout;
+  equipment: Equipment[];
+  refresh: () => Promise<void>;
+};
+const base = { zoom: 1, x: 0, y: 0 };
+type Drag = { point: Point; start: Plan; part: string; camera: typeof base };
+
+export function LayoutEditor(props: Props) {
+  const [plan, set] = useState<Plan>();
+  const [error, report] = useState("");
+  function load() {
+    report("");
+    void request<Plan>("layout/plan")
+      .then(set)
+      .catch((e) => report(e.message));
+  }
+  useEffect(load, []);
+  return plan ? (
+    <Editor {...props} initial={plan} />
+  ) : error ? (
+    <section>
+      <p role="alert">{error}</p>
+      <Button onClick={load}>Retry</Button>
+    </section>
+  ) : (
+    <section>Loading track plan…</section>
+  );
 }
-export function LayoutEditor({
+
+function Editor({
   layout,
   refresh,
   equipment,
-}: {
-  layout: Layout;
-  refresh: () => Promise<void>;
-  equipment: Equipment[];
-}) {
-  const { locations, tracks } = layout;
-  const [place, setPlace] = useState<Place>();
-  const [coordinates, setCoordinates] = useState<{ x: string; y: string }>();
-  const [track, setTrack] = useState<Track>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [locationForm, setLocationForm] = useState(0);
-  const cell = freeCell(locations);
-  const line =
-    track ?? newTrack(locations[0]?.id ?? "", locations[1]?.id ?? "");
-  function changeCoordinate(key: "x" | "y", value: string) {
-    const next = {
-      ...(coordinates ?? { x: String(cell.x), y: String(cell.y) }),
-      [key]: value,
+  initial,
+}: Props & { initial: Plan }) {
+  const [saved, store] = useState(initial);
+  const [plan, set] = useState(initial);
+  const [past, undo] = useState<Plan[]>([]);
+  const [future, redo] = useState<Plan[]>([]);
+  const [tool, choose] = useState<Tool>("select");
+  const [points, mark] = useState<Point[]>([]);
+  const [cursor, hover] = useState<Point>();
+  const [selected, pick] = useState<number>();
+  const [pin, pinId] = useState("");
+  const [camera, view] = useState(base);
+  const [grid, toggle] = useState(true);
+  const [busy, pending] = useState(false);
+  const [error, report] = useState("");
+  const [tab, show] = useState<"Plan" | "Image" | "Locations">("Plan");
+  const drag = useRef<Drag | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const d = plan.drawing,
+    segment = selected === undefined ? undefined : d.segments[selected];
+  const dirty = saved !== plan;
+  const unit = Math.max(d.width / 960, d.height / 650);
+  const [size, resize] = useState({ w: 960, h: 650 });
+  useEffect(() => {
+    const el = svg.current!;
+    const observer = new ResizeObserver(() =>
+      resize({ w: el.clientWidth || 960, h: el.clientHeight || 650 }),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const scale =
+    Math.max((d.width + unit * 32) / size.w, (d.height + unit * 32) / size.h) /
+    camera.zoom;
+  const draw = tool === "straight" || tool === "flex" || tool === "arc";
+  function cancel() {
+    mark([]);
+    hover(undefined);
+    pick(undefined);
+    drag.current = null;
+  }
+  function mode(t: Tool) {
+    cancel();
+    choose(t);
+    if (t === "pin") show("Locations");
+    else if (t !== "pan") show("Plan");
+  }
+  function commit(next: Plan, previous = plan) {
+    if (previous === next) return;
+    undo((list) => [...list.slice(-49), previous]);
+    redo([]);
+    set(next);
+    report("");
+  }
+  function patch(fields: Partial<Plan["drawing"]>) {
+    commit({ ...plan, drawing: { ...d, ...fields } });
+  }
+  function back() {
+    if (points.length) {
+      mark(points.slice(0, -1));
+      return;
+    }
+    if (!past.length) return;
+    cancel();
+    redo([...future, plan]);
+    set(past[past.length - 1]);
+    undo(past.slice(0, -1));
+  }
+  function forward() {
+    if (!future.length) return;
+    cancel();
+    undo([...past, plan]);
+    set(future[future.length - 1]);
+    redo(future.slice(0, -1));
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (e.key === "Escape") mode("select");
+    }
+    function warn(e: BeforeUnloadEvent) {
+      if (dirty) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    }
+    function leaving(e: MouseEvent) {
+      if (
+        !dirty ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        e.altKey ||
+        e.button !== 0
+      )
+        return;
+      const link =
+        e.target instanceof Element ? e.target.closest("a[href]") : null;
+      if (
+        link &&
+        link.getAttribute("href") !== location.hash &&
+        !confirm("Leave Track layout and discard unsaved plan edits?")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+    document.addEventListener("click", leaving, true);
+    window.addEventListener("keydown", key);
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      document.removeEventListener("click", leaving, true);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("beforeunload", warn);
     };
-    setCoordinates(next);
-    if (!place) return;
-    const x = Number(next.x),
-      y = Number(next.y);
-    if ([x, y].every((n) => Number.isInteger(n) && n >= 1 && n <= 100))
-      setPlace({ ...place, x, y });
-  }
-  function editTrack(t: Track) {
-    setTrack(t);
-    setError("");
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLInputElement>("#trackForm input")?.focus(),
-    );
-  }
-  function editPlace(l: Place) {
-    setPlace(l);
-    setCoordinates({ x: String(l.x), y: String(l.y) });
-    setError("");
-    requestAnimationFrame(() =>
-      document.querySelector<HTMLInputElement>("#locationForm input")?.focus(),
-    );
-  }
-  async function save(resource: string, id: string | undefined, body?: object) {
-    if (busy) return;
-    setBusy(true);
-    setError("");
+  }, [dirty]);
+  async function save() {
+    pending(true);
+    report("");
     try {
-      await request(
-        resource + (id ? "/" + id : ""),
-        body ?? {},
-        body ? (id ? "PUT" : "POST") : "DELETE",
+      const pins = Object.fromEntries(
+        Object.entries(d.pins).filter(([id]) =>
+          layout.locations.some((l) => l.id === id),
+        ),
       );
-      if (resource === "locations") {
-        setPlace(undefined);
-        setCoordinates(undefined);
-        if (body) setLocationForm((n) => n + 1);
-        if (!body && (track?.a === id || track?.b === id)) setTrack(undefined);
-      } else setTrack(undefined);
-      await refresh();
+      const next = {
+        ...plan,
+        drawing: { ...d, pins },
+        revision: saved.revision,
+      };
+      next.revision = await request<number>("layout/plan", next, "PUT");
+      store(next);
+      set(next);
     } catch (e) {
-      setError((e as Error).message);
-      document
-        .getElementById("layoutError")
-        ?.scrollIntoView({ block: "center" });
+      report((e as Error).message);
     } finally {
-      setBusy(false);
+      pending(false);
     }
   }
-  function actions(l: Place | Track, name: string) {
-    const isPlace = "x" in l;
-    return (
-      <div className="actions">
-        <Button
-          disabled={busy}
-          aria-label={"Edit " + name}
-          onClick={() => {
-            if (isPlace) editPlace(l);
-            else editTrack(l);
-          }}
-        >
-          <Pencil size={16} />
-        </Button>
-        <Button
-          disabled={busy}
-          variant="danger"
-          aria-label={"Delete " + name}
-          onClick={() => {
-            if (
-              confirm(
-                "Delete " + name + "? Recorded movement history will remain.",
-              )
-            )
-              void save(isPlace ? "locations" : "tracks", l.id);
-          }}
-        >
-          <Trash2 size={16} />
-        </Button>
-      </div>
+  async function reload() {
+    if (
+      dirty &&
+      !confirm("Discard unsaved drawing changes and load the saved plan?")
+    )
+      return;
+    pending(true);
+    try {
+      const next = await request<Plan>("layout/plan");
+      store(next);
+      set(next);
+      undo([]);
+      redo([]);
+      cancel();
+      view(base);
+      report("");
+    } catch (e) {
+      report((e as Error).message);
+    } finally {
+      pending(false);
+    }
+  }
+  async function upload(file: File) {
+    if (
+      !["image/jpeg", "image/png"].includes(file.type) ||
+      !file.size ||
+      file.size > 5 * 1024 * 1024
+    ) {
+      report("Choose a JPEG or PNG up to 5 MiB.");
+      return;
+    }
+    pending(true);
+    try {
+      const reader = new FileReader();
+      const url = await new Promise<string>((ok, no) => {
+        reader.onload = () => ok(String(reader.result));
+        reader.onerror = no;
+        reader.readAsDataURL(file);
+      });
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      if (img.naturalWidth * img.naturalHeight > 16000000) throw Error();
+      commit({
+        ...plan,
+        image: url.split(",")[1],
+        drawing: { ...d, scale: 100, offset: { x: 0, y: 0 } },
+      });
+    } catch {
+      report("Choose a readable image up to 16 megapixels.");
+    } finally {
+      pending(false);
+    }
+  }
+  function coords(e: PointerEvent<SVGSVGElement>) {
+    return new DOMPoint(e.clientX, e.clientY).matrixTransform(
+      svg.current!.getScreenCTM()!.inverse(),
     );
   }
+  function world(p: Point, endpoints = true) {
+    return snap(p, endpoints ? d : { ...d, segments: [] }, grid, scale * 11);
+  }
+  function down(e: PointerEvent<SVGSVGElement>) {
+    if (!e.isPrimary || busy || e.button !== 0) return;
+    const point = coords(e);
+    const target = e.target as SVGElement;
+    const part = target.dataset.part;
+    if (tool === "pan" || part) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { point, start: plan, part: part ?? "pan", camera };
+      return;
+    }
+    if (point.x < 0 || point.x > d.width || point.y < 0 || point.y > d.height)
+      return;
+    if (draw) {
+      const p = world(point, points.length < 2);
+      if (!points.length) {
+        mark([p]);
+        hover(p);
+        return;
+      }
+      if (points.length === 1 && distance(p, points[0]) < 0.001) return;
+      if (tool !== "straight" && points.length === 1) {
+        mark([...points, p]);
+        return;
+      }
+      const next: Segment = {
+        a: points[0],
+        b: points[1] ?? p,
+        kind: tool,
+        ...(tool === "straight" ? {} : { control: p }),
+      };
+      if (tool === "arc" && !geometry(next).radius) {
+        report("Choose a third point off the straight line.");
+        return;
+      }
+      patch({ segments: [...d.segments, next] });
+      mode("select");
+      pick(d.segments.length);
+      return;
+    }
+    if (tool === "pin") {
+      if (!pin) {
+        show("Locations");
+        report("Select a location to pin first.");
+        return;
+      }
+      patch({ pins: { ...d.pins, [pin]: world(point, false) } });
+      mode("select");
+      show("Locations");
+      return;
+    }
+    const marker =
+      target.closest<SVGGElement>("[data-location]")?.dataset.location;
+    if (marker) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { point, start: plan, part: "pin:" + marker, camera };
+
+      pinId(marker);
+      show("Locations");
+      pick(undefined);
+      return;
+    }
+    const index = target.dataset.segment;
+    pick(index === undefined ? undefined : Number(index));
+    if (index !== undefined) show("Plan");
+  }
+  function move(e: PointerEvent<SVGSVGElement>) {
+    if (!e.isPrimary || busy) return;
+    const a = drag.current;
+    const p = coords(e);
+    if (!a) {
+      if (draw) hover(world(p, points.length < 2));
+      return;
+    }
+    if (a.part === "pan") {
+      view({
+        ...camera,
+        x: camera.x + a.point.x - p.x,
+        y: camera.y + a.point.y - p.y,
+      });
+      return;
+    }
+    if (a.part.startsWith("pin:")) {
+      const id = a.part.slice(4),
+        origin = a.start.drawing.pins[id];
+      const next = world(
+        { x: origin.x + p.x - a.point.x, y: origin.y + p.y - a.point.y },
+        false,
+      );
+      set({ ...plan, drawing: { ...d, pins: { ...d.pins, [id]: next } } });
+      return;
+    }
+    if (selected === undefined) return;
+    const source = a.start.drawing.segments;
+    const old = source[selected];
+    if (!old) return;
+    const q = world(p, false);
+    const segments =
+      a.part === "control"
+        ? source.map((s, i) => (i === selected ? { ...s, control: q } : s))
+        : moveJoint(source, a.part === "a" ? old.a : old.b, q);
+    set({ ...plan, drawing: { ...d, segments } });
+  }
+  function up(e: PointerEvent<SVGSVGElement>) {
+    if (!e.isPrimary) return;
+    const a = drag.current;
+    drag.current = null;
+    if (a && a.part !== "pan") commit(plan, a.start);
+  }
+  const preview: Segment | undefined =
+    draw && points.length && cursor
+      ? {
+          kind: tool,
+          a: points[0],
+          b: points[1] ?? cursor,
+          control: points[1] ? cursor : undefined,
+        }
+      : undefined;
+  const help = draw
+    ? !points.length
+      ? "Choose the start point."
+      : points.length === 1
+        ? "Choose the end point."
+        : tool === "arc"
+          ? "Choose a point on the arc."
+          : "Place the flex control handle."
+    : tool === "pan"
+      ? "Drag to pan."
+      : tool === "pin"
+        ? "Select a location, then tap the plan to place it."
+        : segment
+          ? "Drag an endpoint or the orange curve handle."
+          : "Choose a track tool or select an existing segment.";
+  const boxW = (d.width + unit * 32) / camera.zoom,
+    boxH = (d.height + unit * 32) / camera.zoom;
+  const measurement = segment && geometry(segment);
   return (
     <>
       <PageHeading title="Track layout">
-        <BoardButton layout={layout} equipment={equipment} />
+        <BoardButton equipment={equipment} layout={layout} />
+        <Button disabled={busy} onClick={reload}>
+          Reload
+        </Button>
+        <Button variant="primary" disabled={busy || !dirty} onClick={save}>
+          <Save size={16} />
+          Save plan
+        </Button>
       </PageHeading>
-      <Planner
-        equipment={equipment}
-        layout={layout}
-        place={place}
-        track={track}
-        busy={busy}
-        onPlace={editPlace}
-        onTrack={editTrack}
-      />
-      <div id="layoutError">{error && <p role="alert">{error}</p>}</div>
-      <div className="panels">
-        <section id="locationForm">
-          <h2>{place?.id ? "Edit location" : "Add location"}</h2>
-          <form
-            className="stack"
-            key={place?.id ?? "new-" + locationForm}
-            onSubmit={(e) => {
-              e.preventDefault();
-              const f = Object.fromEntries(new FormData(e.currentTarget));
-              void save("locations", place?.id, {
-                ...f,
-                x: Number(f.x),
-                y: Number(f.y),
-              });
-            }}
-          >
-            <label>
-              Location name
-              <input
-                name="name"
-                placeholder="North Yard"
-                maxLength={80}
-                defaultValue={place?.name}
-                required
-              />
-            </label>
-            <label>
-              Location type
-              <select name="kind" defaultValue={place?.kind}>
-                {[...new Set([...kinds, place?.kind ?? "Yard"])].map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-              </select>
-            </label>
-            <div className="coords">
-              {(["x", "y"] as const).map((k) => (
-                <label key={k}>
-                  {k === "x" ? "Column" : "Row"}
-                  <input
-                    type="number"
-                    min="1"
-                    max="100"
-                    name={k}
-                    required
-                    value={coordinates?.[k] ?? cell[k]}
-                    onChange={(e) => changeCoordinate(k, e.target.value)}
-                  />
-                </label>
-              ))}
-            </div>
-            <div className="actions">
-              <Button type="submit" variant="primary" disabled={busy}>
-                {place?.id ? "Save location" : "Add location"}
+      {error && <p role="alert">{error}</p>}
+      <fieldset disabled={busy} className="planEditor">
+        <div className="planMain">
+          <div className="planTools">
+            {tools.map(([id, text, Icon]) => (
+              <Button
+                key={id}
+                aria-pressed={tool === id}
+                onClick={() => mode(id)}
+              >
+                <Icon size={16} />
+                {text}
               </Button>
-              {place && (
-                <Button
-                  disabled={busy}
-                  onClick={() => {
-                    setPlace(undefined);
-                    setCoordinates(undefined);
-                  }}
-                >
-                  Cancel
-                </Button>
-              )}
-            </div>
-          </form>
-          {locations.map((l) => (
-            <div className="item" key={l.id}>
-              <div>
-                <strong>{l.name}</strong>
-                <div className="meta">
-                  {l.kind} · {l.x}, {l.y}
-                </div>
-                {layout.industries
-                  .filter((i) => i.locationId === l.id)
-                  .map((i) => (
-                    <div key={i.id} className="meta">
-                      Serves {i.name}
-                    </div>
-                  ))}
-                {equipment
-                  .filter((e) =>
-                    layout.positions.some(
-                      (p) => p.equipmentId === e.id && p.locationId === l.id,
-                    ),
-                  )
-                  .map((e) => (
-                    <div className="meta" key={e.id}>
-                      {label(e)}
-                    </div>
-                  ))}
-              </div>
-              {actions(l, l.name)}
-            </div>
-          ))}
-        </section>
-        <section id="trackForm">
-          <h2>{track?.id ? "Edit track" : "Connect locations"}</h2>
-          {locations.length < 2 ? (
-            <p>Add two locations to define your first connection.</p>
-          ) : (
-            <form
-              className="stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const { id, ...body } = line;
-                void save("tracks", id, body);
-              }}
+            ))}
+            <Button
+              aria-label="Undo"
+              disabled={!past.length && !points.length}
+              onClick={back}
             >
-              <label>
-                Track name
-                <input
-                  name="name"
-                  value={line.name}
-                  onChange={(e) => setTrack({ ...line, name: e.target.value })}
-                  placeholder="Main line"
-                  maxLength={80}
-                />
-              </label>
-              {(["a", "b"] as const).map((k) => (
-                <label key={k}>
-                  Endpoint {k.toUpperCase()}
-                  <select
-                    name={k}
-                    value={line[k]}
-                    onChange={(e) => setTrack({ ...line, [k]: e.target.value })}
-                  >
-                    {locations.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-              <div className="lineOptions">
-                <label>
-                  Rail color
-                  <input
-                    name="color"
-                    type="color"
-                    value={line.color}
-                    onChange={(e) =>
-                      setTrack({ ...line, color: e.target.value })
-                    }
+              <Undo2 size={16} />
+            </Button>
+            <Button
+              aria-label="Redo"
+              disabled={!future.length}
+              onClick={forward}
+            >
+              <Redo2 size={16} />
+            </Button>
+          </div>
+          <div className="planHint">{help}</div>
+          <svg
+            ref={svg}
+            className="planCanvas"
+            aria-label="Physical track plan"
+            data-tool={tool}
+            viewBox={[
+              d.width / 2 + camera.x - boxW / 2,
+              d.height / 2 + camera.y - boxH / 2,
+              boxW,
+              boxH,
+            ].join(" ")}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={up}
+            onPointerLeave={() => hover(undefined)}
+          >
+            <PlanScene
+              plan={plan}
+              layout={layout}
+              grid={grid}
+              zoom={camera.zoom}
+              selected={selected}
+              editing
+              location={tab === "Locations" ? pin : ""}
+            />
+            {preview && (
+              <path
+                fill="none"
+                stroke="#b95621"
+                strokeWidth={scale * 4}
+                strokeDasharray={scale * 7 + " " + scale * 4}
+                d={geometry(preview).path}
+              />
+            )}
+            {points.map((p, i) => (
+              <circle key={i} cx={p.x} cy={p.y} r={scale * 6} fill="#c96025" />
+            ))}
+            {segment && tool === "select" && (
+              <>
+                {segment.control && (
+                  <polyline
+                    points={[segment.a, segment.control, segment.b]
+                      .map((p) => p.x + "," + p.y)
+                      .join(" ")}
+                    fill="none"
+                    stroke="#a65b20"
+                    strokeWidth={scale * 1.5}
+                    strokeDasharray={scale * 5 + " " + scale * 4}
                   />
-                </label>
-                <label>
-                  Curve <output>{line.bend}</output>
-                  <input
-                    type="range"
-                    min="-100"
-                    max="100"
-                    name="bend"
-                    value={line.bend}
-                    onChange={(e) =>
-                      setTrack({ ...line, bend: e.target.valueAsNumber })
-                    }
-                  />
-                </label>
-                <Button onClick={() => setTrack({ ...line, bend: 0 })}>
-                  Reset curve
-                </Button>
-              </div>
-              <label className="clear">
-                <input
-                  name="showLabel"
-                  type="checkbox"
-                  checked={line.showLabel}
-                  onChange={(e) =>
-                    setTrack({ ...line, showLabel: e.target.checked })
-                  }
-                />
-                Show track name on schematic
-              </label>
-              <div className="actions">
-                <Button type="submit" variant="primary" disabled={busy}>
-                  {track?.id ? "Save track" : "Add track"}
-                </Button>
-                {track && (
-                  <Button disabled={busy} onClick={() => setTrack(undefined)}>
-                    Cancel
-                  </Button>
                 )}
-              </div>
-            </form>
-          )}
-          {tracks.map((t) => (
-            <div className="item" key={t.id}>
-              <div>
-                <strong>
-                  <i className="railSwatch" style={{ background: t.color }} />
-                  {t.name || "Track"}
-                </strong>
-                <div className="meta">
-                  {locationName(layout, t.a)} ↔ {locationName(layout, t.b)}
+                {(["a", "b", "control"] as const).map((part) => {
+                  const p = segment[part];
+                  return (
+                    p && (
+                      <circle
+                        key={part}
+                        data-part={part}
+                        cx={p.x}
+                        cy={p.y}
+                        r={scale * 10}
+                        stroke="#fff"
+                        strokeWidth={scale * 2.5}
+                        fill={part === "control" ? "#c6601c" : "#0a716f"}
+                      />
+                    )
+                  );
+                })}
+              </>
+            )}
+          </svg>
+          <div className="planTools">
+            <Button
+              aria-label="Zoom out"
+              disabled={camera.zoom <= 1}
+              onClick={() =>
+                view({ ...camera, zoom: Math.max(1, camera.zoom / 1.5) })
+              }
+            >
+              <Minus size={16} />
+            </Button>
+            {Math.round(camera.zoom * 100)}%
+            <Button
+              aria-label="Zoom in"
+              disabled={camera.zoom >= 16}
+              onClick={() =>
+                view({ ...camera, zoom: Math.min(16, camera.zoom * 1.5) })
+              }
+            >
+              <Plus size={16} />
+            </Button>
+            <Button onClick={() => view(base)}>
+              <Scan size={16} />
+              Fit
+            </Button>
+            <Button aria-pressed={grid} onClick={() => toggle(!grid)}>
+              Snap grid
+            </Button>
+            <span>
+              {d.segments.length} segments · {dirty ? "Unsaved" : "Saved"}
+            </span>
+          </div>
+        </div>
+        <aside>
+          <div className="planTabs">
+            {(["Plan", "Image", "Locations"] as const).map((t) => (
+              <Button key={t} aria-pressed={tab === t} onClick={() => show(t)}>
+                {t}
+              </Button>
+            ))}
+          </div>
+          {tab === "Plan" && (
+            <>
+              {segment && measurement && (
+                <div className="planInspector">
+                  <h2>
+                    {segment.kind === "arc"
+                      ? "Circular arc"
+                      : segment.kind === "straight"
+                        ? "Straight track"
+                        : "Flex track"}
+                  </h2>
+                  <div>Length {measurement.length.toFixed(2)} in</div>
+                  {measurement.radius ? (
+                    <div>
+                      Radius {measurement.radius.toFixed(2)} in ·{" "}
+                      {measurement.degrees!.toFixed(1)}°
+                    </div>
+                  ) : (
+                    segment.kind === "arc" && (
+                      <div>Collinear points render straight.</div>
+                    )
+                  )}
+                  {segment.kind === "arc" && (
+                    <Radius
+                      key={JSON.stringify(segment)}
+                      segment={segment}
+                      drawing={d}
+                      update={(next) =>
+                        patch({
+                          segments: d.segments.map((s, i) =>
+                            i === selected ? next : s,
+                          ),
+                        })
+                      }
+                    />
+                  )}
+                  <Button
+                    variant="danger"
+                    onClick={() => {
+                      patch({
+                        segments: d.segments.filter((_, i) => i !== selected),
+                      });
+                      cancel();
+                    }}
+                  >
+                    <Trash2 size={15} />
+                    Remove segment
+                  </Button>
                 </div>
-              </div>
-              {actions(t, t.name || "track")}
-            </div>
-          ))}
-        </section>
-      </div>
+              )}
+              <Dimensions
+                key={[d.width, d.height, d.grid].join()}
+                d={d}
+                update={(fields) => {
+                  patch(fields);
+                  cancel();
+                  view(base);
+                }}
+              />
+              <p>
+                Draw straight sections with two points. For an arc, pick both
+                ends, then a point on the curve. Nearby endpoints snap together.
+              </p>
+            </>
+          )}
+          {tab === "Image" && (
+            <>
+              <h2>Tracing image</h2>
+              <label>
+                JPEG or PNG · up to 5 MiB
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void upload(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {plan.image ? (
+                <>
+                  <label>
+                    Opacity · {d.opacity}%
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={d.opacity}
+                      onChange={(e) =>
+                        patch({ opacity: e.target.valueAsNumber })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Scale · {d.scale}%
+                    <input
+                      type="range"
+                      min="1"
+                      max="500"
+                      value={d.scale}
+                      onChange={(e) => patch({ scale: e.target.valueAsNumber })}
+                    />
+                  </label>
+                  {(["x", "y"] as const).map((k) => (
+                    <label key={k}>
+                      {k === "x" ? "Horizontal" : "Vertical"} offset ·{" "}
+                      {d.offset[k]} in
+                      <input
+                        type="range"
+                        min={-d[k === "x" ? "width" : "height"]}
+                        max={d[k === "x" ? "width" : "height"]}
+                        step=".1"
+                        value={d.offset[k]}
+                        onChange={(e) =>
+                          patch({
+                            offset: {
+                              ...d.offset,
+                              [k]: e.target.valueAsNumber,
+                            },
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
+                  <Button onClick={() => commit({ ...plan, image: null })}>
+                    Remove image
+                  </Button>
+                </>
+              ) : (
+                <p>
+                  Upload an overhead photo or track plan, align it with the
+                  table and trace the rails. The image keeps its proportions.
+                </p>
+              )}
+            </>
+          )}
+          {tab === "Locations" && (
+            <Locations
+              layout={layout}
+              refresh={refresh}
+              pins={d.pins}
+              pin={pin}
+              pick={(id) => {
+                pinId(id);
+                mode("pin");
+              }}
+              unpin={(id) => {
+                const pins = { ...d.pins };
+                delete pins[id];
+                patch({ pins });
+                mode("select");
+                show("Locations");
+              }}
+            />
+          )}
+        </aside>
+      </fieldset>
     </>
   );
 }

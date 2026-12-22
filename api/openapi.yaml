@@ -108,7 +108,7 @@ paths:
       summary: Subscribe to local changes through a same-origin WebSocket
       description: |
         Receive text frames only. The initial all frame requests a full refresh.
-        Subsequent frames contain railroad, simulation, throttle, freight, activity (admin only) or all.
+        Subsequent frames contain railroad, simulation, plan, throttle, freight, activity (admin only) or all.
         Read current records through the HTTP endpoints after each notification.
       responses:
         '101': {description: Switching protocols to WebSocket}
@@ -446,6 +446,31 @@ paths:
             image/png:
               schema: {type: string, format: binary}
         '404': {description: No photo available}
+        default: {$ref: '#/components/responses/Error'}
+  /api/layout/plan:
+    get:
+      summary: Read the saved physical drawing and tracing image
+      responses:
+        '200':
+          description: Current plan or empty default table
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PhysicalPlan'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      summary: Replace the complete drawing and image at the given revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PhysicalPlan'}
+      responses:
+        '200':
+          description: New plan revision
+          content:
+            application/json:
+              schema: {type: integer, format: int64}
+        '409': {description: Stale plan revision or invalid location reference}
         default: {$ref: '#/components/responses/Error'}
   /api/layout:
     get:
@@ -1015,14 +1040,50 @@ components:
         dropoff: {type: string, format: uuid}
         stage: {type: string, enum: [assigned, loading, loaded, unloading]}
         remaining: {type: integer, description: Simulated minutes until the next action}
+    PlanPoint:
+      type: object
+      required: [x, y]
+      properties:
+        x: {type: number}
+        y: {type: number}
+    PhysicalPlan:
+      type: object
+      required: [revision, drawing, image]
+      properties:
+        revision: {type: integer, format: int64}
+        image: {type: string, format: byte, nullable: true, description: Base64 JPEG or PNG up to 5 MiB and 16 megapixels. Null removes the image.}
+        drawing:
+          type: object
+          required: [width, height, grid, opacity, scale, offset, pins, segments]
+          description: Dimensions and coordinates are in inches from the upper left.
+          properties:
+            width: {type: number, minimum: 1, maximum: 5000}
+            height: {type: number, minimum: 1, maximum: 5000}
+            grid: {type: number, minimum: 0.25, maximum: 5000}
+            opacity: {type: integer, minimum: 0, maximum: 100}
+            scale: {type: integer, minimum: 1, maximum: 1000}
+            offset: {$ref: '#/components/schemas/PlanPoint'}
+            pins:
+              type: object
+              maxProperties: 10000
+              additionalProperties: {$ref: '#/components/schemas/PlanPoint'}
+            segments:
+              type: array
+              maxItems: 5000
+              items:
+                type: object
+                required: [kind, a, b]
+                properties:
+                  kind: {type: string, enum: [straight, arc, flex]}
+                  a: {$ref: '#/components/schemas/PlanPoint'}
+                  b: {$ref: '#/components/schemas/PlanPoint'}
+                  control: {$ref: '#/components/schemas/PlanPoint'}
     Location:
       type: object
       required:
       - id
       - name
       - kind
-      - x
-      - y
       properties:
         id:
           type: string
@@ -1036,11 +1097,11 @@ components:
           maxLength: 40
         x:
           type: integer
-          minimum: 1
+          minimum: 0
           maximum: 100
         y:
           type: integer
-          minimum: 1
+          minimum: 0
           maximum: 100
     Track:
       type: object

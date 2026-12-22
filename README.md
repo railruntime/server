@@ -65,7 +65,7 @@ Open **Operations → Live operations** or bookmark `/#/live-operations`. All si
 
 ## Dispatcher
 
-Open **Operations → Dispatcher** or bookmark `/#/dispatcher`. All signed-in users can inspect the saved schematic, the session crew and open freight work. **Focus mode** hides navigation until you exit or press Escape. Use **Fit** to bring the whole layout back into view.
+Open **Operations → Dispatcher** or bookmark `/#/dispatcher`. All signed-in users can inspect the saved physical plan, the session crew and open freight work. **Focus mode** hides navigation until you exit or press Escape. Use **Fit** to bring the whole layout back into view.
 
 - Select a location on the map or in the dropdown to see equipment recorded there and orders involving that stop, including pickups, deliveries and cars currently recorded there. **Unknown** finds equipment and orders without a recorded position.
 - Search equipment by type, reporting mark, road number, consist or location. Select a crew member to filter by owner, or choose **Unclaimed**. The session totals cover the entire railroad.
@@ -171,7 +171,7 @@ For native operation install the PostgreSQL 19 client tools, set libpq variables
 
 ## Verification
 
-Run `npm --prefix web test` for grid geometry checks. After building the UI, run `go test ./...` and `go vet ./...`. Set `TEST_DATABASE_URL` to a dedicated test database to enable the persistence test. It creates and drops an isolated schema and needs permission to create schemas. Without that variable the database test skips.
+Run `npm --prefix web test` for geometry and interface model checks. After building the UI, run `go test ./...` and `go vet ./...`. Set `TEST_DATABASE_URL` to a dedicated test database to enable the persistence test. It creates and drops an isolated schema and needs permission to create schemas. Without that variable the database test skips.
 
 On a disposable local PostgreSQL cluster with native client tools and permission to create databases, run `RAILRUNTIME_TEST_CLUSTER=yes scripts/test-backup`. It creates and removes its own test databases.
 
@@ -183,20 +183,16 @@ Licensing awaits founder approval.
 
 ## Define the layout
 
-Open **Track layout**. Use the schematic or enter exact coordinates in the forms below it. Columns and rows run from 1 to 100.
+Open **Track layout** to draw a physical plan. A new railroad starts with an empty 96 × 48 inch table. The editor does not import older schematic links.
 
-1. Choose **Place**, click or tap an empty cell, then enter the name and type. Select **Add location**. Repeat for a second location.
-2. Choose **Connect** and select two different locations. Review the highlighted track and endpoints. Select **Add track** to save. Track names are optional. Use distinct names for parallel tracks.
-3. In **Select**, drag a location onto a free cell. Connected lines follow the preview. Adjust the coordinates if needed, then choose **Save location** or **Cancel**. Moving a location on the drawing never records an equipment move.
-4. Drag the background to pan. Use **−** and **+** to zoom, the percentage to return to actual size and **Fit** to bring the layout into view. Press Escape while working in the schematic to leave the current tool. View settings are temporary.
+1. Under **Plan**, set the width, depth and grid spacing in inches. Choose **Apply dimensions**. **Snap grid** toggles both the grid and alignment. Nearby track endpoints still snap together.
+2. Under **Image**, choose a local JPEG or PNG up to 5 MiB and 16 megapixels. The image fits the table with its aspect ratio preserved. Adjust scale, horizontal and vertical offsets, and opacity to align it for tracing. The saved image is visible to signed-in users. Only upload images you want them to see.
+3. Choose **Straight** and tap both endpoints. For **Arc**, tap the two endpoints and a third point on the curve. For **Flex**, the third point is a control handle. Repeat for each section. Close a loop by snapping to the starting endpoint.
+4. In **Select**, tap a segment to see its length. Drag endpoints to move shared joints. Drag the orange handle to reshape curves. For a circular arc, enter a radius in inches, optionally flip sides or choose the longer arc, then select **Apply radius**. Radius must be at least half the distance between the endpoints. Flex lengths are approximate.
+5. Under **Locations**, create a location or choose an existing one, then tap the plan to pin it. Drag the marker in Select mode to move it. **Unpin** keeps the location. Location records save immediately. Track and pin edits stay local until **Save plan**.
+6. Use **Pan**, **+**, **−** and **Fit** to inspect the drawing. Escape cancels the current tool. Undo and redo cover drawing changes. Save before navigating away. If another editor saved first, review your local changes before **Reload**, which discards them.
 
-Set **Rail color** and **Curve** in the track form. **Reset curve** returns to the automatic spacing used for parallel tracks. Enable **Show track name on schematic** to draw a named track's label. Save the track to share these preferences with other operators. Long names are shortened on the drawing. On dense layouts, hide individual labels or adjust the bends to improve readability.
-
-Select **Full screen** for a read-only view of the saved layout. Select a location on the diagram or in the list to inspect its connecting tracks and recorded equipment. Train badges count individual equipment records, including cars in a consist. Equipment with an unknown position is omitted. This view refreshes when another operator saves a move or layout change. Press Escape or **Close** to return to editing.
-
-For keyboard operation, use the location and endpoint forms or focus a location and press Enter. Delete links and move any assigned equipment before removing a location.
-
-This is a logical diagram. Crossing lines connect only at shared endpoints. The grid does not model distance, turnout state or safe routing.
+**Full screen**, **Overview** and **Dispatcher** show the saved plan. Select a pin to inspect recorded equipment on the full-screen board. Pins and track geometry are independent. Unpinned locations remain available for operations. Drawing a crossing or a branch does not establish turnout state, a route or occupancy. This editor does not check track clearances or manufacturing tolerances.
 
 ## Record a move
 

@@ -167,7 +167,7 @@ export function Dispatcher({ identity, openOrder }: Props) {
               ))}
             </select>
           </div>
-          {layout.locations.length ? (
+          {
             <BoardMap
               layout={layout}
               equipment={equipment}
@@ -175,12 +175,7 @@ export function Dispatcher({ identity, openOrder }: Props) {
               select={location}
               pins={pins}
             />
-          ) : (
-            <div className="p-5">
-              No locations recorded.{" "}
-              {!viewer && <a href="#/track-layout">Define the track layout</a>}
-            </div>
-          )}
+          }
           {selected && (
             <div className="deskFocus">
               <div>
