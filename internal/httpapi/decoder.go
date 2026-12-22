@@ -9,17 +9,20 @@ import (
 
 	"github.com/railruntime/server/internal/bench"
 	"github.com/railruntime/server/internal/roster"
+	"github.com/railruntime/server/internal/throttle"
 )
 
 type decoderView struct {
-	Device      string         `json:"device"`
-	EquipmentID string         `json:"equipmentId"`
-	Name        string         `json:"name"`
-	Instance    string         `json:"instance"`
-	Control     *bench.Control `json:"control"`
-	Mine        bool           `json:"mine"`
-	Sample      *bench.Sample  `json:"sample"`
-	Trip        bool           `json:"trip"`
+	Profile     throttle.Profile `json:"profile"`
+	ProfileID   string           `json:"profileId"`
+	Device      string           `json:"device"`
+	EquipmentID string           `json:"equipmentId"`
+	Name        string           `json:"name"`
+	Instance    string           `json:"instance"`
+	Control     *bench.Control   `json:"control"`
+	Mine        bool             `json:"mine"`
+	Sample      *bench.Sample    `json:"sample"`
+	Trip        bool             `json:"trip"`
 }
 
 func actorID(session, tab, device, equipment string) string {
@@ -40,18 +43,26 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 			send(w, 200, views)
 			return
 		}
-		rows, err := store.DB.Query(ctx, `SELECT b.device,b.equipment_id::text FROM bench_binding b JOIN equipment e ON e.id=b.equipment_id WHERE b.device=ANY($1::text[]) AND e.kind='Locomotive' AND NOT e.out_of_service`, s.Devices.IDs())
+		rows, err := store.DB.Query(ctx, `SELECT b.device,b.equipment_id::text,e.throttle_profile FROM bench_binding b JOIN equipment e ON e.id=b.equipment_id WHERE b.device=ANY($1::text[]) AND e.kind='Locomotive' AND NOT e.out_of_service`, s.Devices.IDs())
 		if err != nil {
 			result(w, 200, nil, err)
 			return
 		}
 		defer rows.Close()
 		bindings := map[string]string{}
+		profiles := map[string]throttle.Profile{}
 		for rows.Next() {
 			var d, id string
-			if err := rows.Scan(&d, &id); err != nil {
+			var profile throttle.Profile
+			if err := rows.Scan(&d, &id, &profile); err != nil {
 				result(w, 200, nil, err)
 				return
+			}
+			if profile == nil {
+				profile = throttle.DefaultProfile()
+			}
+			if profile.Validate() == nil {
+				profiles[id] = profile
 			}
 			bindings[d] = id
 		}
@@ -61,7 +72,7 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 			if id == "" {
 				continue
 			}
-			v := decoderView{Name: d.Name, Device: status.Device, EquipmentID: id}
+			v := decoderView{Profile: profiles[id], ProfileID: bench.ProfileID(id, profiles[id]), Name: d.Name, Device: status.Device, EquipmentID: id}
 			if o := status.Reading; o != nil {
 				v.Instance, v.Sample, v.Trip = o.Instance, o.Sample, o.Trip
 				if o.Control != nil && o.Ready {
@@ -76,8 +87,12 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 		result(w, 200, views, rows.Err())
 		return
 	}
+	if r.Method == "PUT" {
+		s.saveDecoderProfile(store, w, r, session, tab)
+		return
+	}
 	if r.Method != "POST" {
-		send(w, 405, "Use GET or POST.")
+		send(w, 405, "Use GET, PUT or POST.")
 		return
 	}
 	var req bench.Request
@@ -95,17 +110,88 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 		}
 		defer tx.Rollback(ctx)
 		var id string
-		err = tx.QueryRow(ctx, `SELECT e.id::text FROM equipment e JOIN bench_binding b ON b.equipment_id=e.id
- WHERE b.device=$1 AND e.id::text=$2 AND e.kind='Locomotive' AND (NOT e.out_of_service OR $3) FOR SHARE`, req.Device, req.EquipmentID, req.Action == "stop").Scan(&id)
+		var profile throttle.Profile
+		err = tx.QueryRow(ctx, `SELECT e.id::text,e.throttle_profile FROM equipment e JOIN bench_binding b ON b.equipment_id=e.id
+ WHERE b.device=$1 AND e.id::text=$2 AND e.kind='Locomotive' AND (NOT e.out_of_service OR $3) FOR SHARE`, req.Device, req.EquipmentID, req.Action == "stop").Scan(&id, &profile)
 		if err != nil {
 			send(w, 409, "Binding unavailable. Check the decoder console.")
 			return
+		}
+		if req.Action == "function" {
+			if profile == nil {
+				profile = throttle.DefaultProfile()
+			}
+			o := d.Monitor.Status(time.Now()).Reading
+			if profile.Validate() != nil || req.Slot == nil || *req.Slot < 0 || *req.Slot >= len(profile) || !profile[*req.Slot].Enabled ||
+				o == nil || o.Control == nil || o.Control.ProfileID == nil || *o.Control.ProfileID != bench.ProfileID(id, profile) {
+				send(w, 409, "Function disabled or profile not yet synchronized.")
+				return
+			}
 		}
 		if err = d.Monitor.Forward(ctx, actorID(session, tab, req.Device, id), req); err != nil {
 			send(w, 409, err.Error())
 			return
 		}
 		send(w, 202, "Forwarded")
+		return
+	}
+	send(w, 409, "Decoder unavailable.")
+}
+
+func (s *Server) saveDecoderProfile(store roster.Store, w http.ResponseWriter, r *http.Request, session, tab string) {
+	var in struct {
+		Device, EquipmentID, Instance, ProfileID string
+		Revision                                 uint64
+		Profile                                  throttle.Profile
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := in.Profile.Validate(); err != nil {
+		send(w, 400, err.Error())
+		return
+	}
+	for _, device := range s.Devices {
+		status := device.Monitor.Status(time.Now())
+		if status.Device != in.Device {
+			continue
+		}
+		o := status.Reading
+		if o == nil || !o.Ready || o.Instance != in.Instance || o.Trip || o.Control == nil || o.Control.ProfileID == nil ||
+			o.Control.Revision != in.Revision || o.Control.State == "uncertain" ||
+			(o.Control.Owner != "none" && (o.Control.Actor != actorID(session, tab, in.Device, in.EquipmentID) || o.Control.Demand != 0 || o.Control.State != "accepted")) {
+			send(w, 409, "Stop the decoder and check control before saving.")
+			return
+		}
+		ctx := r.Context()
+		tx, err := store.DB.Begin(ctx)
+		if err != nil {
+			result(w, 200, nil, err)
+			return
+		}
+		defer tx.Rollback(ctx)
+		var settings throttle.Settings
+		err = tx.QueryRow(ctx, `SELECT e.throttle_profile,e.throttle_performance FROM equipment e JOIN bench_binding b ON b.equipment_id=e.id
+ WHERE b.device=$1 AND e.id::text=$2 AND e.kind='Locomotive' AND NOT e.out_of_service FOR UPDATE`, in.Device, in.EquipmentID).Scan(&settings.Profile, &settings.Performance)
+		if settings.Profile == nil {
+			settings.Profile = throttle.DefaultProfile()
+		}
+		if err != nil || settings.Profile.Validate() != nil || bench.ProfileID(in.EquipmentID, settings.Profile) != in.ProfileID {
+			send(w, 409, "Binding or profile changed. Reload before saving.")
+			return
+		}
+		err = s.simulator.SaveIdleProfile(in.EquipmentID, settings, in.Profile, func(p throttle.Profile, _ throttle.Performance) error {
+			if _, err := tx.Exec(ctx, "UPDATE equipment SET throttle_profile=$1 WHERE id::text=$2", p, in.EquipmentID); err != nil {
+				return err
+			}
+			return tx.Commit(ctx)
+		})
+		if err != nil {
+			send(w, 409, "Could not save. Release layout control and check the profile.")
+			return
+		}
+		s.publish("throttle")
+		send(w, 200, "Saved")
 		return
 	}
 	send(w, 409, "Decoder unavailable.")

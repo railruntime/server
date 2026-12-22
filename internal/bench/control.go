@@ -17,12 +17,13 @@ import (
 
 // Control is present only when a signed host simulation opts into web commands.
 type Control struct {
-	Revision uint64 `json:"revision"`
-	Owner    string `json:"owner"`
-	Actor    string `json:"actor,omitempty"`
-	Offered  string `json:"offered"`
-	State    string `json:"state"`
-	Demand   int    `json:"demand"`
+	ProfileID *string `json:"profileId,omitempty"`
+	Revision  uint64  `json:"revision"`
+	Owner     string  `json:"owner"`
+	Actor     string  `json:"actor,omitempty"`
+	Offered   string  `json:"offered"`
+	State     string  `json:"state"`
+	Demand    int     `json:"demand"`
 }
 type Request struct {
 	Slot        *int   `json:"slot,omitempty"`
@@ -82,8 +83,13 @@ func (m *Monitor) Forward(ctx context.Context, actor string, req Request) error 
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(map[string]any{"actor": actor, "command": command, "revision": req.Revision,
-		"instance": req.Instance, "expires": time.Now().Add(time.Second).UnixMilli()})
+	return m.post(ctx, map[string]any{"actor": actor, "command": command, "revision": req.Revision,
+		"instance": req.Instance})
+}
+
+func (m *Monitor) post(ctx context.Context, payload map[string]any) error {
+	payload["expires"] = time.Now().Add(time.Second).UnixMilli()
+	data, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}

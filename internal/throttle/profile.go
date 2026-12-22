@@ -12,6 +12,7 @@ type Function struct {
 	Label   string `json:"label"`
 	Enabled bool   `json:"enabled"`
 	Pulse   bool   `json:"pulse"`
+	PulseMs int    `json:"pulseMs,omitempty"`
 }
 type Profile []Function
 
@@ -19,8 +20,8 @@ var actions = [...]string{"light", "bell", "whistle", "aux", "smoke", "sound", "
 
 func DefaultProfile() Profile {
 	return Profile{
-		{"Headlight", true, false}, {"Bell", true, false}, {"Whistle", true, true}, {"Cab light", true, false},
-		{"Smoke", false, false}, {"Engine sound", false, false}, {"Accessory 1", false, false}, {"Accessory 2", false, false},
+		{"Headlight", true, false, 0}, {"Bell", true, false, 0}, {"Whistle", true, true, 1000}, {"Cab light", true, false, 0},
+		{"Smoke", false, false, 0}, {"Engine sound", false, false, 0}, {"Accessory 1", false, false, 0}, {"Accessory 2", false, false, 0},
 	}
 }
 func (p Profile) Validate() error {
@@ -28,6 +29,12 @@ func (p Profile) Validate() error {
 		return errors.New("Expected eight function slots")
 	}
 	for i, f := range p {
+		if f.PulseMs != 0 && (f.PulseMs < 100 || f.PulseMs > 5000) {
+			return errors.New("Pulse duration must be 100–5000 milliseconds")
+		}
+		if f.Pulse && f.PulseMs == 0 {
+			p[i].PulseMs = 1000
+		}
 		name := strings.TrimSpace(f.Label)
 		if name == "" || utf8.RuneCountInString(name) > 24 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 			return errors.New("Function names need 1 to 24 printable characters")
@@ -53,7 +60,11 @@ func (c *cab) trigger(action string, now time.Time) error {
 		}
 		if f.Pulse {
 			c.Active[i] = true
-			c.until[i] = now.Add(time.Second)
+			ms := f.PulseMs
+			if ms == 0 {
+				ms = 1000
+			}
+			c.until[i] = now.Add(time.Duration(ms) * time.Millisecond)
 		} else {
 			c.Active[i] = !c.Active[i]
 		}
@@ -100,4 +111,20 @@ func (s *Simulator) configure(c *cab, cmd Command) error {
 	c.Profile = p
 	c.Revision++
 	return nil
+}
+
+// SaveIdleProfile shares profile storage with the decoder editor without taking
+// a layout lease. An active layout cab retains exclusive editing rights.
+func (s *Simulator) SaveIdleProfile(id string, initial Settings, profile Profile, save func(Profile, Performance) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.cabs[id]
+	if c == nil {
+		c = s.initCab(id, initial)
+	}
+	c.expire(time.Now())
+	if c.parent != nil || c.Owner != "" || c.saving || c.Emergency || c.Speed != 0 || c.Target != 0 {
+		return errors.New("Release the layout throttle and clear any emergency before editing here.")
+	}
+	return s.configure(c, Command{Profile: profile, Save: save})
 }

@@ -20,9 +20,45 @@ paths:
       summary: List bound in-service simulators for operators and administrators
       responses:
         '200':
-          description: Array of device, equipmentId, name, instance, mine, trip, nullable control and sample. A null control disables commands. The optional sample.functions integer reports the eight output bits.
+          description: Array of device, equipmentId, name, instance, mine, trip, nullable control and sample. A null control disables commands. The optional sample.functions integer reports the eight output bits. The saved profileId and control.profileId match when the decoder confirms installation.
         '403':
           description: Operator required
+    put:
+      summary: Save the bound locomotive profile when stopped and eligible
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device, equipmentId, instance, revision, profileId, profile]
+              properties:
+                device: {type: string}
+                equipmentId: {type: string}
+                instance: {type: string}
+                revision: {type: integer}
+                profileId: {type: string}
+                profile:
+                  type: array
+                  minItems: 8
+                  maxItems: 8
+                  items:
+                    type: object
+                    required: [label, enabled, pulse]
+                    properties:
+                      label: {type: string, minLength: 1, maxLength: 24}
+                      enabled: {type: boolean}
+                      pulse: {type: boolean}
+                      pulseMs: {type: integer, minimum: 100, maximum: 5000, default: 1000}
+      responses:
+        '200':
+          description: Saved in PostgreSQL. Poll for confirmation of installation.
+        '400':
+          description: Invalid function settings
+        '403':
+          description: Operator required
+        '409':
+          description: Profile changed, decoder not stopped or control unavailable
     post:
       summary: Forward a host-only decoder command
       requestBody:

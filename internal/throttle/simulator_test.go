@@ -102,7 +102,7 @@ func TestFunctions(t *testing.T) {
 	apply(Command{Action: "take"}, true)
 	apply(Command{Action: "smoke"}, false)
 	p := DefaultProfile()
-	p[4] = Function{"Bell", true, true}
+	p[4] = Function{"Bell", true, true, 0}
 	saves := 0
 	config := Command{Action: "configure", Profile: p, Save: func(Profile, Performance) error { saves++; return nil }}
 	apply(config, false)
@@ -121,5 +121,46 @@ func TestFunctions(t *testing.T) {
 	sim.cabs["a"].until[4] = time.Now()
 	if !sim.Tick() || sim.cabs["a"].Active[4] || !sim.cabs["a"].Active[1] {
 		t.Fatal("independent pulse")
+	}
+}
+
+func TestConfigurablePulse(t *testing.T) {
+	p := DefaultProfile()
+	p[2].PulseMs = 0
+	if p.Validate() != nil || p[2].PulseMs != 1000 {
+		t.Fatal("legacy pulse should default to one second")
+	}
+	for _, ms := range []int{-1, 99, 5001} {
+		p[2].PulseMs = ms
+		if p.Validate() == nil {
+			t.Fatal("invalid pulse accepted", ms)
+		}
+	}
+	p[2].PulseMs = 2200
+	p[1].Enabled = false
+	c := cab{State: State{Profile: p}}
+	now := time.Now()
+	if c.trigger("whistle", now) != nil || !c.until[2].Equal(now.Add(2200*time.Millisecond)) {
+		t.Fatal("pulse timing")
+	}
+	if c.trigger("bell", now) == nil {
+		t.Fatal("disabled slot accepted")
+	}
+}
+
+func TestIdleProfileSave(t *testing.T) {
+	var sim Simulator
+	p := DefaultProfile()
+	p[0].Label = "Ditch lights"
+	save := func(Profile, Performance) error { return nil }
+	if err := sim.SaveIdleProfile("loco", Settings{}, p, save); err != nil {
+		t.Fatal(err)
+	}
+	if sim.cabs["loco"].Profile[0].Label != "Ditch lights" {
+		t.Fatal("cached profile stale")
+	}
+	sim.cabs["loco"].saving = true
+	if sim.SaveIdleProfile("loco", Settings{}, p, save) == nil {
+		t.Fatal("simultaneous edits")
 	}
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useState, useEffect } from "react";
 import { OctagonAlert } from "lucide-react";
+import { ProfileEditor, type FunctionSetting } from "./functionProfile";
 import { request } from "./request";
 import { Button } from "./ui";
 import { label } from "./layoutModel";
@@ -11,10 +12,13 @@ type Cab = {
   equipmentId: string;
   name: string;
   instance: string;
+  profile: FunctionSetting[] | null;
+  profileId: string;
   mine: boolean;
   trip: boolean;
   control: null | {
     revision: number;
+    profileId?: string;
     owner: string;
     offered: string;
     state: string;
@@ -22,16 +26,6 @@ type Cab = {
   };
   sample: null | { demand: number; motion: number; functions?: number };
 };
-const functions = [
-  "Headlight",
-  "Bell",
-  "Whistle",
-  "Cab light",
-  "Smoke",
-  "Engine sound",
-  "Accessory 1",
-  "Accessory 2",
-];
 const path = "decoder-cabs";
 export function DecoderCab({
   equipment,
@@ -153,7 +147,35 @@ function Controls({
     }, 2000);
     return () => clearTimeout(timer);
   }, [pending, c?.revision]);
-  const mask = cab.sample?.functions;
+  const synced = !!cab.profile && c?.profileId === cab.profileId;
+  const mask = synced ? cab.sample?.functions : undefined;
+  async function saveProfile(profile: FunctionSetting[]) {
+    if (!c) return false;
+    report("");
+    setBusy(true);
+    try {
+      await request(
+        path,
+        {
+          device: cab.device,
+          equipmentId: cab.equipmentId,
+          instance: cab.instance,
+          revision: c.revision,
+          profileId: cab.profileId,
+          profile,
+        },
+        "PUT",
+        headers,
+        AbortSignal.timeout(3000),
+      );
+      return true;
+    } catch (e) {
+      report((e as Error).message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
   async function send(action: string, output?: { slot: number; on: boolean }) {
     if (!c) return;
     setBusy(true);
@@ -229,13 +251,13 @@ function Controls({
           <div className="my-4 grid grid-cols-2 gap-4 rounded bg-rail p-5 text-white">
             <div>
               Reported demand
-              <div className="text-3xl font-semibold tabular-nums">
+              <div className="text-xl sm:text-3xl font-semibold tabular-nums">
                 {cab.sample ? cab.sample.demand / 10 + "%" : "Unknown"}
               </div>
             </div>
             <div>
               Last acknowledged
-              <div className="text-3xl font-semibold tabular-nums">
+              <div className="text-xl sm:text-3xl font-semibold tabular-nums">
                 {c.state === "accepted" ? c.demand / 10 + "%" : "—"}
               </div>
             </div>
@@ -283,29 +305,52 @@ function Controls({
           </div>
           <h3>Locomotive functions</h3>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            {functions.map((name, slot) => {
+            {cab.profile?.map((f, slot) => {
+              if (!f.enabled) return null;
               const on = !!((mask ?? 0) & (1 << slot));
               return (
                 <Button
-                  key={name}
+                  key={slot}
+                  title={f.pulse ? (f.pulseMs ?? 1000) + " ms pulse" : "Toggle"}
                   aria-pressed={mask == null ? "mixed" : on}
                   variant={on ? "primary" : "secondary"}
-                  className="min-w-0 h-auto! min-h-11 flex-wrap gap-1 px-1! py-2! disabled:opacity-100!"
+                  className="min-w-0 [overflow-wrap:anywhere] h-auto! min-h-11 flex-wrap gap-1 px-1! py-2! disabled:opacity-100!"
                   disabled={!active || waiting || mask == null}
                   onClick={() =>
-                    void send("function", { slot, on: slot === 2 || !on })
+                    void send("function", { slot, on: f.pulse || !on })
                   }
                 >
-                  {name} · {mask == null ? "—" : on ? "On" : "Off"}
+                  {f.label} · {mask == null ? "—" : on ? "On" : "Off"}
                 </Button>
               );
             })}
           </div>
           <p className="meta">
-            {mask == null
-              ? "Function state unknown"
-              : "Reported by decoder · Whistle pulses for 1 s"}
+            {c.profileId == null
+              ? "Update the simulator for profile support."
+              : !synced
+                ? "Waiting for profile sync. Stop the decoder and clear any fault."
+                : mask == null
+                  ? "Function state unknown"
+                  : "Profile synchronized · State reported by decoder"}
           </p>
+          {cab.profile && c.profileId != null && (
+            <details className="cab my-4">
+              <summary>Edit function profile</summary>
+              <ProfileEditor
+                key={cab.profileId}
+                profile={cab.profile}
+                save={saveProfile}
+                disabled={
+                  waiting ||
+                  cab.trip ||
+                  !synced ||
+                  c.state === "uncertain" ||
+                  (c.owner !== "none" && (!active || c.demand !== 0))
+                }
+              />
+            </details>
+          )}
           <p>
             {active
               ? "Send a request every few seconds. Apply zero before reversing or passing control."

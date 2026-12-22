@@ -12,7 +12,7 @@ Overview reads separate endpoints that can reflect slightly different moments. I
 
 ## Simulated throttle
 
-Open **Operations → Throttle** and choose an in-service locomotive. This is a software simulator. It never drives hardware, consumes inventory or moves roster markers. Viewers can watch. Operators and administrators can take control, apply a target speed or step by five percentage points, change direction at zero, switch lights and bell, and sound a one-second whistle. Under **Simulator settings**, you can also simulate a link failure.
+Open **Operations → Throttle** and choose an in-service locomotive. This is a software simulator. It never drives hardware, consumes inventory or moves roster markers. Viewers can watch. Operators and administrators can take control, apply a target speed or step by five percentage points, change direction at zero, switch lights and bell, and trigger a whistle (one second by default). Under **Simulator settings**, you can also simulate a link failure.
 
 ### Cab mode
 
@@ -52,7 +52,7 @@ To change how a locomotive drives, take control while stopped and open **Simulat
 
 The large reading shows simulated speed. The slider and step buttons change the target. **Stop** sets the target to zero and applies braking when momentum is on. Wait for both readings to reach zero before reversing, releasing control or saving settings. **Emergency stop** immediately clears both readings.
 
-To customize a locomotive, take control, stop and open **Simulator settings → Function profile**. Check the buttons you want, give each enabled button a unique name and choose **Toggle** for an on/off switch or **Pulse** for a one-second activation. Headlight, bell, whistle and cab light start enabled. Smoke, engine sound and two accessory slots are optional. Select **Save profile** to switch off all functions and update other browsers. PostgreSQL keeps each locomotive’s profile across restarts. Live switches, speed and ownership reset. Buttons show simulated state only. They do not play audio or generate visual effects.
+To customize a locomotive, take control, stop and open **Simulator settings → Function profile**. Check the buttons you want, give each enabled button a unique name and choose **Toggle** for an on/off switch or **Pulse** for a timed activation of 100–5000 ms. A [bound host bench](bench.md#locomotive-functions) also receives this profile when stopped. Headlight, bell, whistle and cab light start enabled. Smoke, engine sound and two accessory slots are optional. Select **Save profile** to switch off all functions and update other browsers. PostgreSQL keeps each locomotive’s profile across restarts. Live switches, speed and ownership reset. Buttons show simulated state only. They do not play audio or generate visual effects.
 
 ### Transfer control
 

@@ -219,6 +219,12 @@ func (m *Monitor) Run(ctx context.Context, db *pgxpool.Pool) {
 			return
 		}
 		events := m.update(o, start)
+		if o != nil && o.Ready && o.Control != nil && o.Control.ProfileID != nil &&
+			!o.Trip && o.Control.State != "uncertain" && (o.Control.Owner == "none" || o.Control.Demand == 0) {
+			syncCtx, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
+			m.syncProfile(syncCtx, db, o)
+			cancel()
+		}
 		if len(events) > 0 {
 			save, cancel := context.WithTimeout(ctx, time.Second)
 			_, err := db.Exec(save, `INSERT INTO bench_event(device,message) SELECT $1,unnest($2::text[])`, m.device, events)

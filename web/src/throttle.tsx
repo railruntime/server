@@ -1,3 +1,4 @@
+import { ProfileEditor, type FunctionSetting } from "./functionProfile";
 import { DecoderCab } from "./decoderCab";
 import { useCabRoute } from "./cabRoute";
 import { CabMode } from "./cabMode";
@@ -32,7 +33,7 @@ const slots = [
   ["accessory1", "Accessory 1", ToggleLeft],
   ["accessory2", "Accessory 2", ToggleLeft],
 ] as const;
-type FunctionSetting = { label: string; enabled: boolean; pulse: boolean };
+
 type Performance = {
   maximum: number;
   acceleration: number;
@@ -458,7 +459,9 @@ function Cab({
               key={action}
               aria-pressed={state.active[i]}
               disabled={locked}
-              title={f.pulse ? "One-second pulse" : "Toggle on or off"}
+              title={
+                f.pulse ? (f.pulseMs ?? 1000) + " ms pulse" : "Toggle on or off"
+              }
               onClick={() => send(action)}
             >
               <Icon size={17} />
@@ -584,94 +587,6 @@ function Cab({
         </>
       )}
     </section>
-  );
-}
-
-function ProfileEditor({
-  profile,
-  disabled,
-  save,
-}: {
-  profile: FunctionSetting[];
-  disabled: boolean;
-  save: (p: FunctionSetting[]) => Promise<boolean>;
-}) {
-  const [draft, edit] = useState(profile);
-  const [failed, fail] = useState(false);
-  function update(index: number, changes: Partial<FunctionSetting>) {
-    fail(false);
-    edit(
-      draft.map((item, i) => (i === index ? { ...item, ...changes } : item)),
-    );
-  }
-  const dirty = JSON.stringify(draft) !== JSON.stringify(profile);
-  return (
-    <form
-      className="my-4"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!disabled && dirty) fail(!(await save(draft)));
-      }}
-    >
-      <h3>Function profile</h3>
-      <p className="text-sm">
-        Choose the buttons for this locomotive. Toggle stays on until switched
-        off. Pulse runs for one second. Saving turns all functions off.
-      </p>
-      {draft.map((f, i) => {
-        const name = slots[i][1];
-        return (
-          <div key={name} className="functionRow">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={f.enabled}
-                onChange={(e) => update(i, { enabled: e.target.checked })}
-              />
-              {name}
-            </label>
-            <input
-              aria-label={name + " name"}
-              value={f.label}
-              maxLength={24}
-              required
-              onChange={(e) => update(i, { label: e.target.value })}
-            />
-            <select
-              aria-label={name + " mode"}
-              value={f.pulse ? "pulse" : "toggle"}
-              onChange={(e) => update(i, { pulse: e.target.value === "pulse" })}
-            >
-              <option value="toggle">Toggle</option>
-              <option value="pulse">Pulse</option>
-            </select>
-          </div>
-        );
-      })}
-      <div className="flex flex-wrap items-center gap-2 mt-4">
-        <Button type="submit" variant="primary" disabled={!dirty || disabled}>
-          Save profile
-        </Button>
-        <Button
-          disabled={!dirty}
-          onClick={() => {
-            edit(profile);
-            fail(false);
-          }}
-        >
-          Discard edits
-        </Button>
-        <span role="status" className="text-sm">
-          {failed
-            ? "Save failed. Check the message above."
-            : dirty
-              ? disabled
-                ? "Stop and clear any emergency before saving."
-                : "Unsaved changes"
-              : "Current profile"}
-        </span>
-      </div>
-    </form>
   );
 }
 

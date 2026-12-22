@@ -60,9 +60,15 @@ Changing pages, losing the server, signing out or removing a binding can leave t
 
 ## Locomotive functions
 
-The browser and simulated handheld share eight decoder outputs. Only the active owner can change them. The buttons show the last reported state. Headlight, bell, cab light, smoke, engine sound and two accessories latch. Whistle pulses for one second on the decoder clock. A quick pulse may be missed if reports are delayed or lost. These outputs do not generate sound, smoke or physical signals.
+Choose **Throttle → Decoder bench → Edit function profile**. Stop the decoder, release any layout throttle or consist using that locomotive and clear any trip. You can edit when there is no owner or when this browser owns a stopped decoder. If the handheld owns it, use Local stop first. The same editor is available to a stopped layout driver under **Simulator settings**.
 
-Use matching protocol and server builds. Missing function telemetry disables the buttons. During a lost acknowledgement both screens still display any fresh reports. Functions stay on at zero demand but clear on a successful stop, handoff, trip, watchdog expiry or restart. These bench slots are fixed and independent of the layout simulator's custom function profiles.
+Each locomotive has eight numbered slots. Choose which to display, give enabled functions unique names (up to 24 characters) and select **Toggle** or **Pulse**. A pulse lasts 100–5000 ms. Older profiles without a duration use 1000 ms. For example, enable an accessory slot, name it “Coupler” and set a 400 ms pulse. Unconfigured roster locomotives use the layout defaults with the first four slots enabled.
+
+Select **Save profile**. PostgreSQL stores the profile. With `--web-control`, the server sends it to the bound desktop bench, including after a reconnect. Application waits for zero demand, no active trip and no uncertain request. Applying clears the functions and does not renew motion authority. The browser blocks function commands while the saved and confirmed profile IDs differ. The simulated handheld shows the last applied mapping until the decoder confirms the change.
+
+Both interfaces read the same decoder telemetry. Only the owner can send a function command. Toggle stays on until cleared. Pulse times out locally, even if the server disconnects. Short pulses may finish between screen updates. Missing telemetry disables buttons. A successful stop, handoff, trip, watchdog expiry or restart clears outputs. Zero drive alone leaves them unchanged. The layout simulator shares the settings but runs its own independent live state.
+
+These are simulated outputs. The running host bench retains its applied profile through simulated restarts. Relaunching the host process starts with standalone defaults until the server synchronizes. USB boards and observation-only benches retain their standalone mapping.
 
 ## What the readings mean
 

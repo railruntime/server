@@ -151,3 +151,20 @@
   background: white;
   color: #193335;
 }
+.cab .functionRow .duration {
+  grid-column: 1/-1;
+  justify-content: flex-end;
+  font-size: 13px;
+}
+.cab .functionRow .duration input {
+  width: 94px;
+  margin: 0;
+}
+@media (min-width: 850px) {
+  .cab .functionRow {
+    grid-template-columns: 130px minmax(0, 1fr) 105px 180px;
+  }
+  .cab .functionRow .duration {
+    grid-column: auto;
+  }
+}

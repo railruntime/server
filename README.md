@@ -25,7 +25,7 @@ After the first successful startup, **before creating a railroad**, run `scripts
 3. In **Throttle**, select Locomotive PRR 77, take control, select North main, align and lock, then place the train. Apply speed and watch it move in Dispatcher. Mine spur conflicts with North main. South main is independent.
 4. Try **Emergency stop**. Restarting clears simulated trains and locks and returns readings to Unknown. Recorded equipment locations and the plan persist.
 
-[Decoder functions](docs/bench.md#locomotive-functions) are synchronized between the web throttle and the simulated handheld through authenticated telemetry.
+[Locomotive profiles](docs/bench.md#locomotive-functions) customize eight button labels, visibility, toggles and timed pulses. Decoder function states are synchronized between the web throttle and the simulated handheld through authenticated telemetry.
 
 ## Guides
 
