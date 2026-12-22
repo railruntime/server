@@ -51,19 +51,27 @@ func (s Store) SaveConsist(ctx context.Context, id string, c Consist) (Consist, 
 			if err != nil {
 				return err
 			}
-			if _, err = tx.Exec(ctx, "DELETE FROM consist_member WHERE consist_id=$1", id); err != nil {
-				return err
-			}
+
 		}
 		// Lock in a stable order before checking positions. Assembly never relocates equipment.
 		var count, places int
-		err := tx.QueryRow(ctx, `SELECT count(*),count(DISTINCT coalesce(location_id::text,''))
- FROM (SELECT location_id FROM equipment WHERE id::text=ANY($1::text[]) ORDER BY id FOR UPDATE) locked`, c.Members).Scan(&count, &places)
+		var unavailable bool
+		err := tx.QueryRow(ctx, `SELECT count(*),count(DISTINCT coalesce(location_id::text,'')),
+ coalesce(bool_or(out_of_service AND NOT EXISTS(SELECT FROM consist_member m WHERE m.equipment_id=locked.id AND m.consist_id=$2)),false)
+ FROM (SELECT id,location_id,out_of_service FROM equipment WHERE id::text=ANY($1::text[]) ORDER BY id FOR UPDATE) locked`, c.Members, c.ID).Scan(&count, &places, &unavailable)
 		if err != nil {
 			return err
 		}
 		if count != len(c.Members) {
 			return Missing
+		}
+		if unavailable {
+			return Conflict("Out-of-service equipment cannot join a consist.")
+		}
+		if id != "" {
+			if _, err = tx.Exec(ctx, "DELETE FROM consist_member WHERE consist_id=$1", id); err != nil {
+				return err
+			}
 		}
 		if places != 1 {
 			return Conflict("Members must share a recorded location. Update individual positions first.")

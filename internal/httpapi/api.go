@@ -41,7 +41,7 @@ func result(w http.ResponseWriter, status int, v any, err error) {
 		send(w, 400, err.Error())
 	case errors.Is(err, roster.ErrNotFound):
 		send(w, 404, err.Error())
-	case errors.Is(err, roster.ErrChanged), errors.Is(err, roster.ErrFreight), errors.Is(err, roster.ErrMember), errors.Is(err, roster.ErrExists), errors.Is(err, roster.ErrMissing):
+	case errors.Is(err, roster.ErrServiceChanged), errors.Is(err, roster.ErrChanged), errors.Is(err, roster.ErrFreight), errors.Is(err, roster.ErrMember), errors.Is(err, roster.ErrExists), errors.Is(err, roster.ErrMissing):
 		send(w, 409, err.Error())
 	default:
 		log.Printf("database: %v", err)
@@ -73,6 +73,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 func routes(s roster.Store, assets http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	layoutRoutes(mux, layout.Store{DB: s.DB})
+	maintenanceRoutes(mux, s)
 	sim := economy.Store{DB: s.DB}
 	mux.HandleFunc("GET /api/freight", func(w http.ResponseWriter, r *http.Request) {
 		board, err := sim.Freight(r.Context())

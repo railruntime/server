@@ -130,7 +130,7 @@ func generate(ctx context.Context, tx pgx.Tx) (int, error) {
  JOIN car_capacity k ON k.commodity_id=p.commodity_id JOIN equipment e ON e.id=k.car_id
  WHERE p.direction='produces' AND d.direction='consumes' AND d.stock<=d.threshold AND a.location_id<>b.location_id
  AND lower(e.kind) NOT IN ('locomotive','caboose','passenger car')
- AND NOT EXISTS(SELECT FROM freight WHERE car_id=e.id)
+ AND NOT e.out_of_service AND NOT EXISTS(SELECT FROM freight WHERE car_id=e.id)
  ) INSERT INTO freight(car_id,commodity_id,supplier,customer,amount)
  SELECT car,commodity_id,supplier,customer,qty FROM candidates WHERE qty>0
  ORDER BY spotted DESC NULLS LAST,qty DESC,car,commodity_id,supplier,customer LIMIT 1`)

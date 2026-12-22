@@ -60,7 +60,15 @@ func TestFreight(t *testing.T) {
 	if len(board().Orders) != 0 {
 		t.Fatal("auto enabled by default")
 	}
+	path := "equipment/" + car.ID + "/maintenance"
+	check(t, h, path, `{"kind":"Status","performed":"2024-01-01","outOfService":true,"serviceRevision":0}`, 201)
 	dispatch("enable", 0, 200)
+	advance(1)
+	dispatch("generate", 0, 200)
+	if len(board().Orders) != 0 {
+		t.Fatal("out-of-service car assigned")
+	}
+	check(t, h, path, `{"kind":"Status","performed":"2024-01-02","outOfService":false,"serviceRevision":1}`, 201)
 	advance(1)
 	dispatch("disable", 0, 200)
 	dispatch("generate", 0, 200)
