@@ -17,7 +17,7 @@ import {
   Layers,
   TrafficCone,
 } from "lucide-react";
-import { request } from "./request";
+import { useNetworkRequest } from "./network";
 import { Button, PageHeading } from "./ui";
 import { BoardButton } from "./board";
 import { PlanScene } from "./planScene";
@@ -61,11 +61,13 @@ type Props = {
   layout: Layout;
   equipment: Equipment[];
   refresh: () => Promise<void>;
+  onDirty: (dirty: boolean) => void;
 };
 const base = { zoom: 1, x: 0, y: 0 };
 type Drag = { point: Point; start: Plan; part: string; camera: typeof base };
 
 export function LayoutEditor(props: Props) {
+  const request = useNetworkRequest();
   const [plan, set] = useState<Plan>();
   const [error, report] = useState("");
   function load() {
@@ -92,7 +94,9 @@ function Editor({
   refresh,
   equipment,
   initial,
+  onDirty,
 }: Props & { initial: Plan }) {
+  const request = useNetworkRequest();
   const [saved, store] = useState(initial);
   const [plan, set] = useState(initial);
   const [past, undo] = useState<Plan[]>([]);
@@ -135,6 +139,10 @@ function Editor({
   const d = plan.drawing,
     segment = selected === undefined ? undefined : d.segments[selected];
   const dirty = saved !== plan;
+  useEffect(() => {
+    onDirty(dirty);
+    return () => onDirty(false);
+  }, [dirty, onDirty]);
   const [selection, selectTracks] = useState<number[]>([]);
   const [signal, selectSignal] = useState(-1);
   const monitor = useDetection(

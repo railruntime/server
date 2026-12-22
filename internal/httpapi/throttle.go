@@ -145,8 +145,24 @@ func (s *Server) placeCab(db roster.Store, w http.ResponseWriter, r *http.Reques
 		}
 		return speed
 	}}
-	store := layout.Store{DB: db.DB}
-	v, err := store.Detect(r.Context(), &s.detectors, nil, &layout.TurnoutInput{Revision: in.Revision, Version: in.Version, Train: &in})
+	store, detectors := s.network(layout.Store{DB: db.DB}, w, r)
+	if detectors == nil {
+		return
+	}
+	// Prevent two simultaneous placements from claiming the same unit on different plans.
+	s.placement.Lock()
+	defer s.placement.Unlock()
+	busy := false
+	s.detectors.Range(func(_, v any) bool {
+		other := v.(*layout.Detectors)
+		busy = other != detectors && other.UsesCab(id, units)
+		return !busy
+	})
+	if busy {
+		send(w, 409, "This cab or locomotive is already running on another layout.")
+		return
+	}
+	v, err := store.Detect(r.Context(), detectors, nil, &layout.TurnoutInput{Revision: in.Revision, Version: in.Version, Train: &in})
 	if err == nil {
 		s.publish("detection")
 	}

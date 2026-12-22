@@ -8,6 +8,8 @@ import {
   Clock3,
   Users,
 } from "lucide-react";
+import { useContext } from "react";
+import { NetworkContext, onNetwork } from "./network";
 import { BoardMap } from "./board";
 import { useSnapshot } from "./snapshot";
 import { Button, PageHeading, RefreshButton } from "./ui";
@@ -19,6 +21,7 @@ import "./dispatcher.css";
 type Props = { identity: Identity; openOrder: (id: number) => void };
 
 export function Dispatcher({ identity, openOrder }: Props) {
+  const network = useContext(NetworkContext);
   const { data, failed, update } = useSnapshot();
   const [place, setPlace] = useState("");
   const [owner, setOwner] = useState("");
@@ -160,17 +163,19 @@ export function Dispatcher({ identity, openOrder }: Props) {
             >
               <option value="">All locations</option>
               <option value="unknown">Unknown ({unknown})</option>
-              {layout.locations.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+              {layout.locations
+                .filter((p) => p.layoutId === network)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
             </select>
           </div>
           {
             <BoardMap
               dispatch={viewer ? "view" : "operate"}
-              layout={layout}
+              layout={onNetwork(layout, network)}
               equipment={equipment}
               id={here}
               select={location}

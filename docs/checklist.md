@@ -25,6 +25,7 @@
 - [x] Search saved changes by actor, action or subject and filter by area from the admin Activity screen.
 - [x] Manage named local operators and viewers, revoke sessions and attribute individual and consist moves.
 - [x] Refresh signed-in browsers after local changes and simulation ticks, including recovery after disconnects.
+- [x] Create sites, position independent layouts in inches and toggle saved layers in Site view.
 - [x] Share a physical track drawing across Track layout, Dispatcher, Overview and the full-screen board.
 - [x] Trace raster images with straight, circular and flexible track, grid snapping and independent location pins.
 - [x] Share page headings and action controls across the screens and combine roster type filtering with search.

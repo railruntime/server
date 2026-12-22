@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { NetworkContext, onNetwork } from "./network";
+import { Sites } from "./sites";
 import { LiveOperations } from "./liveOperations";
 import { PresetLibrary } from "./presetLibrary";
 import { RosterDriving } from "./drivingTemplates";
@@ -208,6 +210,30 @@ function App() {
     if (page !== "Freight") setFocusOrder(undefined);
   }, [page]);
   const [layout, setLayout] = useState<Layout>();
+  const [network, setNetwork] = useState(
+    () => localStorage.getItem("rr.layout") || "main",
+  );
+  const [dirtyPlan, markDirty] = useState(false);
+  const active =
+    layout?.layouts.find((l) => l.id === network) ??
+    layout?.layouts.find((l) => l.id === "main");
+  const networkId = active?.id ?? network;
+  function changeNetwork(id: string) {
+    if (
+      id !== networkId &&
+      dirtyPlan &&
+      !confirm("Discard unsaved track plan edits and switch layouts?")
+    )
+      return;
+    localStorage.setItem("rr.layout", id);
+    setNetwork(id);
+  }
+  const showSites = [
+    "Overview",
+    "Track layout",
+    "Dispatcher",
+    "Throttle",
+  ].includes(page);
   const [layoutError, setLayoutError] = useState("");
   const layoutRequest = useRef(0);
   async function refreshLayout() {
@@ -306,14 +332,13 @@ function App() {
       });
   }, []);
   const railroad = data?.railroad;
-  const needsLayout =
-    page !== "Overview" &&
-    page !== "Settings" &&
-    page !== "Devices" &&
-    page !== "Preset library" &&
-    page !== "Activity" &&
-    page !== "Sessions" &&
-    page !== "Dispatcher";
+  const needsLayout = ![
+    "Settings",
+    "Devices",
+    "Preset library",
+    "Activity",
+    "Sessions",
+  ].includes(page);
   const connection = useConnection(!!data);
   const rosterRead = useRef(0);
   const [stale, setStale] = useState(false);
@@ -562,7 +587,16 @@ function App() {
             </div>
           </section>
         ) : (
-          <>
+          <NetworkContext.Provider value={networkId}>
+            {showSites && active && layout && (
+              <Sites
+                layout={layout}
+                active={active}
+                admin={identity?.role === "admin"}
+                refresh={refreshLayout}
+                change={changeNetwork}
+              />
+            )}
             {stale && (
               <p role="alert">
                 Roster refresh failed. Reload before making changes.
@@ -588,6 +622,7 @@ function App() {
             )}
             {page === "Dispatcher" && identity && (
               <Dispatcher
+                key={networkId}
                 identity={identity}
                 openOrder={(id) => {
                   setWorkFilter("all");
@@ -597,7 +632,11 @@ function App() {
               />
             )}
             {page === "Overview" && (
-              <Overview viewer={identity?.role === "viewer"} go={navigate} />
+              <Overview
+                key={networkId}
+                viewer={identity?.role === "viewer"}
+                go={navigate}
+              />
             )}
             {page === "Sessions" && identity && (
               <Sessions identity={identity} equipment={data.equipment} />
@@ -623,7 +662,9 @@ function App() {
             )}
             {page === "Track layout" && layout && (
               <LayoutEditor
-                layout={layout}
+                key={networkId}
+                onDirty={markDirty}
+                layout={onNetwork(layout, networkId)}
                 refresh={refreshLayout}
                 equipment={data.equipment}
               />
@@ -928,7 +969,7 @@ function App() {
                 )}
               </section>
             </div>
-          </>
+          </NetworkContext.Provider>
         )}
       </main>
     </div>

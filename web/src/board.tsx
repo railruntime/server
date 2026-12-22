@@ -3,7 +3,7 @@ import { useState, useRef, useLayoutEffect } from "react";
 import { Maximize2, X, Scan, Minus, Plus } from "lucide-react";
 import { colors, useDetection } from "./blocks";
 import { PlanScene } from "./planScene";
-import { request } from "./request";
+import { useNetworkRequest } from "./network";
 import { routeSequence, type Plan } from "./geometry";
 import { useChanges } from "./live";
 import "./schematic.css";
@@ -94,6 +94,7 @@ function Board({
 }
 
 export function usePhysicalPlan() {
+  const request = useNetworkRequest();
   const [plan, setPlan] = useState<Plan>();
   const [failed, fail] = useState(false);
   const seq = useRef(0);

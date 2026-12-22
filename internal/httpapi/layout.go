@@ -6,8 +6,39 @@ import (
 	"strconv"
 )
 
-func layoutRoutes(m *http.ServeMux, s layout.Store, detectors *layout.Detectors) {
-	m.HandleFunc("PUT /api/layout/train", func(w http.ResponseWriter, r *http.Request) {
+func (server *Server) network(s layout.Store, w http.ResponseWriter, r *http.Request) (layout.Store, *layout.Detectors) {
+	id := r.URL.Query().Get("layoutId")
+	if id == "" {
+		id = "main"
+	}
+	s.LayoutID = id
+	if d, ok := server.detectors.Load(id); ok {
+		return s, d.(*layout.Detectors)
+	}
+	var found bool
+	if err := s.DB.QueryRow(r.Context(), "SELECT EXISTS(SELECT FROM track_layout WHERE id=$1)", id).Scan(&found); err != nil {
+		result(w, 200, nil, err)
+		return s, nil
+	}
+	if !found {
+		result(w, 404, nil, layout.Missing)
+		return s, nil
+	}
+	d, _ := server.detectors.LoadOrStore(id, new(layout.Detectors))
+	return s, d.(*layout.Detectors)
+}
+
+func layoutRoutes(m *http.ServeMux, s layout.Store, server *Server) {
+	scoped := func(pattern string, handler func(http.ResponseWriter, *http.Request, layout.Store, *layout.Detectors)) {
+		m.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			store, d := server.network(s, w, r)
+			if d != nil {
+				handler(w, r, store, d)
+			}
+		})
+	}
+
+	scoped("PUT /api/layout/train", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 		var input layout.TrainInput
 		if !decode(w, r, &input) {
 			return
@@ -15,11 +46,11 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, detectors *layout.Detectors)
 		v, err := s.Detect(r.Context(), detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Train: &input})
 		result(w, 200, v, err)
 	})
-	m.HandleFunc("GET /api/layout/detection", func(w http.ResponseWriter, r *http.Request) {
+	scoped("GET /api/layout/detection", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 		v, err := s.Detect(r.Context(), detectors, nil, nil)
 		result(w, 200, v, err)
 	})
-	m.HandleFunc("PUT /api/layout/detection", func(w http.ResponseWriter, r *http.Request) {
+	scoped("PUT /api/layout/detection", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 		var input layout.DetectorInput
 		if !decode(w, r, &input) {
 			return
@@ -27,7 +58,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, detectors *layout.Detectors)
 		v, err := s.Detect(r.Context(), detectors, &input, nil)
 		result(w, 200, v, err)
 	})
-	m.HandleFunc("PUT /api/layout/route", func(w http.ResponseWriter, r *http.Request) {
+	scoped("PUT /api/layout/route", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 		var input struct {
 			Release  bool   `json:"release"`
 			Revision int64  `json:"revision"`
@@ -40,7 +71,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, detectors *layout.Detectors)
 		v, err := s.Detect(r.Context(), detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Name: input.Name, Route: true, Release: input.Release})
 		result(w, 200, v, err)
 	})
-	m.HandleFunc("PUT /api/layout/turnout", func(w http.ResponseWriter, r *http.Request) {
+	scoped("PUT /api/layout/turnout", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 		var input layout.TurnoutInput
 		if !decode(w, r, &input) {
 			return
@@ -48,7 +79,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, detectors *layout.Detectors)
 		v, err := s.Detect(r.Context(), detectors, nil, &input)
 		result(w, 200, v, err)
 	})
-	m.HandleFunc("POST /api/layout/trace", func(w http.ResponseWriter, r *http.Request) {
+	scoped("POST /api/layout/trace", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 		var in layout.TraceRequest
 		if !decode(w, r, &in) {
 			return
@@ -56,11 +87,11 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, detectors *layout.Detectors)
 		v, err := in.Trace()
 		result(w, 200, v, err)
 	})
-	m.HandleFunc("GET /api/layout/plan", func(w http.ResponseWriter, r *http.Request) {
+	scoped("GET /api/layout/plan", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 		v, err := s.ReadPlan(r.Context())
 		result(w, 200, v, err)
 	})
-	m.HandleFunc("PUT /api/layout/plan", func(w http.ResponseWriter, r *http.Request) {
+	scoped("PUT /api/layout/plan", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 		var p layout.Plan
 		if !decode(w, r, &p) {
 			return
@@ -80,6 +111,22 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, detectors *layout.Detectors)
 		if pair.status == 200 {
 			suffix = "/{id}"
 		}
+		m.HandleFunc(pair.pattern+"/api/sites"+suffix, func(w http.ResponseWriter, r *http.Request) {
+			var v layout.Site
+			if !decode(w, r, &v) {
+				return
+			}
+			saved, err := s.SaveSite(r.Context(), r.PathValue("id"), v)
+			result(w, pair.status, saved, err)
+		})
+		m.HandleFunc(pair.pattern+"/api/layouts"+suffix, func(w http.ResponseWriter, r *http.Request) {
+			var v layout.Network
+			if !decode(w, r, &v) {
+				return
+			}
+			saved, err := s.SaveNetwork(r.Context(), r.PathValue("id"), v)
+			result(w, pair.status, saved, err)
+		})
 		m.HandleFunc(pair.pattern+"/api/commodities"+suffix, func(w http.ResponseWriter, r *http.Request) {
 			var c layout.Commodity
 			if !decode(w, r, &c) {
@@ -104,7 +151,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, detectors *layout.Detectors)
 			v, err := s.SaveConsist(r.Context(), r.PathValue("id"), c)
 			result(w, pair.status, v, err)
 		})
-		m.HandleFunc(pair.pattern+"/api/locations"+suffix, func(w http.ResponseWriter, r *http.Request) {
+		scoped(pair.pattern+"/api/locations"+suffix, func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 			var l layout.Location
 			if !decode(w, r, &l) {
 				return
@@ -112,7 +159,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, detectors *layout.Detectors)
 			v, err := s.SaveLocation(r.Context(), r.PathValue("id"), l)
 			result(w, pair.status, v, err)
 		})
-		m.HandleFunc(pair.pattern+"/api/tracks"+suffix, func(w http.ResponseWriter, r *http.Request) {
+		scoped(pair.pattern+"/api/tracks"+suffix, func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 			var t layout.Track
 			if !decode(w, r, &t) {
 				return
@@ -122,7 +169,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, detectors *layout.Detectors)
 		})
 	}
 	for _, resource := range []string{"locations", "tracks"} {
-		m.HandleFunc("DELETE /api/"+resource+"/{id}", func(w http.ResponseWriter, r *http.Request) {
+		scoped("DELETE /api/"+resource+"/{id}", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 			result(w, 200, "Deleted", s.Delete(r.Context(), r.PathValue("id"), resource == "tracks"))
 		})
 	}

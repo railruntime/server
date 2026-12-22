@@ -20,6 +20,8 @@ export function PlanScene({
   chooseTurnout,
   activeTurnout,
   layout,
+  transparent = false,
+  siteUnit,
   grid = false,
   zoom = 1,
   selected,
@@ -42,6 +44,8 @@ export function PlanScene({
   chooseTurnout?: (name: string) => void;
   activeTurnout?: string;
   layout: Layout;
+  transparent?: boolean;
+  siteUnit?: number;
   grid?: boolean;
   zoom?: number;
   selected?: number;
@@ -70,17 +74,7 @@ export function PlanScene({
     [plan.drawing, livePositions],
   );
   const pattern = useId();
-  const background = useMemo(
-    () =>
-      plan.image
-        ? "data:image/" +
-          (plan.image.startsWith("/9j/") ? "jpeg" : "png") +
-          ";base64," +
-          plan.image
-        : undefined,
-    [plan.image],
-  );
-  const unit = Math.max(d.width / 960, d.height / 650);
+  const unit = siteUnit ?? Math.max(d.width / 960, d.height / 650);
   const stroke = unit * 10;
   const size = Math.max(d.grid, Math.ceil((unit * 6) / zoom / d.grid) * d.grid);
   const chosen = new Set(selection);
@@ -101,18 +95,10 @@ export function PlanScene({
       counts.set(p.locationId, (counts.get(p.locationId) ?? 0) + 1);
   return (
     <>
-      <rect width={d.width} height={d.height} fill="#faf9f2" />
-      {background && (
-        <image
-          href={background}
-          x={d.offset.x}
-          y={d.offset.y}
-          width={(d.width * d.scale) / 100}
-          height={(d.height * d.scale) / 100}
-          preserveAspectRatio="xMinYMin meet"
-          opacity={d.opacity / 100}
-        />
+      {!transparent && (
+        <rect width={d.width} height={d.height} fill="#faf9f2" />
       )}
+      {!transparent && <PlanBackground plan={plan} />}
       {grid && (
         <>
           <defs>
@@ -389,4 +375,29 @@ export function PlanScene({
       />
     </>
   );
+}
+
+export function PlanBackground({ plan }: { plan: Plan }) {
+  const d = plan.drawing;
+  const background = useMemo(
+    () =>
+      plan.image
+        ? "data:image/" +
+          (plan.image.startsWith("/9j/") ? "jpeg" : "png") +
+          ";base64," +
+          plan.image
+        : undefined,
+    [plan.image],
+  );
+  return background ? (
+    <image
+      href={background}
+      x={d.offset.x}
+      y={d.offset.y}
+      width={(d.width * d.scale) / 100}
+      height={(d.height * d.scale) / 100}
+      preserveAspectRatio="xMinYMin meet"
+      opacity={d.opacity / 100}
+    />
+  ) : null;
 }

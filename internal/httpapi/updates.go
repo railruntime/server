@@ -18,7 +18,8 @@ import (
 // covers every change when two different topics arrive before the next read.
 type Server struct {
 	Devices   bench.Fleet
-	detectors layout.Detectors
+	detectors sync.Map // layout ID -> *layout.Detectors
+	placement sync.Mutex
 	simulator throttle.Simulator
 	http.Handler
 	mu      sync.Mutex
@@ -52,7 +53,14 @@ func (s *Server) RunTestTrain(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
-			if s.detectors.TickTrain(now) {
+			changed := false
+			s.detectors.Range(func(_, v any) bool {
+				if v.(*layout.Detectors).TickTrain(now) {
+					changed = true
+				}
+				return true
+			})
+			if changed {
 				s.publish("detection")
 			}
 		}

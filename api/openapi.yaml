@@ -365,6 +365,8 @@ paths:
                     units: {$ref: '#/components/schemas/Throttle/properties/units'}
         default: {$ref: '#/components/responses/Error'}
   /api/throttle/place:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     post:
       summary: Place the requesting controller's stopped forward cab on a locked simulated route
       parameters:
@@ -788,6 +790,8 @@ paths:
         '404': {description: No photo available}
         default: {$ref: '#/components/responses/Error'}
   /api/layout/train:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     put:
       summary: Operate a test train or remove a stopped cab train on the named route
       requestBody:
@@ -814,6 +818,8 @@ paths:
         '403': {description: Viewer cannot operate the test train}
         '409': {description: Stale snapshot or train or route state prevents this action}
   /api/layout/route:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     put:
       summary: Align and lock or release a simulated route as an operator or admin
       requestBody:
@@ -838,6 +844,8 @@ paths:
         '403': {description: Viewer cannot change positions}
         '409': {description: Plan or simulation changed or interlocking prevents the request}
   /api/layout/turnout:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     put:
       summary: Set one simulated turnout as an operator or admin
       requestBody:
@@ -862,6 +870,8 @@ paths:
         '403': {description: Viewer cannot change positions}
         '409': {description: Plan or simulation changed or interlocking prevents the request}
   /api/layout/detection:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     get:
       summary: Read simulated detection as any signed-in user
       responses:
@@ -894,6 +904,8 @@ paths:
         '400': {description: Invalid section or reading}
         '409': {description: Plan or readings changed}
   /api/layout/trace:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     post:
       summary: Preview a directed path through an unsaved physical drawing without changing it
       requestBody:
@@ -922,6 +934,8 @@ paths:
                   turnout: {type: string, description: Name of blocking turnout}
         default: {$ref: '#/components/responses/Error'}
   /api/layout/plan:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     get:
       summary: Read the saved physical drawing and tracing image
       responses:
@@ -946,9 +960,77 @@ paths:
               schema: {type: integer, format: int64}
         '409': {description: Stale plan revision, invalid location reference or active route lock}
         default: {$ref: '#/components/responses/Error'}
+  /api/sites:
+    post:
+      summary: Create a site (administrator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Site'}
+      responses:
+        '201':
+          description: Saved entry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Site'}
+        '409': {description: Duplicate name, missing site or stale revision}
+        default: {$ref: '#/components/responses/Error'}
+  /api/sites/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Update a site (administrator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Site'}
+      responses:
+        '200':
+          description: Saved entry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Site'}
+        '409': {description: Duplicate name, missing site or stale revision}
+        default: {$ref: '#/components/responses/Error'}
+  /api/layouts:
+    post:
+      summary: Create a layout (administrator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TrackLayout'}
+      responses:
+        '201':
+          description: Saved entry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TrackLayout'}
+        '409': {description: Duplicate name, missing site or stale revision}
+        default: {$ref: '#/components/responses/Error'}
+  /api/layouts/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Update a layout (administrator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TrackLayout'}
+      responses:
+        '200':
+          description: Saved entry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TrackLayout'}
+        '409': {description: Duplicate name, missing site or stale revision}
+        default: {$ref: '#/components/responses/Error'}
   /api/layout:
     get:
-      summary: Read the layout and last manually recorded positions
+      summary: Read all sites, layouts and last manually recorded positions
       responses:
         '200':
           description: Success
@@ -957,6 +1039,8 @@ paths:
               schema:
                 type: object
                 required:
+                - sites
+                - layouts
                 - locations
                 - tracks
                 - positions
@@ -964,6 +1048,12 @@ paths:
                 - industries
                 - commodities
                 properties:
+                  sites:
+                    type: array
+                    items: {$ref: '#/components/schemas/Site'}
+                  layouts:
+                    type: array
+                    items: {$ref: '#/components/schemas/TrackLayout'}
                   industries:
                     type: array
                     items: {$ref: '#/components/schemas/Industry'}
@@ -988,6 +1078,8 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /api/locations:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     post:
       summary: Create Location
       responses:
@@ -1007,6 +1099,7 @@ paths:
               $ref: '#/components/schemas/Location'
   /api/locations/{id}:
     parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     - name: id
       in: path
       required: true
@@ -1042,6 +1135,8 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /api/tracks:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     post:
       summary: Create Track
       responses:
@@ -1061,6 +1156,7 @@ paths:
               $ref: '#/components/schemas/Track'
   /api/tracks/{id}:
     parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     - name: id
       in: path
       required: true
@@ -1408,9 +1504,31 @@ paths:
         '200': {description: Updated}
         default: {$ref: '#/components/responses/Error'}
 components:
+  parameters:
+    LayoutId:
+      name: layoutId
+      in: query
+      description: Independent plan and simulation scope. Omit for the original main layout.
+      schema: {type: string, default: main}
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
+    Site:
+      type: object
+      required: [name]
+      properties:
+        id: {type: string, readOnly: true}
+        name: {type: string, minLength: 1, maxLength: 80}
+        revision: {type: integer, description: Required for updates}
+    TrackLayout:
+      allOf:
+        - {$ref: '#/components/schemas/Site'}
+        - type: object
+          required: [siteId]
+          properties:
+            siteId: {type: string}
+            x: {type: integer, minimum: 0, maximum: 50000, description: Left offset in inches}
+            y: {type: integer, minimum: 0, maximum: 50000, description: Top offset in inches}
     DrivingTemplate:
       type: object
       required: [name, performance]
@@ -1730,6 +1848,7 @@ components:
       - name
       - kind
       properties:
+        layoutId: {type: string, readOnly: true}
         id:
           type: string
           format: uuid

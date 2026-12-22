@@ -92,6 +92,29 @@ try {
     await click(cab, "Emergency stop");
     await desk.getByText(/Stopped · 12 in/).waitFor();
   } else {
+    await click(cab, "Manage sites");
+    await cab
+      .getByRole("combobox", { name: "Layout", exact: true })
+      .selectOption("");
+    await cab.getByLabel("Layout name").fill("Inner loop");
+    await click(cab, "Create layout");
+    await cab.getByText("0 segments · Saved", { exact: true }).waitFor();
+    await click(cab, "Site view (2)");
+    const site = cab.getByRole("img", { name: "Combined site plan" });
+    await site.waitFor();
+    assert.ok((await site.locator("path").count()) > 0);
+    await click(cab, "Main layout");
+    assert.equal(await site.locator("path").count(), 0);
+    await cab.reload();
+    const selected = cab.getByRole("combobox", { name: "Site and layout" });
+    await selected.waitFor();
+    assert.equal(
+      await selected.locator("option:checked").innerText(),
+      "Home / Inner loop",
+    );
+    await selected.selectOption("main");
+    await click(cab, "Blocks");
+    await cab.getByLabel("North / Curve simulated reading").waitFor();
     await cab.setViewportSize({ width: 375, height: 800 });
     await click(cab, "Menu");
     await visit(cab, "Roster");

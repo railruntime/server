@@ -304,3 +304,22 @@ func (sim *Detectors) tickOne(t *testTrain, now time.Time) bool {
 	}
 	return false
 }
+
+func (sim *Detectors) UsesCab(id string, units []string) bool {
+	sim.mu.Lock()
+	defer sim.mu.Unlock()
+	for _, t := range sim.trains {
+		if t.cab == nil {
+			continue
+		}
+		if t.cab.ID == id {
+			return true
+		}
+		for _, unit := range units {
+			if slices.Contains(t.cab.Units, unit) {
+				return true
+			}
+		}
+	}
+	return false
+}

@@ -184,6 +184,20 @@ Times use the browser's local time. Automatic worker assignments appear under `@
 
 History starts when migration 012 is installed. The log includes saved changes, excludes sign-in attempts and routine clock ticks, and has no automatic expiry. Database backups include this history. Protect the archive accordingly.
 
+## Sites and layouts
+
+A site represents a physical space. A layout has its own plan and simulated infrastructure. The initial **Home / Main layout** holds your existing drawing, tracing image, locations and assignments.
+
+1. As administrator, open **Track layout → Manage sites**. Choose **+ New site**, enter a name such as Basement and select **Create site**. You can also rename Home.
+2. Select **+ New layout** and create an Outer Mainline. Set its offsets to zero. Set its table size in the plan editor and save.
+3. Create an Inner Railway at the same site. For a 56 × 24 inch table centered on a 96 × 48 inch table, use a left offset of 20 inches and a top offset of 12 inches. Offsets position the entire layout in the site without changing its drawing coordinates.
+4. Open **Site view** to compare saved drawings. Toggle each layer and choose a saved layout image as the common backdrop if available. This view uses saved geometry and recorded positions. Use **Dispatcher** on the individual layout to check simulated indications.
+5. To move a layout, select the destination site under **Manage sites**, choose the existing layout from its original group, check both offsets and confirm the move. Sites and layouts support creation and editing. Deletion is unavailable.
+
+The browser remembers the selected layout across Overview, Dispatcher, Throttle and Track layout. Other open tabs keep their own selections. Switching views does not stop trains, release locked routes or hand off a cab. Return to the original layout to manage a train placed there. A shared site or visual overlap creates no track connections.
+
+Location names remain unique across the railroad for movement history. The roster, freight list, manual moves, industries and optional economic clock remain railroad-wide. A manual movement between layouts records your observation. It does not simulate transit.
+
 ## Define the layout
 
 Open **Track layout** to draw a physical plan. A new railroad starts with an empty 96 × 48 inch table. The editor does not import older schematic links.

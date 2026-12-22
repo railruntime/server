@@ -8,6 +8,12 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 - [ ] Confirm clean installation and container replacement on a Docker host.
 - [ ] Review the branch and collect feedback from a full operating session.
 
+## Sites and layouts
+
+- [x] Group independent plans by physical site, overlay saved plans at real offsets and isolate simulated routes, trains and detectors.
+- [ ] Allow layouts to participate in a shared economy, an independent economy or none. Today the railroad has one optional simulation.
+- [ ] Model freight transfers explicitly between disconnected layouts. Keep simulated travel separate from confirmed physical placement.
+
 ## Next integration
 
 The web throttle and simulated handheld now share eight decoder-reported function states. Per-locomotive profiles synchronize labels, enabled slots, pulse durations, simulated output assignments, directional lighting, flashing and alternating pairs on web-enabled host benches. The roster and both throttle editors support built-in presets and reusable templates stored in PostgreSQL. Independent locomotive performance presets are available in the roster and layout throttle. The shared library supports custom performance templates and complete locomotive presets with independent copies. The dedicated Preset library lets operators and administrators manage all three types independently of throttle ownership. JSON export and reviewed, insert-only imports support all three types. Hardware provisioning remains open.

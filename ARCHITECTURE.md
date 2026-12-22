@@ -143,7 +143,13 @@ The equipment write accepts an optional base64 image and saves it in the same st
 
 ## Layout and recorded movements
 
-Migration 019 stores one explicit physical drawing per railroad as JSONB, a separate raster background as bytea and a revision counter. GET and PUT at `/api/layout/plan` exchange the full drawing and base64 image. Saving validates image data, bounds, segment shapes and referenced locations, then compares the revision in the same update. A conflict keeps the local draft. The `plan` topic refreshes read-only maps. An open editor loads changes explicitly to protect drafts.
+Migration 024 moves the existing plan into the main layout at the Home site, retaining its revision and assigning all legacy locations to that layout. A site groups layouts with independent origins in inches. The site composite reuses the saved plans and one optional tracing image without merging their topology. Site and layout metadata have separate optimistic revisions from drawing changes.
+
+The railroad-wide `GET /api/layout` snapshot contains sites, layouts and location membership. The browser binds plan, location, track and simulation requests to an explicit `layoutId`. Older requests default to `main`. The server checks pin ownership, track endpoints and location mutations against the selected layout. Movement history and location names remain railroad-wide.
+
+Each layout has its own in-memory detector state, interlocking and simulated trains. The server ticks all active layouts, even when no browser is viewing them. Cab placement serializes checks across layouts so the same locomotive cannot be placed twice. Switching a view sends no throttle command.
+
+Each layout stores one physical drawing as JSONB, a separate raster background as bytea and a revision counter. GET and PUT at `/api/layout/plan` exchange the full drawing and base64 image. Saving validates image data, bounds, segment shapes and referenced locations, then compares the revision in the same update. A conflict keeps the local draft. The `plan` topic refreshes read-only maps. An open editor loads changes explicitly to protect drafts.
 
 The physical coordinate system uses inches from the upper left. Equal endpoints define shared drawing joints. Straight lines, circular arcs through three points and quadratic Bézier curves use the same geometry module and SVG renderer on every screen. Flex length uses 64 chords. Pin positions are keyed by operational location UUID. Removing a pin or drawing segment never moves equipment. The renderer ignores deleted location IDs and the editor removes their pins on the next save.
 

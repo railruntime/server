@@ -91,7 +91,7 @@ func (d Drawing) validateGeometry() error {
 func (s Store) ReadPlan(ctx context.Context) (Plan, error) {
 	var p Plan
 	var drawing *Drawing
-	err := s.DB.QueryRow(ctx, "SELECT plan_revision,physical_plan,plan_background FROM railroad").Scan(&p.Revision, &drawing, &p.Image)
+	err := s.DB.QueryRow(ctx, "SELECT plan_revision,physical_plan,plan_background FROM track_layout WHERE id=$1 AND EXISTS(SELECT FROM railroad)", s.LayoutID).Scan(&p.Revision, &drawing, &p.Image)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, Missing
 	}
@@ -122,8 +122,8 @@ func (s Store) SavePlan(ctx context.Context, p Plan, sim *Detectors) (int64, err
 		return 0, Conflict("Release locked routes in Dispatcher before saving the plan.")
 	}
 	var revision int64
-	err := activity.Row(ctx, s.DB, `UPDATE railroad SET physical_plan=$1,plan_background=$2,plan_revision=plan_revision+1
- WHERE plan_revision=$3 AND (SELECT count(*) FROM location WHERE id::text=ANY($4::text[]))=cardinality($4::text[]) RETURNING plan_revision`, p.Drawing, p.Image, p.Revision, ids).Scan(&revision)
+	err := activity.Row(ctx, s.DB, `UPDATE track_layout SET physical_plan=$1,plan_background=$2,plan_revision=plan_revision+1
+ WHERE id=$5 AND EXISTS(SELECT FROM railroad) AND plan_revision=$3 AND (SELECT count(*) FROM location WHERE layout_id=$5 AND id::text=ANY($4::text[]))=cardinality($4::text[]) RETURNING plan_revision`, p.Drawing, p.Image, p.Revision, ids, s.LayoutID).Scan(&revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, Conflict("Plan or pinned locations changed. Reload the plan and review before saving.")
 	}

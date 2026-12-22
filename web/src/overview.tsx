@@ -2,6 +2,8 @@ import { useSnapshot } from "./snapshot";
 import { RefreshButton, PageHeading } from "./ui";
 import type { Page } from "./navigation";
 import { ChevronRight } from "lucide-react";
+import { useContext } from "react";
+import { NetworkContext, onNetwork } from "./network";
 import { BoardButton, BoardMap } from "./board";
 
 import { label } from "./layout";
@@ -15,6 +17,7 @@ export function Overview({
   viewer?: boolean;
   go: (page: Page) => void;
 }) {
+  const network = useContext(NetworkContext);
   const { data, failed, update } = useSnapshot();
   const retry = <RefreshButton onClick={() => void update()} />;
   if (!data)
@@ -90,7 +93,7 @@ export function Overview({
         <div className="overviewPlan">
           <BoardMap
             equipment={roster.equipment}
-            layout={layout}
+            layout={onNetwork(layout, network)}
             id=""
             select={() => {
               if (!viewer) go("Track layout");
@@ -102,7 +105,10 @@ export function Overview({
             Manual position records only. Verify track occupancy on the
             railroad.
           </span>
-          <BoardButton layout={layout} equipment={roster.equipment} />
+          <BoardButton
+            layout={onNetwork(layout, network)}
+            equipment={roster.equipment}
+          />
         </div>
       </section>
       <div className="overviewGrid grid items-start gap-x-8 md:grid-cols-2">

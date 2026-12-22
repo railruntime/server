@@ -81,7 +81,7 @@ func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 	mux.HandleFunc("GET /api/performance-presets", func(w http.ResponseWriter, r *http.Request) {
 		send(w, 200, throttle.PerformancePresets())
 	})
-	layoutRoutes(mux, layout.Store{DB: s.DB}, &server.detectors)
+	layoutRoutes(mux, layout.Store{DB: s.DB}, server)
 	maintenanceRoutes(mux, s)
 	operatingRoutes(mux, operations.Store{DB: s.DB})
 	sim := economy.Store{DB: s.DB}
