@@ -11,6 +11,8 @@ The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0
                                                      │
                                                Persistent volume
 
+The UI uses React, TypeScript and Lucide icons. Tailwind CSS 4 runs at build time through Vite. The navigation and shared controls use its theme and utilities alongside feature CSS. Preflight is omitted to preserve native controls and existing form styles. Keep screen names and fragment links together in `web/src/navigation.tsx`. Hash routes work with the embedded file server without server-side URL rewriting.
+
 Vite builds the browser assets. Go embeds and serves them locally, including styles and fonts. Docker Compose starts the server and PostgreSQL. Keep the database internal to the Compose network. Keep the server on loopback. One operator signs in with an environment-provided password. The Go process holds revocable session tokens in memory. No session survives a restart.
 
 ## One request through the application

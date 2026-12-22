@@ -1,28 +1,8 @@
-.views,
 .coords,
 .panels,
 .item {
   display: flex;
   gap: 12px;
-}
-.views {
-  column-gap: 5px;
-  margin: 18px 0 32px;
-  border-bottom: 1px solid #d6d5cd;
-}
-.views button {
-  padding-inline: 10px;
-  border-radius: 0;
-  background: transparent;
-  color: #545f6c;
-  border-bottom: 3px solid transparent;
-}
-.views button[aria-pressed="true"] {
-  color: #171c22;
-  border-color: #e67828;
-}
-.views button:hover {
-  background: #eee9e0;
 }
 .tools small {
   color: #555;
@@ -44,7 +24,9 @@
 .node {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 142px;
+  width: 158px;
+  padding: 0 10px;
+  font-size: 14px;
   display: block;
   text-align: left;
   background: #202831;
@@ -63,7 +45,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.node strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
 .node span {
+  color: var(--color-signal);
   font-size: 12px;
   margin-top: 4px;
 }
@@ -113,13 +104,6 @@
   }
   .panels section {
     padding: 20px;
-  }
-  .views {
-    gap: 4px;
-  }
-  .views button {
-    font-size: 14px;
-    padding: 0 8px;
   }
 }
 .position {
@@ -201,9 +185,6 @@
 .stack {
   grid-template-columns: minmax(0, 1fr);
 }
-.views {
-  flex-wrap: wrap;
-}
 .trainTools {
   margin: 20px 0;
 }
@@ -248,10 +229,6 @@
   }
   .train {
     padding: 18px;
-  }
-  .views button {
-    padding: 0 5px;
-    font-size: 13px;
   }
   .trainList .item {
     flex-wrap: wrap;
@@ -311,8 +288,5 @@
   }
   .flows fieldset {
     padding: 6px;
-  }
-  .views {
-    row-gap: 0;
   }
 }

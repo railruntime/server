@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Group the nine screens in persistent desktop navigation and a mobile menu with bookmarkable routes.
 - [x] Back up the local database and recover into a separate copy with the clock paused.
 - [x] Manage railroad identity, operating defaults, freight planning and clock preferences in Settings.
 - [x] Open on a railroad overview with recorded positions, simulation time, freight, inventory and recent activity.
@@ -34,6 +35,8 @@
 ## How to check the result
 
 Start with empty storage. After installation, disconnect internet access while keeping the LAN available. In a browser create North Valley Railroad, add locomotive 2026 and hopper 0204, then refresh the page. Restart the application and reopen it in a fresh browser session and sign in again.
+
+Open each destination from the sidebar and from the mobile menu. Check the active link, page title and heading. Reload Track layout, then use Back and Forward. Check that Escape dismisses the mobile menu and restores focus. From Roster choose a car's position and verify Movements selects that car.
 
 Expect the same railroad with exactly two entries, each retaining its original identity and details. Verify IDs in a persistence test. No RFID tags or connected devices should be needed.
 

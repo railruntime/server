@@ -1,101 +1,121 @@
 .overview {
   font-size: 14px;
-  color: #526171;
+  color: #485a5f;
   overflow-wrap: anywhere;
 }
 .overviewTop {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 18px;
+  gap: 14px;
+  margin-bottom: 20px;
   flex-wrap: wrap;
+  font-size: 13px;
 }
 .overview h1 {
   margin: 0 auto 0 0;
-  font-size: 30px;
-  color: #171c22;
+  color: #192d32;
 }
 .overviewTop button,
 .overview h2 button {
-  height: auto;
-  padding: 8px 0;
   background: transparent;
-  color: #171c22;
+  color: #192d32;
+  padding: 0;
   font-size: inherit;
-  text-align: left;
 }
 .overviewTop button:hover,
 .overview h2 button:hover {
   text-decoration: underline;
 }
-.overview h2 {
-  font-size: 19px;
-  margin: 0 0 8px;
+.shell .overview h2 button {
+  width: 100%;
+  justify-content: space-between;
+  font-size: 17px;
+  letter-spacing: -0.3px;
+}
+.overview h2 svg {
+  color: #526769;
 }
 .overview section {
-  padding: 16px 22px;
-  margin-bottom: 18px;
-}
-.overview .mapWindow {
-  max-height: 240px;
-  margin: 0 -22px -16px;
-}
-.overview .readouts {
-  display: grid;
-  grid-template-columns: 1.45fr repeat(3, 1fr);
-  background: #202831;
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
   padding: 0;
 }
-.readouts button {
-  text-align: left;
+.overview .readouts {
+  background: var(--color-rail);
+  border-radius: 4px;
+}
+.overview .readouts button {
   background: transparent;
-  color: #ced6dd;
+  color: #d4e1e3;
+  text-align: left;
+  display: block;
+  padding: 16px 20px;
+  height: auto;
   font-size: 13px;
   font-weight: 500;
-  height: auto;
-  display: block;
-  padding: 20px;
   border-radius: 0;
-  border-right: 1px solid #ffffff22;
+  border-right: 1px solid #ffffff25;
 }
 .readouts button:hover {
-  background: #30404e;
+  background: #ffffff14;
 }
 .readouts strong {
   display: block;
+  margin-top: 6px;
+  font:
+    600 22px ui-monospace,
+    monospace;
   color: white;
-  font-size: 22px;
-  margin: 5px 0;
-  font-variant-numeric: tabular-nums;
 }
 .readouts button:first-child strong {
-  color: #ffab63;
+  color: var(--color-signal);
 }
-.overviewGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 18px;
+.overview .schematic {
+  padding-bottom: 10px;
+}
+.overview .schematic > button {
+  background: white;
+  border: 1px solid #c3cbca;
+}
+.overview .schematic > button:hover {
+  background: #ecece4;
+}
+.overview .mapWindow {
+  max-height: 260px;
+  border: 1px solid #c3cbca;
+}
+.overviewGrid section {
+  border-top: 2px solid #29464b;
+  padding-bottom: 8px;
 }
 .overviewGrid section > div {
-  padding: 12px 0;
-  border-top: 1px solid #eee;
+  border-top: 1px solid #d4dad7;
+  padding: 9px 0;
+  line-height: 1.55;
 }
 .overviewGrid strong,
-.overviewGrid time,
 .overviewGrid b {
   display: block;
-  line-height: 1.7;
 }
 .overviewGrid strong {
-  color: #202831;
-  font-size: 16px;
+  color: #192d32;
+  font-size: 15px;
 }
 .overviewGrid time {
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  display: block;
 }
 .overviewGrid b {
-  color: #994100;
-  text-transform: capitalize;
+  color: #90420c;
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 13px;
+}
+.overviewGrid b::first-letter {
+  text-transform: uppercase;
 }
 .overview progress {
   display: block;
@@ -103,22 +123,23 @@
   accent-color: #207565;
   margin: 6px 0;
 }
-@media (max-width: 820px) {
-  .overview .readouts {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .readouts button {
-    padding: 14px;
+@media (max-width: 1150px) {
+  .overview .readouts button {
+    padding: 12px;
   }
   .readouts strong {
     font-size: 18px;
   }
 }
-@media (max-width: 620px) {
-  .overviewGrid {
-    display: block;
-  }
+@media (max-width: 639px) {
   .overview h1 {
     width: 100%;
+  }
+  .overview .readouts button {
+    padding: 10px 8px;
+    font-size: 12px;
+  }
+  .readouts button:first-child {
+    border-bottom: 1px solid #ffffff24;
   }
 }

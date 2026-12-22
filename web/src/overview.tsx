@@ -1,5 +1,6 @@
+import type { Page } from "./navigation";
 import { useEffect, useState } from "react";
-import { ArrowUpRight, RefreshCw } from "lucide-react";
+import { ChevronRight, RefreshCw } from "lucide-react";
 import { request } from "./request";
 import { Diagram, label, type Layout } from "./layout";
 import { format, type Snapshot } from "./economy";
@@ -19,7 +20,7 @@ async function readOverview() {
   return { layout, roster, economy, board, moves, updated: new Date() };
 }
 
-export function Overview({ go }: { go: (page: string) => void }) {
+export function Overview({ go }: { go: (page: Page) => void }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof readOverview>>>();
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -79,11 +80,11 @@ export function Overview({ go }: { go: (page: string) => void }) {
     .sort((a, b) => Number(b.demand > 0) - Number(a.demand > 0));
   const low = inventory.filter((s) => s.demand > 0).length;
   const cars = new Map(roster.equipment.map((e) => [e.id, label(e)]));
-  const heading = (title: string, page: string) => (
+  const heading = (title: string, page: Page) => (
     <h2>
       <button onClick={() => go(page)}>
         {title}
-        <ArrowUpRight size={17} />
+        <ChevronRight size={17} />
       </button>
     </h2>
   );
@@ -97,33 +98,36 @@ export function Overview({ go }: { go: (page: string) => void }) {
           Refresh failed. Showing the last successful snapshot.
         </p>
       )}
-      <section className="readouts">
-        <button onClick={() => go("Economy")}>
-          Simulation time
+      <section className="readouts grid grid-cols-3 sm:grid-cols-[1.6fr_repeat(3,1fr)]">
+        <button
+          onClick={() => go("Economy")}
+          className="col-span-3 sm:col-span-1"
+        >
+          <div>
+            Simulation time ·{" "}
+            {clock.running ? clock.multiplier + "× speed" : "Paused"}
+          </div>
           <strong>{clock.date.replace("T", " ").slice(0, 16)}</strong>
-          {clock.running ? clock.multiplier + "× speed" : "Paused"}
         </button>
         <button onClick={() => go("Roster")}>
           Equipment<strong>{cars.size}</strong>
-          {layout.consists.length} consists
         </button>
         <button onClick={() => go("Freight")}>
-          Open orders<strong>{orders.length}</strong>Freight
+          Open orders<strong>{orders.length}</strong>
         </button>
         <button onClick={() => go("Economy")}>
           Low stock<strong>{low}</strong>
-          {inventory.length} active balances
         </button>
       </section>
-      <section>
+      <section className="schematic">
         {heading("Recorded locations", "Track layout")}
         {layout.locations.length ? (
           <>
-            <p>
-              Counts reflect manual records. They cannot confirm track
-              occupancy.
-            </p>
             <Diagram layout={layout} select={() => go("Track layout")} />
+            <div className="pt-3 text-xs">
+              Manual position records only. Verify track occupancy on the
+              railroad.
+            </div>
           </>
         ) : (
           <button onClick={() => go("Track layout")}>
@@ -131,7 +135,7 @@ export function Overview({ go }: { go: (page: string) => void }) {
           </button>
         )}
       </section>
-      <div className="overviewGrid">
+      <div className="overviewGrid grid items-start gap-x-8 md:grid-cols-2">
         <section>
           {heading("Switching list", "Freight")}
           {orders.length === 0 && "No open orders."}
@@ -180,12 +184,12 @@ export function Overview({ go }: { go: (page: string) => void }) {
           {!moves.length && "No movements recorded."}
           {moves.slice(0, 4).map((m) => (
             <div key={m.seq}>
+              <time>{new Date(m.recordedAt).toLocaleString()}</time>
               <strong>
                 {m.label}
                 {m.consistName && " · " + m.consistName}
               </strong>
               {m.origin} → {m.destination}
-              <time>{new Date(m.recordedAt).toLocaleString()}</time>
             </div>
           ))}
         </section>
@@ -194,15 +198,15 @@ export function Overview({ go }: { go: (page: string) => void }) {
           {!receipts.length && "No confirmed deliveries."}
           {receipts.slice(0, 4).map((r) => (
             <div key={r.id}>
+              <time>{r.date} · simulation time</time>
               <strong>
                 {r.car} · {r.cargo}
               </strong>
               {r.origin} → {r.destination}
-              <time>{r.date} · simulation time</time>
             </div>
           ))}
         </section>
-        <section>
+        <section className="md:col-span-2">
           {heading("Named consists", "Consists")}
           {!layout.consists.length && "No consists assembled."}
           {layout.consists.map((c) => (

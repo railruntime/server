@@ -23,6 +23,9 @@ import { Consists } from "./consists";
 import { Movements } from "./movements";
 
 import { Settings, type Railroad } from "./settings";
+import { Navigation, usePage, navigate } from "./navigation";
+import "./theme.css";
+
 export type Equipment = {
   photoVersion: string;
   id: string;
@@ -159,7 +162,10 @@ function EquipmentFields({ item }: { item?: Equipment }) {
 }
 function App() {
   const [selected, select] = useState("");
-  const [page, setPage] = useState("Overview");
+  const page = usePage();
+  useEffect(() => {
+    if (page !== "Movements") select("");
+  }, [page]);
   const [layout, setLayout] = useState<Layout>();
   const [layoutError, setLayoutError] = useState("");
   const layoutRequest = useRef(0);
@@ -215,7 +221,7 @@ function App() {
       await request("session", {}, "DELETE");
       location.reload();
     } catch {
-      setError("Could not sign out. Please retry.");
+      window.alert("Could not sign out. Please retry.");
     }
   }
   useEffect(() => {
@@ -334,24 +340,39 @@ function App() {
     }
   }
   return (
-    <>
-      <header>
-        <div className="bar">
-          <img src="/mark.svg" width="36" alt="" />
-          <strong>
-            Rail<span>Runtime</span>
-          </strong>
-          <small>
-            <Database size={15} /> Local server
-          </small>
-          {data && (
-            <button className="logout" disabled={saving} onClick={signOut}>
-              Sign out
-            </button>
-          )}
-        </div>
-      </header>
-      <main>
+    <div
+      className={
+        railroad
+          ? "shell lg:grid lg:grid-cols-[232px_minmax(0,1fr)]"
+          : undefined
+      }
+    >
+      {railroad ? (
+        <Navigation
+          page={page}
+          railroad={railroad.name}
+          signOut={signOut}
+          saving={saving}
+        />
+      ) : (
+        <header>
+          <div className="bar">
+            <img src="/mark.svg" width="36" alt="" />
+            <strong>
+              Rail<span>Runtime</span>
+            </strong>
+            <small>
+              <Database size={15} /> Local server
+            </small>
+            {data && (
+              <button className="logout" disabled={saving} onClick={signOut}>
+                Sign out
+              </button>
+            )}
+          </div>
+        </header>
+      )}
+      <main id="workspace" tabIndex={-1}>
         {login ? (
           <section className="welcome">
             <div className="scene" aria-hidden="true" />
@@ -415,36 +436,6 @@ function App() {
           </section>
         ) : (
           <>
-            <div className="identity">
-              <MapPin size={16} />
-              {railroad.name}
-            </div>
-            <nav className="views">
-              {[
-                "Overview",
-                "Roster",
-                "Track layout",
-                "Consists",
-                "Movements",
-                "Industries",
-                "Economy",
-                "Freight",
-                "Settings",
-              ].map((name) => (
-                <button
-                  key={name}
-                  disabled={saving}
-                  aria-pressed={page === name}
-                  onClick={() => {
-                    if (name === "Movements" && page !== "Movements")
-                      select("");
-                    setPage(name);
-                  }}
-                >
-                  {name}
-                </button>
-              ))}
-            </nav>
             {page !== "Settings" && page !== "Overview" && layoutError && (
               <p role="alert">{layoutError}</p>
             )}
@@ -453,7 +444,7 @@ function App() {
               !layout &&
               !layoutError &&
               page !== "Roster" && <section>Loading layout…</section>}
-            {page === "Overview" && <Overview go={setPage} />}
+            {page === "Overview" && <Overview go={navigate} />}
             {page === "Settings" && (
               <Settings
                 railroad={railroad}
@@ -481,26 +472,24 @@ function App() {
                 refresh={refreshLayout}
                 move={(id) => {
                   select(id);
-                  setPage(membership.has(id) ? "Consists" : "Movements");
-                  window.scrollTo(0, 0);
+                  navigate(membership.has(id) ? "Consists" : "Movements");
                 }}
                 clock={() => {
-                  setPage("Economy");
-                  window.scrollTo(0, 0);
+                  navigate("Economy");
                 }}
               />
             )}
             {page === "Economy" && (
               <Economy
                 advanceMinutes={railroad.advanceMinutes}
-                showIndustries={() => setPage("Industries")}
+                showIndustries={() => navigate("Industries")}
               />
             )}
             {page === "Industries" && layout && (
               <Industries
                 layout={layout}
                 refresh={refreshLayout}
-                showLayout={() => setPage("Track layout")}
+                showLayout={() => navigate("Track layout")}
               />
             )}
             {page === "Consists" && layout && (
@@ -517,7 +506,7 @@ function App() {
                 selected={selected}
                 select={select}
                 refresh={refreshLayout}
-                showLayout={() => setPage("Track layout")}
+                showLayout={() => navigate("Track layout")}
               />
             )}
             <div hidden={page !== "Roster"}>
@@ -621,62 +610,66 @@ function App() {
                               .join(" ")}
                           </td>
                           <td>
-                            <button
-                              type="button"
-                              className="position"
-                              aria-label={"Move " + e.kind + " " + e.roadNumber}
-                              disabled={saving || !layout}
-                              onClick={() => {
-                                select(e.id);
-                                setPage("Movements");
-                                window.scrollTo(0, 0);
-                              }}
-                            >
-                              <MapPin size={14} />
-                              {places.get(e.id) ?? "Unknown"}
-                            </button>
-                            {membership.has(e.id) && (
-                              <button
-                                className="position"
-                                onClick={() => {
-                                  setPage("Consists");
-                                  window.scrollTo(0, 0);
-                                }}
-                              >
-                                {membership.get(e.id)}
-                              </button>
-                            )}
-                            <div className="actions">
-                              <button
-                                disabled={saving}
-                                aria-label={
-                                  "Edit " + e.kind + " " + e.roadNumber
-                                }
-                                onClick={() => {
-                                  setEditing(e);
-                                  setError("");
-                                  document
-                                    .querySelector(".entry")
-                                    ?.scrollIntoView({ block: "center" });
-                                }}
-                              >
-                                <Pencil size={17} />
-                              </button>
-                              <button
-                                className="delete"
-                                title={
-                                  membership.has(e.id)
-                                    ? "Detach from consist first"
-                                    : "Delete equipment"
-                                }
-                                disabled={saving || membership.has(e.id)}
-                                aria-label={
-                                  "Delete " + e.kind + " " + e.roadNumber
-                                }
-                                onClick={() => remove(e)}
-                              >
-                                <Trash2 size={17} />
-                              </button>
+                            <div className="flex flex-wrap items-center justify-between gap-x-2">
+                              <div className="min-w-0">
+                                <button
+                                  type="button"
+                                  className="position"
+                                  aria-label={
+                                    "Move " + e.kind + " " + e.roadNumber
+                                  }
+                                  disabled={saving || !layout}
+                                  onClick={() => {
+                                    select(e.id);
+                                    navigate("Movements");
+                                  }}
+                                >
+                                  <MapPin size={14} />
+                                  {places.get(e.id) ?? "Unknown"}
+                                </button>
+                                {membership.has(e.id) && (
+                                  <button
+                                    className="position"
+                                    onClick={() => {
+                                      navigate("Consists");
+                                    }}
+                                  >
+                                    {membership.get(e.id)}
+                                  </button>
+                                )}
+                              </div>
+                              <div className="actions">
+                                <button
+                                  disabled={saving}
+                                  aria-label={
+                                    "Edit " + e.kind + " " + e.roadNumber
+                                  }
+                                  onClick={() => {
+                                    setEditing(e);
+                                    setError("");
+                                    document
+                                      .querySelector(".entry")
+                                      ?.scrollIntoView({ block: "center" });
+                                  }}
+                                >
+                                  <Pencil size={17} />
+                                </button>
+                                <button
+                                  className="delete"
+                                  title={
+                                    membership.has(e.id)
+                                      ? "Detach from consist first"
+                                      : "Delete equipment"
+                                  }
+                                  disabled={saving || membership.has(e.id)}
+                                  aria-label={
+                                    "Delete " + e.kind + " " + e.roadNumber
+                                  }
+                                  onClick={() => remove(e)}
+                                >
+                                  <Trash2 size={17} />
+                                </button>
+                              </div>
                             </div>
                           </td>
                         </tr>
@@ -695,7 +688,7 @@ function App() {
           </>
         )}
       </main>
-    </>
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

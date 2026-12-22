@@ -21,7 +21,6 @@ main {
 small,
 button,
 .tools,
-.identity,
 .search {
   display: flex;
   align-items: center;
@@ -32,7 +31,7 @@ button,
   font-size: 21px;
   letter-spacing: -0.7px;
 }
-span {
+.bar span {
   color: #ef9144;
 }
 small {
@@ -45,13 +44,12 @@ main {
   padding: 52px 0;
 }
 section {
-  border-radius: 16px;
+  border-radius: 5px;
   overflow: hidden;
   background: white;
   margin-bottom: 24px;
   border: 1px solid #deded7;
-  padding: 28px;
-  box-shadow: 0 4px 14px #171c2206;
+  padding: 20px;
 }
 .welcome {
   max-width: 720px;
@@ -66,7 +64,6 @@ section {
   padding: clamp(24px, 5vw, 48px);
 }
 b,
-.identity,
 th {
   font-size: 12px;
   color: #91430d;
@@ -76,10 +73,10 @@ th {
   overflow-wrap: anywhere;
 }
 h1 {
-  font-size: clamp(30px, 5vw, 42px);
+  font-size: clamp(26px, 4vw, 32px);
   letter-spacing: -1.5px;
   line-height: 1.15;
-  margin: 10px 0 25px;
+  margin: 0 0 18px;
 }
 .setup h1 {
   margin-bottom: 12px;
@@ -105,8 +102,8 @@ select,
 button {
   font: inherit;
   font-size: 16px;
-  height: 48px;
-  border-radius: 8px;
+  height: 42px;
+  border-radius: 4px;
   padding: 0 14px;
 }
 input,
@@ -152,10 +149,10 @@ button:disabled {
   flex-wrap: wrap;
 }
 em {
-  background: #fae7d3;
+  background: #f4eee2;
   color: #783909;
   font: 600 14px system-ui;
-  border-radius: 22px;
+  border-radius: 3px;
   padding: 3px 10px;
   margin-left: 5px;
 }
@@ -179,7 +176,7 @@ table {
 }
 th,
 td {
-  padding: 16px 28px;
+  padding: 12px 18px;
   border-top: 1px solid #ebeae6;
   overflow-wrap: anywhere;
 }
@@ -261,7 +258,7 @@ td + td {
 }
 .actions button:hover,
 .cancel:hover {
-  background: #fae7d3;
+  background: #f4eee2;
 }
 .actions svg {
   margin: 0;
@@ -322,7 +319,7 @@ textarea {
   margin-top: 8px;
   resize: vertical;
   border: 1px solid #bfc4c8;
-  border-radius: 8px;
+  border-radius: 4px;
   padding: 12px;
   font: 400 16px system-ui;
 }

@@ -1,0 +1,175 @@
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css" source("./");
+
+@theme {
+  --color-signal: #ffac57;
+  --color-mist: #adc1c3;
+  --color-rail: #1b3035;
+}
+@layer base {
+  .rail * {
+    border-style: solid;
+    border-width: 0;
+  }
+}
+.rail {
+  background: var(--color-rail);
+  color: white;
+}
+.rail button {
+  height: 40px;
+  font-size: 14px;
+  background: none;
+  color: white;
+  padding: 0 8px;
+}
+.rail button:hover {
+  background: #ffffff17;
+}
+dialog.rail {
+  margin: 0;
+  padding: 0;
+  border: none;
+  width: min(84vw, 310px);
+  height: 100dvh;
+  max-height: 100dvh;
+  max-width: none;
+}
+dialog::backdrop {
+  background: #10202299;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+.skip {
+  position: fixed;
+  top: -100px;
+  left: 12px;
+  z-index: 40;
+  background: white;
+  padding: 12px;
+}
+.skip:focus {
+  top: 10px;
+}
+:focus-visible {
+  outline: 3px solid #167c93;
+  outline-offset: 2px;
+}
+.rail :focus-visible {
+  outline-color: var(--color-signal);
+}
+#workspace:focus {
+  outline: none;
+}
+.shell main {
+  width: 100%;
+  max-width: 1216px;
+  margin: 0 auto;
+  padding: clamp(18px, 3vw, 42px);
+}
+.shell {
+  min-height: 100dvh;
+}
+body {
+  background: #f5f5f1;
+  color: #192d32;
+}
+.shell h2 {
+  font-size: 18px;
+}
+.shell p {
+  margin-bottom: 18px;
+  font-size: 15px;
+}
+.shell section {
+  margin-bottom: 16px;
+}
+.shell section.stock {
+  margin-bottom: 0;
+}
+.shell .stack > button {
+  justify-self: start;
+}
+.shell .list tbody tr:hover {
+  background: #f4f8f7;
+}
+.shell button:not(.node) {
+  @apply text-sm font-semibold;
+}
+.shell input:not([type="checkbox"]),
+.shell select,
+.shell textarea {
+  @apply rounded-sm border border-slate-300 bg-white;
+}
+.shell progress {
+  appearance: none;
+  height: 7px;
+  border: 0;
+  background: #dce2de;
+}
+.shell progress::-webkit-progress-bar {
+  background: #dce2de;
+}
+.shell progress::-webkit-progress-value {
+  background: #277069;
+}
+.shell progress::-moz-progress-bar {
+  background: #277069;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+@media (width<64rem) {
+  html {
+    scroll-padding-top: 68px;
+  }
+}
+@media (max-width: 600px) {
+  .shell main {
+    padding: 20px 12px;
+  }
+  .shell .panels section {
+    padding: 16px;
+  }
+  .shell .stack > button {
+    justify-self: stretch;
+  }
+  .shell .actions button {
+    min-height: 40px;
+  }
+}
+.shell .event {
+  padding: 12px 0;
+}
+.shell .event p {
+  margin-bottom: 0;
+  font-size: 14px;
+}
+.shell .historyTools button {
+  height: 42px;
+  margin-top: 0;
+}
+.shell .clockFace,
+.shell .node {
+  background: var(--color-rail);
+}
+.shell .node:hover {
+  background: #355159;
+}
+.shell .node {
+  border-radius: 3px;
+  box-shadow: none;
+}
+.shell .position {
+  margin: 0;
+}
+.shell .position:only-child {
+  min-height: 40px;
+}
+@media (min-width: 761px) and (min-height: 780px) {
+  .movements section:first-child {
+    position: sticky;
+    top: 76px;
+  }
+}

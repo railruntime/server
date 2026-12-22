@@ -137,11 +137,11 @@ export function Movements({
         Record where you placed equipment. Manual entries do not indicate live
         track occupancy or control trains.
       </p>
-      <div className="panels">
+      <div className="panels movements">
         <section>
           <h2>Record a move</h2>
           {!equipment.length ? (
-            <p>Add equipment to the roster first.</p>
+            <a href="#/roster">Add equipment to the roster first</a>
           ) : !layout.locations.length ? (
             <>
               <p>Define a location before recording your first move.</p>
