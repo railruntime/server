@@ -87,12 +87,29 @@ func TestProfileRestart(t *testing.T) {
 	if s := read(b); s.Target != 45 || s.Mine || s.Owner == "" || !s.Reverse {
 		t.Fatal(s)
 	}
+	live := func() map[string]throttle.Reading {
+		w := call("GET", "throttle/live", "", 200)
+		if strings.Contains(w.Body.String(), "1234567890abcdef") || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("unsafe monitor response")
+		}
+		return parse[map[string]throttle.Reading](t, w.Body.Bytes())
+	}
+	group := "consist:" + train.ID
+	if rows := live(); len(rows) != 1 || rows[group].Owner != "admin" || len(rows[group].Units) != 2 || rows[group].Units[1].Target != 45 || !rows[group].Units[1].Reverse {
+		t.Fatal(rows)
+	}
 	act(b, "emergency", 200)
+	if row := live()[group]; !row.Emergency || row.Target != 0 || row.Speed != 0 {
+		t.Fatal(row)
+	}
 	if s := read(path); !s.Emergency || s.Target != 0 || s.Speed != 0 {
 		t.Fatal(s)
 	}
 	act(path, "reset", 200)
 	act(path, "release", 200)
+	if rows := live(); len(rows) != 2 || rows[first].Owner != "" || rows[second].Owner != "" {
+		t.Fatal(rows)
+	}
 	act(path, "take", 200)
 	act(path, "speed", 200)
 	call("PUT", "consists/"+train.ID, fmt.Sprintf(`{"name":"Updated","members":[%q,%q],"revision":1}`, first, second), 200)

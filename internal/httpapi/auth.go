@@ -136,6 +136,16 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			}
 		}
 
+		if r.URL.Path == "/api/throttle/live" {
+			if r.Method != "GET" {
+				w.Header().Set("Allow", "GET")
+				send(w, 405, "Use GET")
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			send(w, 200, server.simulator.Live())
+			return
+		}
 		if r.URL.Path == "/api/throttle" {
 			server.throttleRequest(s, w, r, login)
 			return
