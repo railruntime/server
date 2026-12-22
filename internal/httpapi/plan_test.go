@@ -75,6 +75,17 @@ func TestPhysicalPlan(t *testing.T) {
 	if readings().Blocks[0].State != "occupied" {
 		t.Fatal("lost reading")
 	}
+	move := func(name, pos string, status int) {
+		payload, _ := json.Marshal(layout.TurnoutInput{Revision: stored.Revision, Version: 1, Name: name, Position: pos})
+		checkMethod(t, h, "PUT", "layout/turnout", string(payload), status)
+	}
+	move("J1", "bad", 400)
+	move("bad", "normal", 400)
+	move("J1", "normal", 200)
+	move("J1", "reverse", 409)
+	if got := readings(); got.Positions["J1"] != "normal" || got.Blocks[0].State != "occupied" || read().Drawing.Turnouts[0].Position != "reverse" {
+		t.Fatal(got)
+	}
 	start := 0
 	payload, err := json.Marshal(layout.TraceRequest{Drawing: stored.Drawing, Start: &start})
 	if err != nil {
@@ -86,7 +97,7 @@ func TestPhysicalPlan(t *testing.T) {
 	}
 	p = stored
 	put(200)
-	if readings().Blocks[0].State != "unknown" {
+	if got := readings(); got.Blocks[0].State != "unknown" || got.Positions["J1"] != "reverse" {
 		t.Fatal("old reading reused")
 	}
 	p = read()

@@ -3,6 +3,7 @@ package layout
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"sync"
 	"unicode"
@@ -51,10 +52,17 @@ type BlockReading struct {
 	Uncovered int               `json:"uncovered"`
 	Sections  map[string]string `json:"sections"`
 }
+type TurnoutInput struct {
+	Revision int64  `json:"revision"`
+	Version  int64  `json:"version"`
+	Name     string `json:"name"`
+	Position string `json:"position"`
+}
 type Detection struct {
-	Revision int64          `json:"revision"`
-	Version  int64          `json:"version"`
-	Blocks   []BlockReading `json:"blocks"`
+	Positions map[string]string `json:"positions"`
+	Revision  int64             `json:"revision"`
+	Version   int64             `json:"version"`
+	Blocks    []BlockReading    `json:"blocks"`
 }
 
 // Detectors holds simulated indications only. A restart or a new plan
@@ -63,9 +71,10 @@ type Detectors struct {
 	mu                sync.Mutex
 	revision, version int64
 	readings          map[sectionKey]string
+	positions         map[string]string
 }
 
-func (s Store) Detect(ctx context.Context, sim *Detectors, input *DetectorInput) (Detection, error) {
+func (s Store) Detect(ctx context.Context, sim *Detectors, input *DetectorInput, move *TurnoutInput) (Detection, error) {
 	var revision int64
 	var d *Drawing
 	err := s.DB.QueryRow(ctx, "SELECT plan_revision,physical_plan FROM railroad").Scan(&revision, &d)
@@ -78,13 +87,14 @@ func (s Store) Detect(ctx context.Context, sim *Detectors, input *DetectorInput)
 	if d == nil {
 		d = &Drawing{}
 	}
-	return sim.evaluate(revision, d.Segments, input)
+	return sim.evaluate(revision, *d, input, move)
 }
 
-func (sim *Detectors) evaluate(revision int64, segments []Segment, in *DetectorInput) (Detection, error) {
+func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInput, move *TurnoutInput) (Detection, error) {
+	segments := drawing.Segments
 	sim.mu.Lock()
 	defer sim.mu.Unlock()
-	const stale = Conflict("Plan or detector readings changed. Refresh before trying again.")
+	const stale = Conflict("Plan or simulated state changed. Refresh before trying again.")
 	if revision < sim.revision {
 		return Detection{}, stale
 	}
@@ -92,6 +102,20 @@ func (sim *Detectors) evaluate(revision int64, segments []Segment, in *DetectorI
 		sim.revision = revision
 		sim.version = 0
 		sim.readings = map[sectionKey]string{}
+		sim.positions = map[string]string{}
+		for _, t := range drawing.Turnouts {
+			sim.positions[t.Name] = t.Position
+		}
+	}
+	if move != nil {
+		if move.Revision != revision || move.Version != sim.version {
+			return Detection{}, stale
+		}
+		if _, ok := sim.positions[move.Name]; !ok || in != nil || (move.Position != "normal" && move.Position != "reverse") {
+			return Detection{}, Invalid("Choose a saved turnout and a normal or reverse position.")
+		}
+		sim.positions[move.Name] = move.Position
+		sim.version++
 	}
 	if in != nil {
 		if in.Revision != revision || in.Version != sim.version {
@@ -113,7 +137,7 @@ func (sim *Detectors) evaluate(revision int64, segments []Segment, in *DetectorI
 		sim.readings[sectionKey{in.Block, in.Section}] = in.State
 		sim.version++
 	}
-	result := Detection{Revision: revision, Version: sim.version, Blocks: []BlockReading{}}
+	result := Detection{Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: []BlockReading{}}
 	indices := map[string]int{}
 	for _, s := range segments {
 		if s.Block == "" {

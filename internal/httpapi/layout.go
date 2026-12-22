@@ -9,7 +9,7 @@ import (
 func layoutRoutes(m *http.ServeMux, s layout.Store) {
 	var detectors layout.Detectors
 	m.HandleFunc("GET /api/layout/detection", func(w http.ResponseWriter, r *http.Request) {
-		v, err := s.Detect(r.Context(), &detectors, nil)
+		v, err := s.Detect(r.Context(), &detectors, nil, nil)
 		result(w, 200, v, err)
 	})
 	m.HandleFunc("PUT /api/layout/detection", func(w http.ResponseWriter, r *http.Request) {
@@ -17,7 +17,15 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 		if !decode(w, r, &input) {
 			return
 		}
-		v, err := s.Detect(r.Context(), &detectors, &input)
+		v, err := s.Detect(r.Context(), &detectors, &input, nil)
+		result(w, 200, v, err)
+	})
+	m.HandleFunc("PUT /api/layout/turnout", func(w http.ResponseWriter, r *http.Request) {
+		var input layout.TurnoutInput
+		if !decode(w, r, &input) {
+			return
+		}
+		v, err := s.Detect(r.Context(), &detectors, nil, &input)
 		result(w, 200, v, err)
 	})
 	m.HandleFunc("POST /api/layout/trace", func(w http.ResponseWriter, r *http.Request) {
