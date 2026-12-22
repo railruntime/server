@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"github.com/railruntime/server/internal/activity"
 	"github.com/railruntime/server/internal/economy"
 	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/operations"
@@ -87,7 +88,49 @@ func TestFreight(t *testing.T) {
 	if len(split) != 2 || split[1].Cargo != "20 tons Coal" || split[1].CarID != other.ID {
 		t.Fatal(split)
 	}
-	dispatch("cancel", split[1].ID, 200)
+	claim := func(name string, d economy.Dispatch) error {
+		_, err := (economy.Store{DB: db}).Dispatch(activity.WithActor(t.Context(), name), d)
+		return err
+	}
+	first := economy.Dispatch{Action: "claim", ID: jobs[0].ID, SessionID: 1}
+	check(t, h, "freight", encode(first), 409)
+	check(t, h, "operating-sessions", `{"action":"start","name":"Pickup"}`, 200)
+	results := make(chan error, 2)
+	for _, name := range []string{"sam", "casey"} {
+		go func() { results <- claim(name, first) }()
+	}
+	a1, a2 := <-results, <-results
+	if a1 == nil {
+		a1, a2 = a2, a1
+	}
+	if a1 != economy.ClaimConflict || a2 != nil {
+		t.Fatal(a1, a2)
+	}
+	owned := board().Orders[0]
+	if owned.Owner == "" || owned.ClaimID == 0 {
+		t.Fatal(owned)
+	}
+	dispatch("cancel", owned.ID, 409)
+	release := economy.Dispatch{Action: "release", ID: owned.ID, ClaimID: owned.ClaimID}
+	if claim("other", release) != economy.ClaimConflict || claim("other", economy.Dispatch{Action: "cancel", ID: owned.ID, ClaimID: owned.ClaimID}) != economy.ClaimConflict {
+		t.Fatal("another operator could change the job")
+	}
+	if err := claim("admin", release); err != nil {
+		t.Fatal(err)
+	}
+	if err := claim("sam", first); err != nil {
+		t.Fatal(err)
+	}
+	if claim("admin", release) != economy.ClaimConflict {
+		t.Fatal("stale release")
+	}
+	check(t, h, "freight", encode(economy.Dispatch{Action: "claim", ID: split[1].ID, SessionID: 1}), 200)
+	check(t, h, "freight", encode(economy.Dispatch{Action: "cancel", ID: split[1].ID, ClaimID: board().Orders[1].ClaimID}), 200)
+	check(t, h, "operating-sessions", `{"action":"end","id":1}`, 200)
+	pickup := parse[operations.Report](t, check(t, h, "operating-sessions/1", "", 200))
+	if len(pickup.Jobs) != 3 || pickup.Jobs[0].Outcome != "released" || pickup.Jobs[1].Outcome != "unfinished" || pickup.Jobs[2].Outcome != "cancelled" || board().Orders[0].Owner != "" {
+		t.Fatal(pickup)
+	}
 	if len(board().Orders) != 1 || state().Stocks[0].Quantity != 100 {
 		t.Fatal("cancellation changed stock")
 	}
@@ -113,16 +156,26 @@ func TestFreight(t *testing.T) {
 		t.Fatal(state())
 	}
 	check(t, h, "operating-sessions", `{"action":"start","name":"Dropoff"}`, 200)
+	check(t, h, "freight", encode(first), 409)
+	first.SessionID = 2
+	check(t, h, "freight", encode(first), 200)
+	current := board().Orders[0]
+	handle := func(action string, code int) {
+		check(t, h, "freight", encode(economy.Dispatch{Action: action, ID: id, ClaimID: current.ClaimID}), code)
+	}
 	move(b, 1, 201)
-	dispatch("unload", id, 200)
-	dispatch("deliver", id, 400)
+	handle("unload", 200)
+	handle("deliver", 400)
 	advance(10)
 	if state().Stocks[1].Quantity != 20 {
 		t.Fatal("credited before confirmation")
 	}
-	dispatch("deliver", id, 200)
-	check(t, h, "operating-sessions", `{"action":"end","id":1}`, 200)
-	report := parse[operations.Report](t, check(t, h, "operating-sessions/1", "", 200))
+	handle("deliver", 200)
+	check(t, h, "operating-sessions", `{"action":"end","id":2}`, 200)
+	report := parse[operations.Report](t, check(t, h, "operating-sessions/2", "", 200))
+	if len(report.Jobs) != 1 || report.Jobs[0].Outcome != "delivered" {
+		t.Fatal(report)
+	}
 	if report.Minutes != 10 || report.Moves != 1 || report.Deliveries != 1 || len(report.Receipts) != 1 || report.Receipts[0].Destination != "Plant" {
 		t.Fatal(report)
 	}

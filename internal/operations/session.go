@@ -61,6 +61,9 @@ func (s Store) Change(ctx context.Context, c Command) (int64, error) {
 			}
 		case "end":
 			verb = "Ended"
+			if _, err := tx.Exec(ctx, "UPDATE switching_claim SET outcome='unfinished',closed_at=clock_timestamp() WHERE session_id=$1 AND outcome='active'", active); err != nil {
+				return err
+			}
 			if err := tx.QueryRow(ctx, `UPDATE operating_session SET ended_by=$2,ended_at=clock_timestamp(),end_minutes=$3 WHERE id=$1 RETURNING name`, c.ID, actor, minutes).Scan(&subject); err != nil {
 				return err
 			}
@@ -123,7 +126,16 @@ type Event struct {
 	Destination string `json:"destination"`
 	Actor       string `json:"actor"`
 }
+type Job struct {
+	OrderID     int64  `json:"orderId"`
+	Actor       string `json:"actor"`
+	Car         string `json:"car"`
+	Origin      string `json:"origin"`
+	Destination string `json:"destination"`
+	Outcome     string `json:"outcome"`
+}
 type Report struct {
+	Jobs []Job `json:"jobs"`
 	Session
 	Crew      []string `json:"crew"`
 	Equipment []Item   `json:"equipment"`
@@ -175,6 +187,10 @@ func (s Store) Report(ctx context.Context, id int64) (out Report, err error) {
 		out.Movements, e = collect[Event](ctx, tx, `SELECT 'Moved',CASE WHEN batch_id IS NULL THEN min(label) ELSE min(consist_name)||' ('||count(*)||')' END,
  origin,destination,recorded_by FROM movement WHERE session_id=$1
  GROUP BY batch_id,CASE WHEN batch_id IS NULL THEN seq END,origin,destination,recorded_by ORDER BY max(seq) DESC LIMIT 50`, id)
+		if e != nil {
+			return e
+		}
+		out.Jobs, e = collect[Job](ctx, tx, "SELECT order_id,actor,car,origin,destination,outcome FROM switching_claim WHERE session_id=$1 ORDER BY id", id)
 		if e != nil {
 			return e
 		}

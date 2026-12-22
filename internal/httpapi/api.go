@@ -30,7 +30,7 @@ func result(w http.ResponseWriter, status int, v any, err error) {
 		send(w, status, v)
 	case errors.As(err, &simError):
 		send(w, 400, err.Error())
-	case errors.Is(err, economy.Conflict):
+	case errors.Is(err, economy.Conflict), errors.Is(err, economy.ClaimConflict):
 		send(w, 409, err.Error())
 	case errors.As(err, &bad):
 		send(w, 400, err.Error())
