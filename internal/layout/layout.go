@@ -90,7 +90,7 @@ func rows[T any](ctx context.Context, q pgx.Tx, sql string, args ...any) ([]T, e
 func (s Store) Read(ctx context.Context) (m Map, err error) {
 	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var e error
-		m.Locations, e = rows[Location](ctx, tx, "SELECT id,name,kind,x,y FROM location ORDER BY lower(name)")
+		m.Locations, e = rows[Location](ctx, tx, "SELECT id,name,kind,coalesce(x,0),coalesce(y,0) FROM location ORDER BY lower(name)")
 		if e != nil {
 			return e
 		}
@@ -143,14 +143,14 @@ func check(err error) error {
 func (s Store) SaveLocation(ctx context.Context, id string, l Location) (Location, error) {
 	l.Name = strings.TrimSpace(l.Name)
 	l.Kind = strings.TrimSpace(l.Kind)
-	if l.Name == "" || strings.EqualFold(l.Name, "Unknown") || !valid(l.Name, 80) || l.Kind == "" || !valid(l.Kind, 40) || l.X < 1 || l.X > 100 || l.Y < 1 || l.Y > 100 {
-		return l, Invalid("Enter a location name other than Unknown, type and grid coordinates between 1 and 100.")
+	if l.Name == "" || strings.EqualFold(l.Name, "Unknown") || !valid(l.Name, 80) || l.Kind == "" || !valid(l.Kind, 40) || ((l.X != 0 || l.Y != 0) && (l.X < 1 || l.X > 100 || l.Y < 1 || l.Y > 100)) {
+		return l, Invalid("Enter a location name other than Unknown and a valid type.")
 	}
 	var err error
 	if id == "" {
-		err = activity.Row(ctx, s.DB, "INSERT INTO location(railroad_id,name,kind,x,y) SELECT id,$1,$2,$3,$4 FROM railroad RETURNING id", l.Name, l.Kind, l.X, l.Y).Scan(&l.ID)
+		err = activity.Row(ctx, s.DB, "INSERT INTO location(railroad_id,name,kind,x,y) SELECT id,$1,$2,nullif($3::integer,0),nullif($4::integer,0) FROM railroad RETURNING id", l.Name, l.Kind, l.X, l.Y).Scan(&l.ID)
 	} else {
-		err = activity.Row(ctx, s.DB, "UPDATE location SET name=$2,kind=$3,x=$4,y=$5 WHERE id::text=$1 RETURNING id", id, l.Name, l.Kind, l.X, l.Y).Scan(&l.ID)
+		err = activity.Row(ctx, s.DB, "UPDATE location SET name=$2,kind=$3,x=nullif($4::integer,0),y=nullif($5::integer,0) WHERE id::text=$1 RETURNING id", id, l.Name, l.Kind, l.X, l.Y).Scan(&l.ID)
 	}
 	return l, check(err)
 }

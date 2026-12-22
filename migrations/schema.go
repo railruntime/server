@@ -56,4 +56,7 @@ var performance string
 //go:embed 018_consist_drive.sql
 var drive string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive
+//go:embed 019_physical_plan.sql
+var plan string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan

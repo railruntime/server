@@ -1,0 +1,105 @@
+package layout
+
+import (
+	"context"
+	"errors"
+	"github.com/jackc/pgx/v5"
+	"github.com/railruntime/server/internal/activity"
+	"github.com/railruntime/server/internal/picture"
+)
+
+type Point struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+type Segment struct {
+	Kind    string `json:"kind"`
+	A       Point  `json:"a"`
+	B       Point  `json:"b"`
+	Control *Point `json:"control,omitempty"`
+}
+type Drawing struct {
+	Width    float64          `json:"width"`
+	Height   float64          `json:"height"`
+	Grid     float64          `json:"grid"`
+	Segments []Segment        `json:"segments"`
+	Pins     map[string]Point `json:"pins"`
+	Opacity  int              `json:"opacity"`
+	Scale    int              `json:"scale"`
+	Offset   Point            `json:"offset"`
+}
+type Plan struct {
+	Revision int64   `json:"revision"`
+	Drawing  Drawing `json:"drawing"`
+	Image    []byte  `json:"image"`
+}
+
+func (d Drawing) validate() error {
+	if d.Width < 1 || d.Width > 5000 || d.Height < 1 || d.Height > 5000 || d.Grid < 0.25 || d.Grid > 5000 || d.Opacity < 0 || d.Opacity > 100 || d.Scale < 1 || d.Scale > 1000 || d.Offset.X < -5000 || d.Offset.X > 5000 || d.Offset.Y < -5000 || d.Offset.Y > 5000 {
+		return Invalid("Check plan dimensions, grid and background settings.")
+	}
+	if d.Segments == nil || d.Pins == nil || len(d.Segments) > 5000 || len(d.Pins) > 10000 {
+		return Invalid("Expected up to 5,000 segments and 10,000 pins.")
+	}
+	inside := func(p Point) bool { return p.X >= 0 && p.X <= d.Width && p.Y >= 0 && p.Y <= d.Height }
+	for _, s := range d.Segments {
+		if !inside(s.A) || !inside(s.B) || s.A == s.B {
+			return Invalid("Use distinct endpoints inside the plan.")
+		}
+		switch s.Kind {
+		case "straight":
+			if s.Control != nil {
+				return Invalid("Straight track has no curve handle.")
+			}
+		case "arc", "flex":
+			if s.Control == nil || !inside(*s.Control) {
+				return Invalid("Place the curve handle inside the plan.")
+			}
+		default:
+			return Invalid("Unknown track geometry.")
+		}
+	}
+	for _, p := range d.Pins {
+		if !inside(p) {
+			return Invalid("Place location pins inside the plan.")
+		}
+	}
+	return nil
+}
+
+func (s Store) ReadPlan(ctx context.Context) (Plan, error) {
+	var p Plan
+	var drawing *Drawing
+	err := s.DB.QueryRow(ctx, "SELECT plan_revision,physical_plan,plan_background FROM railroad").Scan(&p.Revision, &drawing, &p.Image)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, Missing
+	}
+	if drawing != nil {
+		p.Drawing = *drawing
+	} else {
+		p.Drawing = Drawing{Width: 96, Height: 48, Grid: 1, Scale: 100, Opacity: 50, Segments: []Segment{}, Pins: map[string]Point{}}
+	}
+	return p, err
+}
+
+func (s Store) SavePlan(ctx context.Context, p Plan) (int64, error) {
+	if err := p.Drawing.validate(); err != nil {
+		return 0, err
+	}
+	if len(p.Image) > 0 {
+		if err := picture.Validate(p.Image); err != nil {
+			return 0, Invalid(err.Error())
+		}
+	}
+	ids := make([]string, 0, len(p.Drawing.Pins))
+	for id := range p.Drawing.Pins {
+		ids = append(ids, id)
+	}
+	var revision int64
+	err := activity.Row(ctx, s.DB, `UPDATE railroad SET physical_plan=$1,plan_background=$2,plan_revision=plan_revision+1
+ WHERE plan_revision=$3 AND (SELECT count(*) FROM location WHERE id::text=ANY($4::text[]))=cardinality($4::text[]) RETURNING plan_revision`, p.Drawing, p.Image, p.Revision, ids).Scan(&revision)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, Conflict("Plan or pinned locations changed. Reload the plan and review before saving.")
+	}
+	return revision, err
+}
