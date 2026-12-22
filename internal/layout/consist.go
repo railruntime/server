@@ -89,7 +89,7 @@ func (s Store) Disband(ctx context.Context, id string, revision int64) error {
 	return nil
 }
 
-func (s Store) MoveConsist(ctx context.Context, id string, in TrainMove) error {
+func (s Store) MoveConsist(ctx context.Context, id string, in TrainMove, actor string) error {
 	in.Note = strings.TrimSpace(in.Note)
 	if in.Destination == nil || !valid(in.Note, 500) {
 		return Invalid("Select a destination and keep notes within 500 characters.")
@@ -121,8 +121,8 @@ func (s Store) MoveConsist(ctx context.Context, id string, in TrainMove) error {
  WHERE e.id=p.id AND NOT EXISTS(SELECT FROM previous WHERE current=$2)
  RETURNING p.label,p.origin,e.id
  ), batch AS MATERIALIZED (SELECT gen_random_uuid() AS id)
- INSERT INTO movement(equipment_id,label,origin,destination,note,consist_name,batch_id,recorded_at)
- SELECT moved.id,label,origin,$3,$4,$5,batch.id,statement_timestamp() FROM moved CROSS JOIN batch`, id, *in.Destination, dest, in.Note, name)
+ INSERT INTO movement(equipment_id,label,origin,destination,note,consist_name,batch_id,recorded_at,recorded_by)
+ SELECT moved.id,label,origin,$3,$4,$5,batch.id,statement_timestamp(),$6 FROM moved CROSS JOIN batch`, id, *in.Destination, dest, in.Note, name, actor)
 		if err != nil {
 			return check(err)
 		}

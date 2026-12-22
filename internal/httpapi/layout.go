@@ -88,14 +88,14 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 		if !decode(w, r, &move) {
 			return
 		}
-		result(w, 201, "Recorded", s.MoveConsist(r.Context(), r.PathValue("id"), move))
+		result(w, 201, "Recorded", s.MoveConsist(r.Context(), r.PathValue("id"), move, recordedBy(r)))
 	})
 	m.HandleFunc("POST /api/movements", func(w http.ResponseWriter, r *http.Request) {
 		var in layout.Move
 		if !decode(w, r, &in) {
 			return
 		}
-		result(w, 201, "Recorded", s.Record(r.Context(), in))
+		result(w, 201, "Recorded", s.Record(r.Context(), in, recordedBy(r)))
 	})
 	m.HandleFunc("GET /api/movements", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()

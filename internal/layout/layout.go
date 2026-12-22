@@ -42,6 +42,7 @@ type Position struct {
 	Revision    int64  `json:"revision"`
 }
 type Movement struct {
+	RecordedBy  string    `json:"recordedBy"`
 	ConsistName string    `json:"consistName"`
 	BatchID     string    `json:"batchId"`
 	Seq         int64     `json:"seq"`
@@ -192,7 +193,7 @@ func (s Store) Delete(ctx context.Context, id string, track bool) error {
 	return nil
 }
 
-func (s Store) Record(ctx context.Context, in Move) error {
+func (s Store) Record(ctx context.Context, in Move, actor string) error {
 	in.Note = strings.TrimSpace(in.Note)
 	if in.EquipmentID == "" || in.Destination == nil || in.Revision == nil || !valid(in.Note, 500) {
 		return Invalid("Equipment, destination and current revision are required. Notes can be up to 500 characters.")
@@ -230,13 +231,13 @@ func (s Store) Record(ctx context.Context, in Move) error {
 		if err != nil {
 			return check(err)
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO movement(equipment_id,label,origin,destination,note)
- VALUES($1,$2,$3,$4,$5)`, in.EquipmentID, label, origin, destination, in.Note)
+		_, err = tx.Exec(ctx, `INSERT INTO movement(equipment_id,label,origin,destination,note,recorded_by)
+ VALUES($1,$2,$3,$4,$5,$6)`, in.EquipmentID, label, origin, destination, in.Note, actor)
 		return err
 	})
 }
 func (s Store) History(ctx context.Context, id string, before int64) ([]Movement, error) {
-	r, err := s.DB.Query(ctx, `SELECT consist_name,coalesce(batch_id::text,''),seq,equipment_id,label,origin,destination,source,note,recorded_at FROM movement
+	r, err := s.DB.Query(ctx, `SELECT recorded_by,consist_name,coalesce(batch_id::text,''),seq,equipment_id,label,origin,destination,source,note,recorded_at FROM movement
  WHERE ($1='' OR equipment_id::text=$1) AND ($2::bigint=0 OR seq<$2) ORDER BY seq DESC LIMIT 50`, id, before)
 	if err != nil {
 		return nil, err

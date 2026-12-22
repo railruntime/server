@@ -64,8 +64,9 @@ func (s *Server) mutation(app http.Handler, w http.ResponseWriter, r *http.Reque
 }
 
 type session struct {
-	expiry  time.Time
-	revoked chan struct{}
+	identity account
+	expiry   time.Time
+	revoked  chan struct{}
 }
 
 func (s *Server) updates(w http.ResponseWriter, r *http.Request, login session) {
