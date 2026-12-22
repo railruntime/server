@@ -14,6 +14,7 @@ type Props = {
   notice: ReactNode;
   drive: ReactNode;
   functions: ReactNode;
+  track: ReactNode;
   units: ReactNode;
 };
 
@@ -115,6 +116,7 @@ function Instrument({
 }
 
 export function CabMode({
+  track,
   name,
   state,
   offline,
@@ -189,6 +191,7 @@ export function CabMode({
           <Instrument state={state} offline={offline} />
           <div className="cabDrive">{drive}</div>
         </div>
+        {track}
         {functions}
         {state.mine && <div className="cabOwnership">{owner}</div>}
         {units}

@@ -93,18 +93,7 @@ function Board({
   );
 }
 
-export function BoardMap({
-  layout,
-  id,
-  select,
-  pins,
-  dispatch,
-}: BoardProps & {
-  dispatch?: "view" | "operate";
-  id: string;
-  select: (id: string) => void;
-  pins?: Record<string, string>;
-}) {
+export function usePhysicalPlan() {
   const [plan, setPlan] = useState<Plan>();
   const [failed, fail] = useState(false);
   const seq = useRef(0);
@@ -125,6 +114,23 @@ export function BoardMap({
   useLayoutEffect(() => {
     read();
   }, []);
+  return { plan, failed };
+}
+
+export function BoardMap({
+  layout,
+  equipment,
+  id,
+  select,
+  pins,
+  dispatch,
+}: BoardProps & {
+  dispatch?: "view" | "operate";
+  id: string;
+  select: (id: string) => void;
+  pins?: Record<string, string>;
+}) {
+  const { plan, failed } = usePhysicalPlan();
   const area = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   useLayoutEffect(() => {
@@ -152,6 +158,13 @@ export function BoardMap({
       ? plan?.revision
       : undefined,
   );
+  const cab = monitor.train?.cab;
+  const loco = equipment.find((e) => e.id === cab);
+  const cabName = cab
+    ? loco
+      ? label(loco)
+      : (layout.consists.find((c) => "consist:" + c.id === cab)?.name ?? "Cab")
+    : undefined;
   const [routeName, setRoute] = useState("");
   const route = dispatch
     ? d?.routes?.find((r) => r.name === routeName)
@@ -274,6 +287,7 @@ export function BoardMap({
       )}
       {dispatch && d && (
         <TestTrainControls
+          cabName={cabName}
           monitor={monitor}
           route={route}
           drawing={d}

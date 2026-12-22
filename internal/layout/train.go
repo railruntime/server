@@ -230,7 +230,7 @@ func (sim *Detectors) TickTrain(now time.Time) bool {
 	if t.cab != nil {
 		percent := t.cab.Speed(0)
 		speed := math.Abs(float64(percent)) * t.maximum / 100
-		motionChanged = t.Speed != speed
+		motionChanged = t.Paused != (percent == 0)
 		t.Speed = speed
 		t.Paused = percent == 0
 		if percent != 0 {

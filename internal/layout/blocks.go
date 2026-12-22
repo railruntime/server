@@ -189,7 +189,7 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 			return Detection{}, Invalid("Choose unknown, occupied or clear.")
 		}
 		if sim.train != nil && sim.train.blocks[in.Block] {
-			return Detection{}, Conflict("The test train controls readings on this block.")
+			return Detection{}, Conflict("The train controls readings on this block.")
 		}
 		found := false
 		for _, s := range segments {

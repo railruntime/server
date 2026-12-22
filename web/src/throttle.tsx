@@ -1,3 +1,4 @@
+import { useCabRoute } from "./cabRoute";
 import { CabMode } from "./cabMode";
 import { useState, useEffect, useCallback } from "react";
 import {
@@ -17,7 +18,7 @@ import { request } from "./request";
 import { useChanges } from "./live";
 import { PageHeading, Button } from "./ui";
 import type { Equipment } from "./main";
-import { label, type Consist } from "./layoutModel";
+import { label, type Layout } from "./layoutModel";
 import "./throttle.css";
 
 const slots = [
@@ -68,11 +69,11 @@ export type ThrottleState = {
 
 export function Throttle({
   equipment,
-  consists,
+  layout,
   viewer,
 }: {
   equipment: Equipment[];
-  consists: Consist[];
+  layout?: Layout;
   viewer: boolean;
 }) {
   const locomotives = new Map(
@@ -82,7 +83,7 @@ export function Throttle({
     ...Array.from(locomotives.values())
       .filter((e) => !e.outOfService)
       .map((e) => ({ id: e.id, name: label(e) })),
-    ...consists
+    ...(layout?.consists ?? [])
       .filter(
         (t) =>
           t.members.some((id) => locomotives.has(id)) &&
@@ -109,6 +110,7 @@ export function Throttle({
       ) : engine ? (
         <Cab
           key={engine.id}
+          layout={layout}
           engine={engine}
           engines={engines}
           select={select}
@@ -127,11 +129,13 @@ export function Throttle({
 }
 
 function Cab({
+  layout,
   engine,
   engines,
   select,
   viewer,
 }: {
+  layout?: Layout;
   engine: Choice;
   engines: Choice[];
   select: (id: string) => void;
@@ -204,6 +208,13 @@ function Cab({
   }
   const locked = !mine || busy || offline || state?.emergency;
   const stopped = state?.speed === 0 && state.target === 0;
+  const track = useCabRoute(
+    engine.id,
+    layout,
+    headers,
+    mine,
+    !!stopped && !state?.reverse && !locked,
+  );
   const [expanded, expand] = useState(false);
   const owner = state && (
     <div className="flex flex-wrap items-center gap-3">
@@ -465,6 +476,7 @@ function Cab({
           units={units}
           functions={functions}
           notice={notice}
+          track={track}
         />
       ) : (
         <>
@@ -505,6 +517,7 @@ function Cab({
                 </div>
                 {drive}
               </div>
+              {track}
               {units}
               {functions}
             </>

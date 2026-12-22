@@ -23,18 +23,25 @@ export function useConnection(enabled: boolean) {
     let socket: WebSocket | undefined,
       stopped = false,
       delay = 1000;
-    let retry: number | undefined,
-      flush: number | undefined,
-      pending: Change | undefined;
+    let retry: number | undefined, flush: number | undefined;
+    // Cab motion often updates throttle and detection together. Avoid
+    // turning those two notifications into a reload of the entire plan.
+    const pending = new Set<Change>();
     function queue(topic: Change) {
       if (document.hidden || stopped) return;
-      pending = pending && pending !== topic ? "all" : topic;
+      pending.add(topic);
       if (flush !== undefined) return;
       flush = window.setTimeout(() => {
-        const change = pending!;
-        pending = undefined;
+        const motionOnly =
+          pending.size === 2 &&
+          pending.has("throttle") &&
+          pending.has("detection");
+        const changes: Change[] =
+          pending.size > 1 && !motionOnly ? ["all"] : [...pending];
+        pending.clear();
         flush = undefined;
-        listeners.forEach((notify) => notify(change));
+        for (const change of changes)
+          listeners.forEach((notify) => notify(change));
       }, 100);
     }
     function disconnected() {

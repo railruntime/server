@@ -61,6 +61,35 @@ paths:
                     reverse: {type: boolean}
                     units: {$ref: '#/components/schemas/Throttle/properties/units'}
         default: {$ref: '#/components/responses/Error'}
+  /api/throttle/place:
+    post:
+      summary: Place the requesting controller's stopped forward cab on a locked simulated route
+      parameters:
+        - {in: query, name: id, required: true, schema: {type: string}, description: Locomotive or consist cab ID}
+        - {in: header, name: X-RailRuntime-Controller, required: true, schema: {type: string, minLength: 16, maxLength: 64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, version, route, action, speed, length]
+              properties:
+                revision: {type: integer, format: int64}
+                version: {type: integer, format: int64}
+                route: {type: string}
+                action: {type: string, enum: [start]}
+                speed: {type: number, minimum: 0.5, maximum: 48, description: Drawing inches per second at 100 percent throttle}
+                length: {type: number, minimum: 1, maximum: 240, description: Train length in drawing inches}
+      responses:
+        '200':
+          description: Updated simulation snapshot with the cab at the entrance
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+        '400': {description: Invalid train or detector configuration}
+        '403': {description: Viewer cannot place a cab}
+        '409': {description: Controller or route unavailable or stale snapshot}
   /api/throttle:
     parameters:
       - {in: query, name: id, required: true, schema: {type: string}, description: "In-service locomotive UUID or consist:<UUID> for a saved consist"}
@@ -1189,11 +1218,13 @@ components:
       properties:
         train:
           type: object
-          description: Present during a test run. Distances use drawing inches.
+          description: Present during a test or cab run. Distances use drawing inches.
           required: [route, speed, length, distance, total, paused]
           properties:
             route: {type: string}
-            speed: {type: number, minimum: 0.5, maximum: 48}
+            cab: {type: string, description: Cab ID for throttle-driven movement only}
+            reverse: {type: boolean, default: false}
+            speed: {type: number, minimum: 0, maximum: 48}
             length: {type: number, minimum: 1, maximum: 240}
             distance: {type: number, description: Front distance from route entrance}
             total: {type: number, description: Track length without the train length}

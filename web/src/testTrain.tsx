@@ -10,6 +10,8 @@ import type { useDetection } from "./blocks";
 import { Button } from "./ui";
 
 export type TrainState = {
+  cab?: string;
+  reverse?: boolean;
   route: string;
   speed: number;
   length: number;
@@ -19,11 +21,13 @@ export type TrainState = {
 };
 
 export function TestTrainControls({
+  cabName,
   monitor,
   route,
   drawing,
   operate,
 }: {
+  cabName?: string;
   monitor: ReturnType<typeof useDetection>;
   route?: NamedRoute;
   drawing: Drawing;
@@ -40,29 +44,39 @@ export function TestTrainControls({
     return (
       <div className="switchBar testTrain">
         <TrainFront size={18} />
-        <strong>Test train · {train.route}</strong>
+        <strong>
+          {cabName ?? "Test train"} · {train.route}
+        </strong>
         <span>
-          {train.paused ? "Paused" : train.speed + " in/s"} · {train.length} in
-          · {percent}%
+          {train.paused
+            ? train.cab
+              ? "Stopped"
+              : "Paused"
+            : (train.reverse ? "Reverse " : "") +
+              Number(train.speed.toFixed(2)) +
+              " in/s"}{" "}
+          · {train.length} in · {percent}%
         </span>
         {operate && (
           <>
-            <Button
-              disabled={monitor.busy}
-              onClick={() =>
-                monitor.run(train.route, train.paused ? "resume" : "pause")
-              }
-            >
-              {train.paused ? <Play size={14} /> : <Pause size={14} />}
-              {train.paused ? "Resume" : "Pause"}
-            </Button>
+            {!train.cab && (
+              <Button
+                disabled={monitor.busy}
+                onClick={() =>
+                  monitor.run(train.route, train.paused ? "resume" : "pause")
+                }
+              >
+                {train.paused ? <Play size={14} /> : <Pause size={14} />}
+                {train.paused ? "Resume" : "Pause"}
+              </Button>
+            )}
             <Button
               variant="danger"
-              disabled={monitor.busy}
+              disabled={monitor.busy || (!!train.cab && !train.paused)}
               onClick={() => {
                 if (
                   confirm(
-                    "Remove the test train? Its occupied sections will become unknown. Restore their readings in Blocks before releasing the route.",
+                    "Remove the simulated train? Its occupied sections will become unknown. Restore their readings in Blocks before releasing the route.",
                   )
                 )
                   void monitor.run(train.route, "remove");
@@ -156,7 +170,10 @@ export function TrainLayer({
         : Math.max(0, Math.min((now - start) / 1000, 1.1));
       const distance = Math.min(
         train.total + train.length,
-        train.distance + elapsed * train.speed,
+        Math.max(
+          0,
+          train.distance + elapsed * train.speed * (train.reverse ? -1 : 1),
+        ),
       );
       el!.setAttribute("stroke-dashoffset", String(train.length - distance));
       if (!fixed && elapsed < 1.1 && distance < train.total + train.length)
@@ -182,7 +199,9 @@ export function TrainLayer({
     <g
       ref={group}
       role="img"
-      aria-label={"Test train on " + train.route}
+      aria-label={
+        (train.cab ? "Cab train on " : "Test train on ") + train.route
+      }
       pointerEvents="none"
       fill="none"
       strokeLinejoin="round"

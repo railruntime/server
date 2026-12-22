@@ -18,6 +18,15 @@ Choose a locomotive or consist, then select **Cab mode**. The cab fills the wind
 
 The emergency stop stays at the top for operators. Scroll down for functions, ownership and consist details. Use **Exit cab** (the inward arrows on narrow screens) or Escape to return to the standard throttle. Switching views keeps the same controller and speed. Use **Approve transfer** to hand off directly, or **Release control** to make the cab available to anyone with driving permission. Hiding the tab still lets the control lease expire.
 
+### Drive on the track plan
+
+1. Save a named route with continuous section coverage. In **Track layout → Blocks**, set the simulated sections to clear.
+2. In **Throttle**, choose a locomotive or consist and **Take control**. Stop in Forward with the emergency latch reset. Select the route and choose **Align and lock** or use an existing lock.
+3. Enter the total train length and the speed at 100% throttle in drawing inches per second. Choose **Place on track**. The first section becomes occupied. The same route controls and map are available in **Cab mode**.
+4. Drive with the normal speed controls. The map follows actual simulated speed including momentum. Stop before reversing. Backing up returns along the same path and disables automatic release for that run. The cab stops at the entrance when backing up, retaining occupancy. Forward travel stops when the rear clears the exit. Release a remaining lock when clear.
+
+Emergency stop, simulated link loss or loss of control stops the train in place. Reclaim the same cab to resume. To abandon the run, stop and use **Remove train** in Dispatcher. This leaves affected readings unknown. Signals remain advisory. The physical map supports one cab-driven or automatic test train at a time. Recorded equipment positions do not change.
+
 ### Drive a consist
 
 1. In **Consists**, add locomotives in front-to-rear order. Cars may be anywhere in the list. Choose **Front** or **Rear** for each locomotive and enter a speed trim from −20% to +20%. Save the consist.
@@ -225,7 +234,7 @@ These simulated readings grant no movement authority. Verify actual occupancy an
 
 Routes sharing a segment, block or turnout conflict automatically. For other conflicts such as a diamond crossing, give both routes the same **Conflict group**. The server does not infer conflicts from crossing lines alone.
 
-Locks are shared during a server run. Restarting the server clears locks and detector readings. Simulated interlocking does not govern throttles, control physical hardware or grant movement authority.
+Locks are shared during a server run. Restarting the server clears locks and detector readings. The route lock protects simulated turnout positions. It does not enforce signal aspects, control physical hardware or grant movement authority.
 
 ### Automatic route release
 

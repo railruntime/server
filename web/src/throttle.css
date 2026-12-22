@@ -116,3 +116,38 @@
 .cabMode .handoff[role="status"] {
   color: #f5f6f1;
 }
+.cabRoute {
+  padding: 12px;
+  margin: 10px 0;
+  border-radius: 7px;
+  font-size: 14px;
+  color: #e7f0ed;
+  background: #223d41;
+  overflow-wrap: anywhere;
+}
+.cabRoute svg {
+  display: block;
+  margin: 8px auto;
+  width: 100%;
+  max-height: clamp(130px, 26vh, 280px);
+}
+.cabPlacement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cabPlacement label {
+  flex: 1 1 85px;
+  min-width: 0;
+}
+.cabPlacement label:first-child {
+  flex: 3 1 180px;
+}
+.cabPlacement :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  color: #193335;
+}

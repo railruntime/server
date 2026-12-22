@@ -561,7 +561,7 @@ function App() {
             )}
             {page === "Throttle" && identity && (
               <Throttle
-                consists={layout?.consists ?? []}
+                layout={layout}
                 equipment={data.equipment}
                 viewer={identity.role === "viewer"}
               />

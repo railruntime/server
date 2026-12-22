@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Place a simulated locomotive or consist on a locked route and drive it from Throttle or Cab Mode.
 - [x] Run a finite-length test train on a locked route to exercise simulated detection, signals and route release.
 - [x] Optionally release simulated routes after ordered or overlapping section occupancy and clearance.
 - [x] Lock simulated routes with conflict groups, detector coverage rules and guarded release.

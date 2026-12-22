@@ -81,6 +81,7 @@ export function useDetection(revision?: number) {
   async function write(
     path: string,
     fields: Record<string, string | boolean | number>,
+    headers?: Record<string, string>,
   ) {
     if (!data || busy || failed || data.revision !== revision) return;
     ++seq.current;
@@ -90,7 +91,8 @@ export function useDetection(revision?: number) {
       const next = await request<Detection>(
         path,
         { revision, version: data.version, ...fields },
-        "PUT",
+        headers ? "POST" : "PUT",
+        headers,
       );
       set((old) =>
         old && old.revision === next.revision && old.version > next.version
@@ -112,6 +114,18 @@ export function useDetection(revision?: number) {
     blocks,
     readings,
     train: snapshot?.train,
+    place: (
+      id: string,
+      headers: Record<string, string>,
+      route: string,
+      length: number,
+      speed: number,
+    ) =>
+      write(
+        "throttle/place?id=" + encodeURIComponent(id),
+        { route, length, speed, action: "start" },
+        headers,
+      ),
     run: (
       route: string,
       action: "start" | "pause" | "resume" | "remove",
@@ -278,7 +292,10 @@ export function BlockPanel({
       </div>
       <h2>Simulated detection</h2>
       {trainRoute && (
-        <p>Test train on {trainRoute.name} controls its block readings.</p>
+        <p>
+          {monitor.train?.cab ? "Cab train" : "Test train"} on {trainRoute.name}{" "}
+          controls its block readings.
+        </p>
       )}
       <p>
         {revision === undefined
