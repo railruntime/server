@@ -67,4 +67,7 @@ var bench string
 //go:embed 021_function_templates.sql
 var templates string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates
+//go:embed 022_driving_templates.sql
+var drivingTemplates string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates + drivingTemplates

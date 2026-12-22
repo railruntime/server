@@ -31,16 +31,19 @@ const slotLabels = [
   "Accessory 2",
 ];
 export function ProfileEditor({
+  controlled,
   profile,
   disabled,
   save,
 }: {
+  controlled?: [FunctionSetting[], (p: FunctionSetting[]) => void];
   profile: FunctionSetting[];
   disabled: boolean;
   save: (p: FunctionSetting[]) => Promise<boolean>;
 }) {
   const form = useRef<HTMLFormElement>(null);
-  const [draft, edit] = useState(profile);
+  const local = useState(profile);
+  const [draft, edit] = controlled ?? local;
   const [failed, fail] = useState(false);
   function update(index: number, changes: Partial<FunctionSetting>) {
     fail(false);

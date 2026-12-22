@@ -48,6 +48,18 @@ An operator viewing an individual member can emergency-stop its active consist. 
 
 ### Tune a locomotive
 
+### Shared driving templates
+
+1. In **Throttle → Layout simulator**, select a single locomotive, take control and open **Simulator settings**.
+2. Adjust the performance and function editors. To start from a combination, preview one under **Locomotive presets and saved performance** and choose **Copy to editor**. Default, Steam, Diesel switcher, Road diesel and Passenger are built in. Both diesels use the Diesel function layout.
+3. Open **Save or manage driving templates**. Choose **Performance only** to capture speed limit, momentum, acceleration and braking. Choose **Locomotive preset** to include all eight function slots too. Name the template and choose **Save new template**. The library captures the current editor values, including unsaved changes. Saving a template does not operate or reconfigure the locomotive.
+4. To apply both editor drafts to this locomotive, stop and choose **Save functions and performance**. This clears function outputs. The individual save buttons still work separately. A performance-only copy leaves function edits intact.
+5. In **Roster**, choose a **Locomotive preset** for a complete setup, or leave **Separate settings** selected and pick a shared entry under **Performance preset**. Review channel assignments before saving. Release the layout cab or consist first. Replacing functions also requires any bound simulator to be idle and connected.
+
+For example, save a 35% limit and gradual braking as “Yard service” to reuse across engines with different lights. Combine those values with a diesel’s ditch lights and horn in “Yard diesel” for a one-selection setup.
+
+Administrators and operators share the library. Select a custom entry, copy it into the editors, revise it, then choose **Replace with editor settings**. The name can change. To switch between performance-only and combined, save a new entry. Refresh after a revision conflict. Replacing or deleting a template leaves previously configured locomotives unchanged.
+
 ### Performance presets
 
 In **Roster → Add equipment** or **Edit equipment**, choose **Locomotive** and select a performance preset independently of the function template. For example, pair Diesel lights and sounds with Diesel switcher handling for yard work. The preview estimates the time from rest to the limit and from that speed to a normal stop.

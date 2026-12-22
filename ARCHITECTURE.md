@@ -219,6 +219,12 @@ The server supplies four read-only presets without database seeding. Migration 0
 
 The server exposes five built-in presets through GET `/api/performance-presets`. Roster writes resolve a stable ID to concrete values in `equipment.throttle_performance`. The layout throttle offers the same values as editable drafts. Future preset adjustments leave existing copies unchanged. An omitted choice preserves that part of the configuration. The roster can update both settings in one transaction, with the same stale-write protection and idle layout check for either. A performance-only edit leaves the decoder profile and its fingerprint unchanged and requires no connected decoder. These values model layout movement only.
 
+## Shared driving templates
+
+Migration 022 stores named performance snapshots in `driving_template`, with a nullable eight-slot profile for combined presets. This keeps the existing function-only library and its clients independent. The driving library uses case-insensitive names, immutable template kinds and revision-checked replacement and deletion. Built-in combinations are derived from the two built-in catalogs and require no seed rows.
+
+Roster saves lock the selected shared revision and copy concrete values. A combined preset excludes individual selectors and passes the same version, idle and binding checks as a function replacement. The layout throttle copies values into drafts and submits both in one configure command. The existing decoder bridge synchronizes only the function portion. Library edits have no live control effects.
+
 ## Function profile synchronization
 
 Both throttle editors share the existing PostgreSQL equipment profile. Editing through the decoder requires a stopped or unowned simulator, a matching binding and profile fingerprint, and an idle layout cab. The server updates its cached layout profile after the database commits. Each device worker compares the signed applied fingerprint with the roster identity and normalized settings, then sends an expiring signed profile if needed. The simulator checks the control revision and actual demand before installing the configuration. The handheld publishes labels only after C++ confirmation. Function commands require a matching profile and fresh telemetry. Profile installation changes no motion ticket or supervision deadline.

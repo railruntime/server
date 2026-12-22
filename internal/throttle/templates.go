@@ -34,3 +34,29 @@ func Presets() []Template {
 		{Name: "Passenger", Profile: passenger},
 	}
 }
+
+// A driving template with slots is a combined locomotive preset.
+type DrivingTemplate struct {
+	ID          string      `json:"id,omitempty"`
+	Revision    int         `json:"revision,omitempty"`
+	Name        string      `json:"name"`
+	Performance Performance `json:"performance"`
+	Profile     Profile     `json:"profile,omitempty"`
+}
+
+func LocomotivePresets() []DrivingTemplate {
+	var out []DrivingTemplate
+	for _, drive := range PerformancePresets() {
+		name := drive.Name
+		if drive.ID == "switcher" || drive.ID == "diesel" {
+			name = "Diesel"
+		}
+		for _, f := range Presets() {
+			if f.Name == name {
+				out = append(out, DrivingTemplate{ID: "preset:" + drive.ID, Name: drive.Name, Performance: drive.Performance, Profile: f.Profile})
+				break
+			}
+		}
+	}
+	return out
+}

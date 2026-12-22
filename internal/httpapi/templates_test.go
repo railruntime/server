@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -37,6 +38,78 @@ func TestFunctionTemplates(t *testing.T) {
 	call(admin, "POST", "accounts", `{"username":"casey","role":"operator","password":"a-test-password-only"}`, 201)
 	const credentials = `{"username":"casey","password":"a-test-password-only"}`
 	op := login(credentials)
+	const drives = "driving-templates"
+	driving := func() []throttle.DrivingTemplate {
+		return parse[[]throttle.DrivingTemplate](t, call(op, "GET", drives, "", 200).Body.Bytes())
+	}
+	defaults := driving()
+	if len(defaults) != 5 {
+		t.Fatal(defaults)
+	}
+	for _, d := range defaults {
+		if d.Profile.Validate() != nil || d.Performance.Validate() != nil {
+			t.Fatal(d)
+		}
+	}
+	write := func(method string, d throttle.DrivingTemplate, status int) throttle.DrivingTemplate {
+		data, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := call(op, method, drives, string(data), status)
+		if status >= 400 || method == "DELETE" {
+			return throttle.DrivingTemplate{}
+		}
+		return parse[throttle.DrivingTemplate](t, w.Body.Bytes())
+	}
+	write("DELETE", defaults[0], 400)
+	write("POST", throttle.DrivingTemplate{Name: "Invalid"}, 400)
+	write("POST", throttle.DrivingTemplate{Name: "Broken slots", Performance: throttle.DefaultPerformance(), Profile: throttle.DefaultProfile()[:7]}, 400)
+	write("POST", throttle.DrivingTemplate{Name: "Steam", Performance: throttle.DefaultPerformance()}, 409)
+	customDrive := throttle.DrivingTemplate{Name: "Slow yard", Performance: throttle.Performance{Maximum: 31, Acceleration: 4, Braking: 22, Momentum: true}}
+	yard := write("POST", customDrive, 201)
+	write("POST", customDrive, 409)
+	customDrive.Name = "Local 17"
+	customDrive.Profile = throttle.DefaultProfile()
+	customDrive.Profile[0].Label = "Lantern"
+	combined := write("POST", customDrive, 201)
+	if len(driving()) != 7 {
+		t.Fatal(driving())
+	}
+	create := func(fields string, status int) roster.Equipment {
+		w := call(op, "POST", "equipment", `{"kind":"Locomotive","roadNumber":"17",`+fields+"}", status)
+		if status != 201 {
+			return roster.Equipment{}
+		}
+		return parse[roster.Equipment](t, w.Body.Bytes())
+	}
+	create(`"locomotivePreset":"preset:diesel","functionTemplate":"preset:Steam"`, 400)
+	create(`"locomotivePreset":"`+yard.ID+`:1"`, 400)
+	create(`"performancePreset":"`+combined.ID+`:1"`, 400)
+	create(`"locomotivePreset":"preset:passenger"`, 201)
+	engine := create(`"locomotivePreset":"`+combined.ID+`:1"`, 201)
+	create(`"performancePreset":"`+yard.ID+`:1","functionTemplate":"preset:Steam"`, 201)
+	yard.Performance.Maximum = 34
+	write("PUT", yard, 200)
+	write("DELETE", yard, 409)
+	create(`"performancePreset":"`+yard.ID+`:1"`, 409)
+	wrongKind := combined
+	wrongKind.Profile = nil
+	write("PUT", wrongKind, 409)
+	combined.Profile[0].Label = "New light"
+	newer := write("PUT", combined, 200)
+	write("PUT", combined, 409)
+	write("DELETE", newer, 200)
+	create(`"locomotivePreset":"`+combined.ID+`:2"`, 409)
+	var slots throttle.Profile
+	var perf throttle.Performance
+	if err := db.QueryRow(t.Context(), "SELECT throttle_profile,throttle_performance FROM equipment WHERE id=$1", engine.ID).Scan(&slots, &perf); err != nil || slots[0].Label != "Lantern" || perf.Maximum != 31 {
+		t.Fatal(err, slots, perf)
+	}
+	call(op, "PUT", "equipment/"+engine.ID, fmt.Sprintf(`{"kind":"Locomotive","roadNumber":"17","performancePreset":"%s:2","profileVersion":%q}`, yard.ID, engine.ProfileVersion), 200)
+	if err := db.QueryRow(t.Context(), "SELECT throttle_profile,throttle_performance FROM equipment WHERE id=$1", engine.ID).Scan(&slots, &perf); err != nil || slots[0].Label != "Lantern" || perf.Maximum != 34 {
+		t.Fatal(err, slots, perf)
+	}
 	const library = "function-templates"
 	templates := func(c *http.Cookie) []throttle.Template {
 		return parse[[]throttle.Template](t, call(c, "GET", library, "", 200).Body.Bytes())
@@ -82,6 +155,9 @@ func TestFunctionTemplates(t *testing.T) {
 	app = start()
 	admin = login(`{"password":"railruntime-test-only"}`)
 	op = login(credentials)
+	if len(driving()) != 6 {
+		t.Fatal("custom driving template lost on restart")
+	}
 	catalog := templates(op)
 	if len(catalog) != 5 || catalog[4].Revision != 2 || catalog[4].Profile[0].Label != "Front lamp" || catalog[2].Profile[0].Label != "Headlight" {
 		t.Fatal(catalog)

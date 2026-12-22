@@ -60,17 +60,23 @@ export function PerformanceSummary({ value: p }: { value: Performance }) {
   );
 }
 
-export function RosterPerformance({ editing }: { editing: boolean }) {
+export function RosterPerformance({
+  editing,
+  shared,
+}: {
+  editing: boolean;
+  shared: Preset[];
+}) {
   const { items, error } = usePresets();
   const [selection, choose] = useState("");
-  const p = items.find((t) => t.id === selection)?.performance;
+  const p = [...items, ...shared].find((t) => t.id === selection)?.performance;
   return (
     <div className="wide min-w-0">
       <label>
         Performance preset
         <select
           name="performancePreset"
-          value={selection}
+          value={p ? selection : ""}
           onChange={(e) => choose(e.target.value)}
         >
           <option value="">
@@ -85,6 +91,15 @@ export function RosterPerformance({ editing }: { editing: boolean }) {
                 {t.name} · {t.performance.maximum}% limit
               </option>
             ))}
+          {shared.length > 0 && (
+            <optgroup label="Shared performance">
+              {shared.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} · {t.performance.maximum}% limit
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       </label>
       {error}

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { LiveOperations } from "./liveOperations";
-import { RosterPerformance } from "./performancePresets";
-import { RosterTemplate } from "./functionTemplates";
+import { RosterDriving } from "./drivingTemplates";
 import { Throttle } from "./throttle";
 import { useChanges, useConnection } from "./live";
 import { Button, PageHeading } from "./ui";
@@ -126,8 +125,7 @@ function EquipmentFields({ item }: { item?: Equipment }) {
               value={item.profileVersion}
             />
           )}
-          <RosterTemplate editing={!!item} />
-          <RosterPerformance editing={!!item} />
+          <RosterDriving editing={!!item} />
         </>
       )}
       <details className="details" open={Boolean(item)}>

@@ -1,3 +1,4 @@
+import { DrivingLibrary } from "./drivingTemplates";
 import {
   PerformancePicker,
   PerformanceSummary,
@@ -564,20 +565,13 @@ function Cab({
           <details>
             <summary>Simulator settings</summary>
             {!state.units && (
-              <>
-                <PerformanceEditor
-                  key={engine.id + JSON.stringify(state.performance)}
-                  value={state.performance}
-                  disabled={!!locked || !stopped}
-                  save={(performance) => send("configure", { performance })}
-                />
-                <ProfileEditor
-                  key={engine.id + JSON.stringify(state.profile)}
-                  profile={state.profile}
-                  disabled={!!locked || !stopped}
-                  save={(profile) => send("configure", { profile })}
-                />
-              </>
+              <DrivingEditor
+                key={engine.id}
+                value={state.performance}
+                profile={state.profile}
+                disabled={!!locked || !stopped}
+                save={(fields) => send("configure", fields)}
+              />
             )}
             <Button disabled={busy} onClick={() => send("disconnect")}>
               Simulate link loss
@@ -589,16 +583,80 @@ function Cab({
   );
 }
 
+function DrivingEditor({
+  value,
+  profile,
+  disabled,
+  save,
+}: {
+  value: Performance;
+  profile: FunctionSetting[];
+  disabled: boolean;
+  save: (patch: {
+    performance?: Performance;
+    profile?: FunctionSetting[];
+  }) => Promise<boolean>;
+}) {
+  const [performanceDraft, change] = useState<Performance>();
+  const [functionDraft, edit] = useState<FunctionSetting[]>();
+  const performance = performanceDraft ?? value;
+  const slots = functionDraft ?? profile;
+  const dirty =
+    JSON.stringify([performance, slots]) !== JSON.stringify([value, profile]);
+  return (
+    <>
+      <DrivingLibrary
+        draft={{ performance, profile: slots }}
+        dirty={dirty}
+        disabled={disabled}
+        copy={(p, f) => {
+          change(p);
+          if (f) edit(f);
+        }}
+        apply={async () => {
+          if (!(await save({ performance, profile: slots }))) return false;
+          change(undefined);
+          edit(undefined);
+          return true;
+        }}
+      />
+      <PerformanceEditor
+        value={value}
+        draft={performance}
+        set={change}
+        disabled={disabled}
+        save={async (p) => {
+          if (!(await save({ performance: p }))) return false;
+          change(undefined);
+          return true;
+        }}
+      />
+      <ProfileEditor
+        profile={profile}
+        controlled={[slots, edit]}
+        disabled={disabled}
+        save={async (f) => {
+          if (!(await save({ profile: f }))) return false;
+          edit(undefined);
+          return true;
+        }}
+      />
+    </>
+  );
+}
 function PerformanceEditor({
+  draft,
+  set,
   value,
   disabled,
   save,
 }: {
   value: Performance;
+  draft: Performance;
+  set: (p: Performance) => void;
   disabled: boolean;
   save: (p: Performance) => Promise<boolean>;
 }) {
-  const [draft, set] = useState(value);
   const dirty = JSON.stringify(value) !== JSON.stringify(draft);
   const valid = [draft.maximum, draft.acceleration, draft.braking].every(
     (n) => Number.isInteger(n) && n >= 1 && n <= 100,

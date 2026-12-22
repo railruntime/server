@@ -227,7 +227,11 @@ function TemplateOptions({ items }: { items: Template[] }) {
     </>
   );
 }
-function TemplatePreview({ selected }: { selected: Template }) {
+export function TemplatePreview({
+  selected,
+}: {
+  selected: Pick<Template, "profile">;
+}) {
   return (
     <>
       {" "}

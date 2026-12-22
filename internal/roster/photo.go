@@ -10,6 +10,7 @@ import (
 
 // A missing photo keeps the current image. An explicit empty value removes it.
 type Input struct {
+	LocomotivePreset  string `json:"locomotivePreset,omitempty"`
 	PerformancePreset string `json:"performancePreset,omitempty"`
 	FunctionTemplate  string `json:"functionTemplate,omitempty"`
 	ProfileVersion    string `json:"profileVersion,omitempty"`

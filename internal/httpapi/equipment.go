@@ -64,30 +64,17 @@ func (s *Server) saveEquipment(store roster.Store, w http.ResponseWriter, r *htt
 		return
 	}
 	id := r.PathValue("id")
-	apply := in.FunctionTemplate != "" || in.PerformancePreset != ""
+	apply := in.FunctionTemplate != "" || in.PerformancePreset != "" || in.LocomotivePreset != ""
+	if in.LocomotivePreset != "" && (in.FunctionTemplate != "" || in.PerformancePreset != "") {
+		send(w, 400, "Choose a locomotive preset or separate settings.")
+		return
+	}
 	if apply && item.Kind != "Locomotive" {
 		send(w, 400, "Only locomotives accept function templates or performance presets.")
 		return
 	}
 	var changes throttle.Settings
 	var settings roster.ThrottleUpdate
-	if in.PerformancePreset != "" {
-		for _, preset := range throttle.PerformancePresets() {
-			if preset.ID == in.PerformancePreset {
-				changes.Performance = &preset.Performance
-				break
-			}
-		}
-		if changes.Performance == nil {
-			send(w, 400, "Unknown performance preset.")
-			return
-		}
-		settings.Performance, err = json.Marshal(changes.Performance)
-		if err != nil {
-			result(w, 200, nil, err)
-			return
-		}
-	}
 	ctx := r.Context()
 	tx, err := store.DB.Begin(ctx)
 	if err != nil {
@@ -99,6 +86,31 @@ func (s *Server) saveEquipment(store roster.Store, w http.ResponseWriter, r *htt
 		result(w, 200, nil, err)
 		return
 	}
+	if in.PerformancePreset != "" || in.LocomotivePreset != "" {
+		combined := in.LocomotivePreset != ""
+		ref := in.PerformancePreset
+		if combined {
+			ref = in.LocomotivePreset
+		}
+		changes, err = drivingSettings(ctx, tx, ref, combined)
+		if errors.Is(err, pgx.ErrNoRows) {
+			send(w, 409, "Template changed or removed. Refresh and select it again.")
+			return
+		}
+		if err != nil {
+			result(w, 200, nil, err)
+			return
+		}
+		if err = changes.Performance.Validate(); err != nil {
+			send(w, 400, err.Error())
+			return
+		}
+		settings.Performance, err = json.Marshal(changes.Performance)
+		if err != nil {
+			result(w, 200, nil, err)
+			return
+		}
+	}
 	if in.FunctionTemplate != "" {
 		changes.Profile, err = rosterTemplate(ctx, tx, in.FunctionTemplate)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -109,6 +121,8 @@ func (s *Server) saveEquipment(store roster.Store, w http.ResponseWriter, r *htt
 			result(w, 200, nil, err)
 			return
 		}
+	}
+	if changes.Profile != nil {
 		if err = changes.Profile.Validate(); err != nil {
 			send(w, 400, err.Error())
 			return
@@ -176,4 +190,30 @@ func (s *Server) saveEquipment(store roster.Store, w http.ResponseWriter, r *htt
 		}
 	}
 	result(w, status, item, err)
+}
+
+func drivingSettings(ctx context.Context, tx pgx.Tx, ref string, combined bool) (throttle.Settings, error) {
+	if combined {
+		for _, p := range throttle.LocomotivePresets() {
+			if p.ID == ref {
+				return throttle.Settings{Profile: p.Profile, Performance: &p.Performance}, nil
+			}
+		}
+	} else {
+		for _, p := range throttle.PerformancePresets() {
+			if p.ID == ref {
+				return throttle.Settings{Performance: &p.Performance}, nil
+			}
+		}
+	}
+	var settings throttle.Settings
+	id, revision, ok := strings.Cut(ref, ":")
+	if !ok || id == "" || revision == "" || id == "preset" {
+		return settings, roster.Invalid("Unknown driving preset.")
+	}
+	err := tx.QueryRow(ctx, "SELECT performance,profile FROM driving_template WHERE id::text=$1 AND revision::text=$2 FOR SHARE", id, revision).Scan(&settings.Performance, &settings.Profile)
+	if err == nil && (settings.Performance == nil || combined != (settings.Profile != nil)) {
+		return settings, roster.Invalid("Template does not match the selected settings.")
+	}
+	return settings, err
 }

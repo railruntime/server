@@ -64,7 +64,7 @@ Choose **Throttle → Decoder bench → Edit function profile**. Stop the decode
 
 ### Function templates
 
-In **Roster → Add equipment**, choose **Locomotive**, enter the road number and select a **Function template**. Default uses the original four enabled buttons. Selecting another template previews its enabled functions and outputs. **Save equipment** stores an independent copy. Changing equipment type clears the draft selection.
+In **Roster → Add equipment**, choose **Locomotive** and enter the road number. Choose a [combined locomotive preset](operations.md#shared-driving-templates) or leave **Separate settings** selected and choose a **Function template**. Default uses the original four enabled buttons. Selecting another template previews its enabled functions and outputs. **Save equipment** stores an independent copy. Changing equipment type clears the draft selection.
 
 When editing a locomotive, **Keep current functions** preserves custom settings. Choosing a template (including Default) replaces all eight slots when you save. Release any layout throttle, consist or bound controller first. A bound simulator must be connected, idle and clear of trips. If a library revision changed, choose **Refresh** and reselect it. If another editor changed the locomotive functions, reload the roster. A rejected replacement leaves roster details and functions unchanged.
 

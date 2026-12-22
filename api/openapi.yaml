@@ -84,6 +84,62 @@ paths:
           description: Template removed
         '409': {description: Reserved or duplicate name or a stale template revision}
         default: {$ref: '#/components/responses/Error'}
+  /api/driving-templates:
+    get:
+      summary: List built-in combinations and shared driving templates for operators and administrators
+      responses:
+        '200':
+          description: Read-only combinations followed by shared snapshots. A missing profile denotes performance only.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DrivingTemplate'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Save a shared snapshot without changing a locomotive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DrivingTemplate'}
+      responses:
+        '201':
+          description: Saved template with identity and revision
+        '409': {description: Reserved or duplicate name or a stale template revision}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      summary: Replace or rename without changing template kind at the current revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/DrivingTemplate'}
+                - {type: object, required: [id, revision]}
+      responses:
+        '200':
+          description: Saved template with identity and revision
+        '409': {description: Reserved or duplicate name or a stale template revision}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      summary: Remove a snapshot without changing existing locomotive copies
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, revision]
+              properties:
+                id: {type: string, format: uuid}
+                revision: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Template removed
+        '409': {description: Reserved or duplicate name or a stale template revision}
+        default: {$ref: '#/components/responses/Error'}
   /api/decoder-cabs:
     parameters:
       - in: header
@@ -557,7 +613,8 @@ paths:
               properties:
                 kind: {type: string, minLength: 1, maxLength: 48}
                 roadNumber: {type: string, minLength: 1, maxLength: 32}
-                performancePreset: {type: string, enum: ['', default, steam, switcher, diesel, passenger], description: "Layout simulator only. Omit or use an empty string to preserve existing tuning or use instant response on creation."}
+                locomotivePreset: {type: string, description: "Combined preset: use preset:default, preset:steam, preset:switcher, preset:diesel, preset:passenger or a shared UUID:revision. Cannot be combined with individual selectors."}
+                performancePreset: {type: string, description: "Layout simulator only. Use default, steam, switcher, diesel, passenger or a shared performance-only UUID:revision. Omit or use an empty string to preserve existing tuning or use instant response on creation."}
                 functionTemplate: {type: string, description: "Locomotives only. Use preset:Steam, preset:Diesel, preset:Passenger, preset:Default or the shared template UUID and revision separated by a colon. Empty or omitted uses defaults on creation and preserves functions on edit."}
                 reportingMark: {type: string, maxLength: 16}
                 manufacturer: {type: string, maxLength: 100}
@@ -649,7 +706,8 @@ paths:
                 kind: {type: string, minLength: 1, maxLength: 48}
                 roadNumber: {type: string, minLength: 1, maxLength: 32}
                 profileVersion: {type: string, description: "Required when replacing functions or performance. Echo the equipment profileVersion."}
-                performancePreset: {type: string, enum: ['', default, steam, switcher, diesel, passenger], description: "Layout simulator only. Omit or use an empty string to preserve existing tuning or use instant response on creation."}
+                locomotivePreset: {type: string, description: "Combined preset: use preset:default, preset:steam, preset:switcher, preset:diesel, preset:passenger or a shared UUID:revision. Cannot be combined with individual selectors."}
+                performancePreset: {type: string, description: "Layout simulator only. Use default, steam, switcher, diesel, passenger or a shared performance-only UUID:revision. Omit or use an empty string to preserve existing tuning or use instant response on creation."}
                 functionTemplate: {type: string, description: "Locomotives only. Use preset:Steam, preset:Diesel, preset:Passenger, preset:Default or the shared template UUID and revision separated by a colon. Empty or omitted uses defaults on creation and preserves functions on edit."}
                 reportingMark: {type: string, maxLength: 16}
                 manufacturer: {type: string, maxLength: 100}
@@ -1306,6 +1364,15 @@ components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
+    DrivingTemplate:
+      type: object
+      required: [name, performance]
+      properties:
+        id: {type: string, description: "Built-ins use preset: plus a performance ID. Custom templates use a UUID. Omit on creation."}
+        revision: {type: integer, minimum: 1, description: "Only shared templates have revisions. Omit on creation."}
+        name: {type: string, minLength: 1, maxLength: 48}
+        performance: {$ref: '#/components/schemas/ThrottlePerformance'}
+        profile: {$ref: '#/components/schemas/FunctionProfile'}
     FunctionTemplate:
       type: object
       required: [name, profile]
