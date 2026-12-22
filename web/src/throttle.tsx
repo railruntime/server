@@ -1,6 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
 import {
   Lamp,
+  Cloud,
+  Lightbulb,
+  AudioLines,
+  ToggleLeft,
   Bell,
   Volume2,
   ArrowRight,
@@ -14,6 +18,17 @@ import type { Equipment } from "./main";
 import { label } from "./layoutModel";
 import "./throttle.css";
 
+const slots = [
+  ["light", "Headlight", Lamp],
+  ["bell", "Bell", Bell],
+  ["whistle", "Whistle", Volume2],
+  ["aux", "Cab light", Lightbulb],
+  ["smoke", "Smoke", Cloud],
+  ["sound", "Engine sound", AudioLines],
+  ["accessory1", "Accessory 1", ToggleLeft],
+  ["accessory2", "Accessory 2", ToggleLeft],
+] as const;
+type FunctionSetting = { label: string; enabled: boolean; pulse: boolean };
 type State = {
   revision: number;
   owner: string;
@@ -22,11 +37,8 @@ type State = {
   emergency: boolean;
   speed: number;
   reverse: boolean;
-  light: boolean;
-  bell: boolean;
-  whistle: boolean;
-  aux: boolean;
-  label: string;
+  profile: FunctionSetting[];
+  active: boolean[];
 };
 
 export function Throttle({
@@ -125,9 +137,11 @@ function Cab({
     adjust(undefined);
     try {
       await sync({ action, revision: state?.revision, ...fields });
+      return true;
     } catch (e) {
       report((e as Error).message);
       await refresh();
+      return false;
     } finally {
       pending(false);
     }
@@ -289,24 +303,23 @@ function Cab({
             )}
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {(
-              [
-                ["light", "Headlight", Lamp],
-                ["bell", "Bell", Bell],
-                ["whistle", "Whistle", Volume2],
-                ["aux", state.label, null],
-              ] as const
-            ).map(([action, title, Icon]) => (
-              <Button
-                key={action}
-                aria-pressed={state[action]}
-                disabled={locked}
-                onClick={() => send(action)}
-              >
-                {Icon && <Icon size={17} />}
-                {title}
-              </Button>
-            ))}
+            {slots.map(([action, , Icon], i) => {
+              const f = state.profile[i];
+              return (
+                f.enabled && (
+                  <Button
+                    key={action}
+                    aria-pressed={state.active[i]}
+                    disabled={locked}
+                    title={f.pulse ? "One-second pulse" : "Toggle on or off"}
+                    onClick={() => send(action)}
+                  >
+                    <Icon size={17} />
+                    {f.label}
+                  </Button>
+                )
+              );
+            })}
           </div>
           {mine && (
             <>
@@ -317,29 +330,12 @@ function Cab({
               </p>
               <details>
                 <summary>Simulator settings</summary>
-                <form
-                  className="flex items-end gap-2 my-4 flex-wrap"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void send("configure", {
-                      label: new FormData(e.currentTarget).get("label"),
-                    });
-                  }}
-                >
-                  <label>
-                    Auxiliary function name
-                    <input
-                      key={state.label}
-                      name="label"
-                      maxLength={24}
-                      required
-                      defaultValue={state.label}
-                    />
-                  </label>
-                  <Button type="submit" disabled={locked || !stopped}>
-                    Rename
-                  </Button>
-                </form>
+                <ProfileEditor
+                  key={JSON.stringify(state.profile)}
+                  profile={state.profile}
+                  disabled={!!locked || !stopped}
+                  save={(profile) => send("configure", { profile })}
+                />
                 <Button disabled={busy} onClick={() => send("disconnect")}>
                   Simulate link loss
                 </Button>
@@ -349,5 +345,93 @@ function Cab({
         </>
       )}
     </section>
+  );
+}
+
+function ProfileEditor({
+  profile,
+  disabled,
+  save,
+}: {
+  profile: FunctionSetting[];
+  disabled: boolean;
+  save: (p: FunctionSetting[]) => Promise<boolean>;
+}) {
+  const [draft, edit] = useState(profile);
+  const [failed, fail] = useState(false);
+  function update(index: number, changes: Partial<FunctionSetting>) {
+    fail(false);
+    edit(
+      draft.map((item, i) => (i === index ? { ...item, ...changes } : item)),
+    );
+  }
+  const dirty = JSON.stringify(draft) !== JSON.stringify(profile);
+  return (
+    <form
+      className="my-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!disabled && dirty) fail(!(await save(draft)));
+      }}
+    >
+      <h3>Function profile</h3>
+      <p className="text-sm">
+        Choose the buttons for this locomotive. Toggle stays on until switched
+        off. Pulse runs for one second. Saving turns all functions off.
+      </p>
+      {draft.map((f, i) => {
+        const name = slots[i][1];
+        return (
+          <div key={name} className="functionRow">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={f.enabled}
+                onChange={(e) => update(i, { enabled: e.target.checked })}
+              />
+              {name}
+            </label>
+            <input
+              aria-label={name + " name"}
+              value={f.label}
+              maxLength={24}
+              required
+              onChange={(e) => update(i, { label: e.target.value })}
+            />
+            <select
+              aria-label={name + " mode"}
+              value={f.pulse ? "pulse" : "toggle"}
+              onChange={(e) => update(i, { pulse: e.target.value === "pulse" })}
+            >
+              <option value="toggle">Toggle</option>
+              <option value="pulse">Pulse</option>
+            </select>
+          </div>
+        );
+      })}
+      <div className="flex flex-wrap items-center gap-2 mt-4">
+        <Button type="submit" variant="primary" disabled={!dirty || disabled}>
+          Save profile
+        </Button>
+        <Button
+          disabled={!dirty}
+          onClick={() => {
+            edit(profile);
+            fail(false);
+          }}
+        >
+          Discard edits
+        </Button>
+        <span role="status" className="text-sm">
+          {failed
+            ? "Save failed. Check the message above."
+            : dirty
+              ? disabled
+                ? "Stop and clear any emergency before saving."
+                : "Unsaved changes"
+              : "Current profile"}
+        </span>
+      </div>
+    </form>
   );
 }

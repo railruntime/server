@@ -67,10 +67,11 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [take, release, heartbeat, speed, stop, forward, reverse, bell, light, whistle, aux, configure, emergency, reset, disconnect, connect]
+                  enum: [take, release, heartbeat, speed, stop, forward, reverse, bell, light, whistle, aux, smoke, sound, accessory1, accessory2, configure, emergency, reset, disconnect, connect]
                 revision: {type: integer, minimum: 0, description: Last observed revision except for heartbeat and stop commands}
                 speed: {type: integer, minimum: 0, maximum: 100, description: Required for speed}
-                label: {type: string, maxLength: 24, description: Auxiliary name for configure}
+                profile: {$ref: '#/components/schemas/FunctionProfile'}
+                label: {type: string, maxLength: 24, description: Legacy auxiliary rename when configure omits profile}
       responses:
         '200':
           description: State after command
@@ -888,10 +889,29 @@ components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
+    FunctionProfile:
+      type: array
+      description: Configure all eight slots in order (light, bell, whistle, aux, smoke, sound, accessory1, accessory2). Enabled names must be unique.
+      minItems: 8
+      maxItems: 8
+      items:
+        type: object
+        required: [label, enabled, pulse]
+        properties:
+          label: {type: string, minLength: 1, maxLength: 24}
+          enabled: {type: boolean}
+          pulse: {type: boolean, description: True for one second or false for toggle}
     Throttle:
       type: object
-      required: [revision, owner, mine, connected, emergency, speed, reverse, light, bell, whistle, aux, label]
+      required: [revision, owner, mine, connected, emergency, speed, reverse, light, bell, whistle, aux, label, profile, active]
       properties:
+        profile: {$ref: '#/components/schemas/FunctionProfile'}
+        active:
+          type: array
+          description: Simulated function states in profile order
+          minItems: 8
+          maxItems: 8
+          items: {type: boolean}
         revision: {type: integer}
         owner: {type: string}
         mine: {type: boolean}

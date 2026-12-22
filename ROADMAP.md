@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Save per-locomotive simulator function names, visibility and toggle or pulse behavior.
 - [x] Drive simulated locomotives from a shared browser throttle with exclusive control, stop-and-release handoff, link loss and emergency stop.
 - [x] Inspect the live Dispatcher view, filter by location and crew, and follow order markers to the switching list.
 - [x] Claim and hand off switching jobs, follow pickup and delivery steps and review crew work by session.

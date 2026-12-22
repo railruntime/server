@@ -87,9 +87,11 @@ The handshake compares Origin with the scheme and Host received by Go. A proxy m
 
 ## Browser throttle simulator
 
-The Go server keeps one virtual cab per selected locomotive in memory. PostgreSQL supplies roster eligibility only. Commands and renewals check locomotive type and service status. A failed eligibility check releases the cab. Database outages prevent renewal. Emergency stop on an existing cab bypasses the roster query. There is no hardware transport, physical feedback, position update, consist control or persisted throttle history.
+The Go server keeps one virtual cab per selected locomotive in memory. PostgreSQL supplies roster eligibility and an optional eight-slot JSONB profile on the equipment row. A null profile loads the original four buttons plus four disabled slots. Slot order is part of the browser API and does not assign decoder outputs. Active bits and independent pulse deadlines stay in memory. Commands and renewals check locomotive type and service status. A failed eligibility check releases the cab. Database outages prevent renewal. Emergency stop on an existing cab bypasses the roster query. There is no hardware transport, physical feedback, position update, consist control or persisted throttle history.
 
 A driver is identified by a signed-in session and a random ID generated each time the browser mounts a cab. The ID separates tabs sharing a cookie. Authorization still comes from the session. The simulator serializes changes under a mutex and checks the last observed revision. Heartbeats, a driver's stop and an operator's emergency stop can bypass revision checks. A handoff opens the stopped cab to any eligible operator. There is no reserved recipient.
+
+Only a stopped driver with the emergency latch cleared can save a validated profile. The server reserves the cab during the write, dropping the simulator mutex so other cabs, emergency stops and lease expiry continue. A successful save clears all active bits and publishes a throttle notification. The single server process owns the live profile after first use. Direct database edits require a restart.
 
 A visible driver renews every two seconds. A six-second wall-clock lease expires independently of the economy clock. The server checks deadlines and session revocation on access and every 200 ms. Loss clears speed, functions and ownership. A latched emergency survives release and link restoration within this process. WebSocket notifications prompt fresh reads. Observers also refresh every five seconds. No commands are replayed on reconnect.
 
