@@ -261,3 +261,31 @@ button.control {
     flex: 1;
   }
 }
+
+@media (max-width: 600px) {
+  .rosterTable thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .rosterTable tbody tr {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    padding: 12px;
+    gap: 6px;
+    border-top: 1px solid #ebeae6;
+  }
+  .rosterTable td {
+    border: none;
+    padding: 0;
+    min-width: 0;
+  }
+  .rosterTable td:nth-child(2) {
+    text-align: right;
+  }
+  .rosterTable td:last-child {
+    grid-column: 1 / -1;
+  }
+}

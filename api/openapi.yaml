@@ -15,7 +15,7 @@ paths:
           schema: {type: integer, format: int64, minimum: 1}
         - name: area
           in: query
-          schema: {type: string, enum: [Accounts, Economy, Freight, Layout, Movements, Railroad, Roster]}
+          schema: {type: string, enum: [Accounts, Economy, Freight, Layout, Maintenance, Movements, Railroad, Roster]}
         - name: q
           in: query
           description: Literal case-insensitive search of username, action and subject
@@ -199,6 +199,59 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Equipment'}
         '409': {description: Create a railroad first}
+        default: {$ref: '#/components/responses/Error'}
+  /api/equipment/{id}/maintenance:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Read service history, including records for deleted equipment
+      parameters:
+        - name: before
+          in: query
+          description: Exclusive service revision cursor
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Up to 50 records ordered by descending service revision
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - {$ref: '#/components/schemas/ServiceState'}
+                    - type: object
+                      properties:
+                        label: {type: string}
+                        kind: {type: string}
+                        performed: {type: string, format: date}
+                        notes: {type: string}
+                        recordedBy: {type: string}
+                        recordedAt: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Append work and update availability (operator or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, performed, serviceRevision, outOfService]
+              properties:
+                kind: {type: string, enum: [Inspection, Repair, Service, Status]}
+                performed: {type: string, format: date}
+                notes: {type: string, maxLength: 2000}
+                serviceRevision: {type: integer, format: int64, minimum: 0}
+                outOfService: {type: boolean}
+                inspectionDays: {type: integer, minimum: 0, maximum: 3650, description: Required only for Inspection. Zero clears the reminder.}
+      responses:
+        '201':
+          description: Updated equipment service state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceState'}
+        '409': {description: Stale service revision}
         default: {$ref: '#/components/responses/Error'}
   /api/equipment/{id}:
     parameters:
@@ -916,7 +969,17 @@ components:
         recordedAt:
           type: string
           format: date-time
+    ServiceState:
+      type: object
+      required: [serviceRevision, outOfService, inspectionDays, nextInspection]
+      properties:
+        serviceRevision: {type: integer, format: int64, minimum: 0}
+        outOfService: {type: boolean}
+        inspectionDays: {type: integer, minimum: 0, maximum: 3650}
+        nextInspection: {type: string, description: Calendar date in YYYY-MM-DD format or empty when unscheduled}
     Equipment:
+      allOf:
+        - {$ref: '#/components/schemas/ServiceState'}
       type: object
       required: [id, kind, roadNumber]
       properties:

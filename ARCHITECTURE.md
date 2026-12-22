@@ -49,6 +49,12 @@ Migration 011 stores named accounts with a random 16-byte salt and PBKDF2-HMAC-S
 
 Credential checks and account edits serialize within one process. An edit invalidates that account's sessions and WebSockets. Requests already admitted can finish. Usernames cannot be renamed or reused through the API. Each manual movement stores the username in the same transaction as its position change. All members of a consist move receive the same attribution. A blank value preserves unattributed history. See Activity for the wider change history.
 
+## Equipment maintenance
+
+Migration 013 adds a separate service revision and current inspection schedule to equipment. Each service write locks the simulation row before the equipment row to serialize changes against freight generation. The current state, immutable service snapshot and admin activity entry commit together. Movement revisions and simulated time remain independent. A stale service revision returns 409. Dates use calendar arithmetic without timestamp conversion.
+
+New consist members must be in service. Assembly locks equipment before checking membership, allowing out-of-service members to remain in an existing consist or be removed. Freight generation excludes unavailable cars for both manual and automatic planning. Recording existing operations remains possible. No hardware commands are involved.
+
 ## Activity
 
 Migration 012 adds an admin-only activity feed. The Go activity package sets a transaction-local actor before a write, so pooled connections cannot pass the previous username to another request. Background processing uses the reserved `@system` label. Database triggers copy specific display fields on inserts, updates and deletes. Manual clock commands add an explicit entry in their transaction. If recording fails, the change rolls back. This includes worker-generated freight assignments.

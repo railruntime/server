@@ -17,6 +17,7 @@ const areas = [
   "Economy",
   "Freight",
   "Layout",
+  "Maintenance",
   "Movements",
   "Railroad",
   "Roster",

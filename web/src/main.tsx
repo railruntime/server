@@ -1,5 +1,11 @@
 import { useChanges, useConnection } from "./live";
 import { Button, PageHeading } from "./ui";
+import {
+  Maintenance,
+  ServiceSummary,
+  due,
+  type ServiceState,
+} from "./maintenance";
 import { Activity } from "./activity";
 import { Overview } from "./overview";
 import { useState, useEffect, useRef } from "react";
@@ -7,6 +13,7 @@ import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
   Plus,
+  Wrench,
   Pencil,
   Trash2,
   TrainFront,
@@ -30,7 +37,7 @@ import { Accounts, type Identity } from "./accounts";
 import { Navigation, usePage, navigate, canVisit } from "./navigation";
 import "./theme.css";
 
-export type Equipment = {
+export type Equipment = ServiceState & {
   photoVersion: string;
   id: string;
   kind: string;
@@ -199,6 +206,12 @@ function App() {
   const [saving, setSaving] = useState(false);
   const [editor, setEditor] = useState<"new" | Equipment>();
   const editing = editor === "new" ? undefined : editor;
+  const [serviceID, setServiceID] = useState("");
+  const [serviceFilter, setServiceFilter] = useState("");
+  const serviceItem = data?.equipment.find((e) => e.id === serviceID);
+  useEffect(() => {
+    if (page !== "Roster") setServiceID("");
+  }, [page]);
   const [filterKind, setFilterKind] = useState("");
   const opener = useRef<HTMLButtonElement | null>(null);
   function openEditor(button: HTMLButtonElement, item: "new" | Equipment) {
@@ -217,9 +230,11 @@ function App() {
     function reset() {
       setData(undefined);
       setLogin(true);
+      setServiceID("");
       setIdentity(undefined);
       setEditor(undefined);
       setFilterKind("");
+      setServiceFilter("");
       setError("");
       setSearch("");
     }
@@ -308,6 +323,8 @@ function App() {
     data?.equipment.filter(
       (e) =>
         (!filterKind || e.kind === filterKind) &&
+        (!serviceFilter ||
+          (serviceFilter === "due" ? due(e) : e.outOfService)) &&
         [
           e.kind,
           e.reportingMark,
@@ -331,7 +348,7 @@ function App() {
           [item.kind, item.reportingMark].filter(Boolean).join(" ") +
           " " +
           item.roadNumber +
-          " from the roster? Movement history will remain. This cannot be undone.",
+          " from the roster? Movement and maintenance history will remain. This cannot be undone.",
       )
     )
       return;
@@ -349,6 +366,7 @@ function App() {
         !data.equipment.some((e) => e.id !== item.id && e.kind === filterKind)
       )
         setFilterKind("");
+      setServiceFilter("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not delete equipment.");
     } finally {
@@ -385,6 +403,7 @@ function App() {
         });
         closeEditor();
         setFilterKind("");
+        setServiceFilter("");
         setSearch("");
       } else if (railroad) {
         const item = await request<Equipment>("equipment", body);
@@ -392,6 +411,7 @@ function App() {
         setSearch("");
         closeEditor();
         setFilterKind("");
+        setServiceFilter("");
       } else {
         const created = await request<Railroad>("railroad", body);
         setData({ ...data, railroad: created });
@@ -594,6 +614,28 @@ function App() {
                 showLayout={() => navigate("Track layout")}
               />
             )}
+            {page === "Roster" && serviceItem && (
+              <Maintenance
+                key={serviceItem.id}
+                item={serviceItem}
+                close={() => setServiceID("")}
+                saved={(state) => {
+                  ++rosterRead.current;
+                  setData(
+                    (prev) =>
+                      prev && {
+                        ...prev,
+                        equipment: prev.equipment.map((e) =>
+                          e.id === serviceItem.id &&
+                          e.serviceRevision <= state.serviceRevision
+                            ? { ...e, ...state }
+                            : e,
+                        ),
+                      },
+                  );
+                }}
+              />
+            )}
             <div hidden={page !== "Roster"}>
               <PageHeading title="Equipment roster">
                 <Button
@@ -646,6 +688,15 @@ function App() {
                         <option key={kind}>{kind}</option>
                       ))}
                   </select>
+                  <select
+                    aria-label="Filter by maintenance"
+                    value={serviceFilter}
+                    onChange={(e) => setServiceFilter(e.target.value)}
+                  >
+                    <option value="">All service statuses</option>
+                    <option value="out">Out of service</option>
+                    <option value="due">Inspection due</option>
+                  </select>
                   <label className="search">
                     <Search size={17} />
                     <input
@@ -656,11 +707,12 @@ function App() {
                       onChange={(e) => setSearch(e.target.value)}
                     />
                   </label>
-                  {(filterKind || search) && (
+                  {(filterKind || serviceFilter || search) && (
                     <Button
                       onClick={() => {
                         setSearch("");
                         setFilterKind("");
+                        setServiceFilter("");
                       }}
                     >
                       Clear filters
@@ -668,7 +720,7 @@ function App() {
                   )}
                 </div>
                 {rows.length ? (
-                  <table>
+                  <table className="rosterTable">
                     <thead>
                       <tr>
                         <th>Equipment type</th>
@@ -709,6 +761,7 @@ function App() {
                                 .filter(Boolean)
                                 .join(" · ")}
                             </div>
+                            <ServiceSummary item={e} />
                             {e.notes && (
                               <details className="notes">
                                 <summary>Notes</summary>
@@ -751,6 +804,19 @@ function App() {
                                 )}
                               </div>
                               <div className="actions">
+                                <Button
+                                  title="Maintenance"
+                                  aria-label={
+                                    "Maintenance for " +
+                                    e.kind +
+                                    " " +
+                                    e.roadNumber
+                                  }
+                                  disabled={saving || !!editor}
+                                  onClick={() => setServiceID(e.id)}
+                                >
+                                  <Wrench size={17} />
+                                </Button>
                                 <Button
                                   disabled={saving || !!editor}
                                   aria-label={

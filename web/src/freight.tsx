@@ -79,7 +79,9 @@ export function Freight({
   );
   const carName = (id: string) => {
     const e = equipment.find((e) => e.id === id);
-    return e ? label(e) : "Unknown car";
+    return e
+      ? label(e) + (e.outOfService ? " · Out of service" : "")
+      : "Unknown car";
   };
   const commodity = (id: string) => layout.commodities.find((c) => c.id === id);
   async function load() {
@@ -315,7 +317,7 @@ export function Freight({
                           value={e.id}
                           disabled={assigned(e.id)}
                         >
-                          {label(e)} · {e.id.slice(0, 6)}
+                          {carName(e.id)} · {e.id.slice(0, 6)}
                           {assigned(e.id) ? " · Assigned" : ""}
                         </option>
                       ))}

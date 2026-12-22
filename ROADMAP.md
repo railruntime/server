@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Record inspections, repairs and service history. Filter due and out-of-service equipment and exclude unavailable stock from new assignments.
 - [x] Search saved changes by actor, action or subject and filter by area from the admin Activity screen.
 - [x] Manage named local operators and viewers, revoke sessions and attribute individual and consist moves.
 - [x] Refresh signed-in browsers after local changes and simulation ticks, including recovery after disconnects.

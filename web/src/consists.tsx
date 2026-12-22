@@ -22,13 +22,16 @@ export function Consists({ layout, equipment, refresh }: Props) {
   const place = (id: string) => locationName(layout, positions.get(id) ?? "");
   const describe = (id: string) => {
     const item = items.get(id);
-    return item ? label(item) : "Missing equipment";
+    return item
+      ? label(item) + (item.outOfService ? " · Out of service" : "")
+      : "Missing equipment";
   };
   const assigned = new Set(
     layout.consists.filter((c) => c.id !== draft?.id).flatMap((c) => c.members),
   );
   const available = equipment.filter(
-    (e) => !assigned.has(e.id) && !draft?.members.includes(e.id),
+    (e) =>
+      !e.outOfService && !assigned.has(e.id) && !draft?.members.includes(e.id),
   );
   function edit(train?: Consist) {
     setDraft(train);
@@ -208,7 +211,7 @@ export function Consists({ layout, equipment, refresh }: Props) {
           {!available.length && (
             <p>
               {equipment.length
-                ? "All equipment is assigned. Detach a member to start another consist."
+                ? "No unassigned equipment is in service."
                 : "Add equipment to the roster to create your first consist."}
             </p>
           )}

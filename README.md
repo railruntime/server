@@ -14,6 +14,16 @@ Expand **Equipment details & photo** to add optional reporting marks, manufactur
 
 Attach one JPEG or PNG per item (5 MiB and 16 megapixels maximum). Select a thumbnail to see the full image. Edit to replace or remove it. PostgreSQL stores the original file including its metadata. Deleting the equipment also removes its photo.
 
+## Equipment maintenance
+
+Open **Roster** and select the wrench beside an item. Record an **Inspection**, **Repair**, routine **Service** or **Status change**. Choose the date of the work and the current service status. Add notes before saving. The newest entry appears first and includes the signed-in username. Records are append-only. Add another entry to correct a mistake.
+
+An inspection sets the next due date using the work date plus 0–3650 real calendar days. Zero turns reminders off. The last inspection entered sets the schedule, even if you backdate it. Other work preserves that schedule. Use **Inspection due** to find items due today or earlier on your device, or **Out of service** to find unavailable equipment. A due reminder alone leaves availability unchanged.
+
+Out-of-service equipment cannot receive new freight orders or join another consist. Review existing orders and memberships separately. The software keeps them in place and still accepts manual position records. These settings are for planning and provide no physical lockout.
+
+Service history survives renumbering and equipment deletion. After deletion it is available through `GET /api/equipment/{id}/maintenance` using the original equipment UUID. The service notes are readable by signed-in users through the API. Activity shows the work type, equipment and status without the notes.
+
 ## Local accounts
 
 Sign in as **admin** using the existing `RAILRUNTIME_PASSWORD`. Create the railroad, then open **Settings → Local accounts → Add account**. Choose a unique username and password for each person. Keep the HTTP service on loopback and use an SSH tunnel for remote access. The UI files and health check are public.
