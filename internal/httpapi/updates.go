@@ -62,6 +62,8 @@ func (s *Server) mutation(app http.Handler, w http.ResponseWriter, r *http.Reque
 		s.simulator.InvalidateConsist(id)
 	}
 	switch {
+	case r.URL.Path == "/api/layout/trace":
+		return // A read-only preview of an unsaved drawing.
 	case r.URL.Path == "/api/layout/plan":
 		s.publish("plan")
 	case strings.HasPrefix(r.URL.Path, "/api/economy/"):

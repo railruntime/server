@@ -54,4 +54,22 @@ func TestPhysicalPlan(t *testing.T) {
 	if len(read().Drawing.Segments) != 1 {
 		t.Fatal("location deletion removed track")
 	}
+	p = read()
+	b := p.Drawing.Segments[0].B
+	p.Drawing.Segments = append(p.Drawing.Segments, layout.Segment{Kind: "straight", A: b, B: layout.Point{X: 80, Y: 2}}, layout.Segment{Kind: "straight", A: b, B: layout.Point{X: 70, Y: 20}})
+	p.Drawing.Turnouts = []layout.Turnout{{Name: "J1", Common: 1, Through: 2, Branch: 4, Position: "reverse"}}
+	put(200)
+	stored := read()
+	start := 0
+	payload, err := json.Marshal(layout.TraceRequest{Drawing: stored.Drawing, Start: &start})
+	if err != nil {
+		t.Fatal(err)
+	}
+	trace := parse[layout.Trace](t, check(t, h, "layout/trace", string(payload), 200))
+	if len(trace.Segments) != 2 || trace.Segments[1] != 2 || trace.Reason != "end" || read().Revision != stored.Revision {
+		t.Fatal(trace)
+	}
+	p = stored
+	p.Drawing.Turnouts[0].Branch = 3
+	put(400)
 }

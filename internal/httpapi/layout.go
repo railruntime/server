@@ -7,6 +7,14 @@ import (
 )
 
 func layoutRoutes(m *http.ServeMux, s layout.Store) {
+	m.HandleFunc("POST /api/layout/trace", func(w http.ResponseWriter, r *http.Request) {
+		var in layout.TraceRequest
+		if !decode(w, r, &in) {
+			return
+		}
+		v, err := in.Trace()
+		result(w, 200, v, err)
+	})
 	m.HandleFunc("GET /api/layout/plan", func(w http.ResponseWriter, r *http.Request) {
 		v, err := s.ReadPlan(r.Context())
 		result(w, 200, v, err)

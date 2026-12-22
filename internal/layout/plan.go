@@ -19,6 +19,7 @@ type Segment struct {
 	Control *Point `json:"control,omitempty"`
 }
 type Drawing struct {
+	Turnouts []Turnout        `json:"turnouts,omitempty"`
 	Width    float64          `json:"width"`
 	Height   float64          `json:"height"`
 	Grid     float64          `json:"grid"`
@@ -35,6 +36,13 @@ type Plan struct {
 }
 
 func (d Drawing) validate() error {
+	if err := d.validateGeometry(); err != nil {
+		return err
+	}
+	_, err := d.topology()
+	return err
+}
+func (d Drawing) validateGeometry() error {
 	if d.Width < 1 || d.Width > 5000 || d.Height < 1 || d.Height > 5000 || d.Grid < 0.25 || d.Grid > 5000 || d.Opacity < 0 || d.Opacity > 100 || d.Scale < 1 || d.Scale > 1000 || d.Offset.X < -5000 || d.Offset.X > 5000 || d.Offset.Y < -5000 || d.Offset.Y > 5000 {
 		return Invalid("Check plan dimensions, grid and background settings.")
 	}
