@@ -8,6 +8,10 @@ After setup, the root address opens **Overview**. Use the sidebar on desktop or 
 
 Overview reads separate endpoints that can reflect slightly different moments. If a refresh fails, the previous snapshot stays visible with a warning. Select **Refresh** to retry.
 
+Open **Operations → Throttle** and choose an in-service locomotive. This is a software simulator. It never drives hardware, consumes inventory or moves roster markers. Viewers can watch. Operators and administrators can take control, apply a target speed or step by five percentage points, change direction at zero, switch lights and bell, and sound a one-second whistle. Under **Simulator settings**, rename the auxiliary switch while stopped or simulate a link failure. Each locomotive's settings and controls reset on server restart.
+
+To hand off, stop and release control, then have the other operator take it. Any operator or administrator can latch an emergency stop for the selected locomotive. The driver must reset it and select a speed again. A simulated link failure stops and releases immediately. Reconnect and take control again to continue. Closing or hiding the controlling tab stops renewals. Control expires six seconds after the last renewal.
+
 In **Roster**, select **Add equipment**, enter the type and road number, then choose **Save equipment**. Combine the equipment type filter with text search to narrow the list. **Clear filters** restores the full roster. Saving an entry clears both filters. Canceling preserves them.
 
 Expand **Equipment details & photo** to add optional reporting marks, manufacturers, locomotive classes or car subtypes, and notes. Search covers these fields. Existing records start with empty details.

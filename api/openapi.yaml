@@ -39,12 +39,52 @@ paths:
                     subject: {type: string}
         '403': {description: Administrator required}
         default: {$ref: '#/components/responses/Error'}
+  /api/throttle:
+    parameters:
+      - {in: query, name: id, required: true, schema: {type: string, format: uuid}, description: In-service locomotive ID}
+      - in: header
+        name: X-RailRuntime-Controller
+        description: Random per-tab cab ID. Required for commands except emergency. Send with reads to determine ownership.
+        schema: {type: string, minLength: 16, maxLength: 64}
+    get:
+      summary: Inspect a simulated locomotive
+      responses:
+        '200':
+          description: Current simulator state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Throttle'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Operate a simulated locomotive as operator or administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [take, release, heartbeat, speed, stop, forward, reverse, bell, light, whistle, aux, configure, emergency, reset, disconnect, connect]
+                revision: {type: integer, minimum: 0, description: Last observed revision except for heartbeat and stop commands}
+                speed: {type: integer, minimum: 0, maximum: 100, description: Required for speed}
+                label: {type: string, maxLength: 24, description: Auxiliary name for configure}
+      responses:
+        '200':
+          description: State after command
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Throttle'}
+        '409': {description: Invalid command or stale or unavailable cab}
+        default: {$ref: '#/components/responses/Error'}
   /api/updates:
     get:
       summary: Subscribe to local changes through a same-origin WebSocket
       description: |
         Receive text frames only. The initial all frame requests a full refresh.
-        Subsequent frames contain railroad, simulation, freight, activity (admin only) or all.
+        Subsequent frames contain railroad, simulation, throttle, freight, activity (admin only) or all.
         Read current records through the HTTP endpoints after each notification.
       responses:
         '101': {description: Switching protocols to WebSocket}
@@ -848,6 +888,22 @@ components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
+    Throttle:
+      type: object
+      required: [revision, owner, mine, connected, emergency, speed, reverse, light, bell, whistle, aux, label]
+      properties:
+        revision: {type: integer}
+        owner: {type: string}
+        mine: {type: boolean}
+        connected: {type: boolean}
+        emergency: {type: boolean}
+        speed: {type: integer, minimum: 0, maximum: 100}
+        reverse: {type: boolean}
+        light: {type: boolean}
+        bell: {type: boolean}
+        whistle: {type: boolean}
+        aux: {type: boolean}
+        label: {type: string}
     Identity:
       type: object
       required: [username, role, disabled]

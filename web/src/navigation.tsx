@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   RadioTower,
+  Gauge,
   History,
   BookOpen,
   Timer,
@@ -23,6 +24,7 @@ const groups = [
     items: [
       ["Overview", LayoutDashboard],
       ["Dispatcher", RadioTower],
+      ["Throttle", Gauge],
       ["Sessions", Timer],
       ["Movements", BookOpen],
       ["Consists", TrainFront],
@@ -74,6 +76,7 @@ export function canVisit(role: Identity["role"], page: Page) {
   if (role === "viewer")
     return (
       page === "Dispatcher" ||
+      page === "Throttle" ||
       page === "Overview" ||
       page === "Sessions" ||
       page === "Movements"

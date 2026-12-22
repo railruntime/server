@@ -70,3 +70,18 @@ func TestControl(t *testing.T) {
 		}
 	}
 }
+
+func TestConcurrentTake(t *testing.T) {
+	var sim Simulator
+	wins := make(chan bool, 2)
+	for _, tab := range []string{"first", "second"} {
+		go func() {
+			actor := Controller{User: "alex", Tab: tab, Expiry: time.Now().Add(time.Hour)}
+			state, _, err := sim.Apply("77", actor, &Command{Action: "take"}, true)
+			wins <- err == nil && state.Mine
+		}()
+	}
+	if <-wins == <-wins {
+		t.Fatal("expected exactly one driver")
+	}
+}

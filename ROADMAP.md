@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Drive simulated locomotives from a shared browser throttle with exclusive control, stop-and-release handoff, link loss and emergency stop.
 - [x] Inspect the live Dispatcher view, filter by location and crew, and follow order markers to the switching list.
 - [x] Claim and hand off switching jobs, follow pickup and delivery steps and review crew work by session.
 - [x] Start, join and close a shared operating session and review elapsed time, crew, equipment, moves and deliveries.

@@ -85,7 +85,17 @@ The first message requests a full refresh. Visible tabs merge notifications over
 
 The handshake compares Origin with the scheme and Host received by Go. A proxy must support WebSocket upgrades and preserve the host and scheme. TLS termination with plain HTTP upstream fails this check and uses polling. Session expiry and logout close the subscription.
 
+## Browser throttle simulator
+
+The Go server keeps one virtual cab per selected locomotive in memory. PostgreSQL supplies roster eligibility only. Commands and renewals check locomotive type and service status. A failed eligibility check releases the cab. Database outages prevent renewal. Emergency stop on an existing cab bypasses the roster query. There is no hardware transport, physical feedback, position update, consist control or persisted throttle history.
+
+A driver is identified by a signed-in session and a random ID generated each time the browser mounts a cab. The ID separates tabs sharing a cookie. Authorization still comes from the session. The simulator serializes changes under a mutex and checks the last observed revision. Heartbeats, a driver's stop and an operator's emergency stop can bypass revision checks. A handoff opens the stopped cab to any eligible operator. There is no reserved recipient.
+
+A visible driver renews every two seconds. A six-second wall-clock lease expires independently of the economy clock. The server checks deadlines and session revocation on access and every 200 ms. Loss clears speed, functions and ownership. A latched emergency survives release and link restoration within this process. WebSocket notifications prompt fresh reads. Observers also refresh every five seconds. No commands are replayed on reconnect.
+
 ## Future device operation
+
+Browser and handheld control of the same physical engine remains proposed. Agree on command authority, explicit handoff, acknowledgement and loss behavior with the protocol, hub and decoder projects before introducing a device adapter. A standalone handheld must work without the server. Embedded emergency stopping and link-loss protection must remain independent of this simulator.
 
 Give device sessions their own lifecycle. Bound telemetry queues and define how overload is reported before accepting live traffic. A browser disconnect should only remove its subscription.
 

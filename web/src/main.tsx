@@ -1,3 +1,4 @@
+import { Throttle } from "./throttle";
 import { useChanges, useConnection } from "./live";
 import { Button, PageHeading } from "./ui";
 import {
@@ -291,6 +292,7 @@ function App() {
     page !== "Settings" &&
     page !== "Activity" &&
     page !== "Sessions" &&
+    page !== "Throttle" &&
     page !== "Dispatcher";
   const connection = useConnection(!!data);
   const rosterRead = useRef(0);
@@ -549,6 +551,12 @@ function App() {
             {needsLayout && layoutError && <p role="alert">{layoutError}</p>}
             {needsLayout && !layout && !layoutError && page !== "Roster" && (
               <section>Loading layout…</section>
+            )}
+            {page === "Throttle" && identity && (
+              <Throttle
+                equipment={data.equipment}
+                viewer={identity.role === "viewer"}
+              />
             )}
             {page === "Dispatcher" && identity && (
               <Dispatcher
