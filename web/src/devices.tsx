@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { useState, useEffect } from "react";
+import type { Equipment } from "./main";
+import { request } from "./request";
+import { Button, PageHeading } from "./ui";
+
+type Reading = {
+  ready: boolean;
+  trip: boolean;
+  link: string;
+  sample: null | {
+    boot: string;
+    seq: string;
+    demand: number;
+    motion: number;
+    trip: boolean;
+  };
+  diagnostics: {
+    cab: { dropped?: number };
+    decoder: {
+      tx?: number;
+      rx?: number;
+      dropped?: number;
+      watchdog?: number;
+      rejected?: number;
+      storageError?: boolean;
+    };
+  };
+};
+type State = {
+  name: string;
+  port: number;
+  device: string;
+  equipmentId: string;
+  online: boolean;
+  reading: Reading | null;
+  events: { at: string; message: string }[];
+};
+const modes: Record<string, string> = {
+  on: "Normal",
+  off: "Interrupted",
+  commands: "Dropping commands",
+  replies: "Dropping replies",
+  telemetry: "Dropping telemetry",
+};
+
+function health(state: State) {
+  const r = state.reading;
+  if (!state.online) return "Disconnected";
+  if (r?.diagnostics.decoder.storageError) return "Storage failure";
+  if (!r?.ready) return "Consoles offline";
+  if (r.trip) return "Decoder tripped";
+  if (r.link !== "on") return modes[r.link] ?? "Radio fault";
+  return r.sample ? "Receiving telemetry" : "No fresh telemetry";
+}
+function name(e: Equipment) {
+  return [e.reportingMark, e.roadNumber].filter(Boolean).join(" ");
+}
+export function Devices({ equipment }: { equipment: Equipment[] }) {
+  const [devices, setDevices] = useState<State[]>();
+  const [selected, setSelected] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [revision, reload] = useState(0);
+  useEffect(() => {
+    let active = true;
+    let timer: number;
+    async function poll() {
+      try {
+        const next = await request<State[]>(
+          "devices",
+          undefined,
+          "GET",
+          undefined,
+          AbortSignal.timeout(1500),
+        );
+        if (!active) return;
+        setDevices(next);
+        setFailed(false);
+      } catch {
+        if (!active) return;
+        setFailed(true);
+        setDevices(undefined);
+      }
+      timer = window.setTimeout(poll, 750);
+    }
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [revision]);
+  const current = devices?.find((d) => d.device === selected) ?? devices?.[0];
+  const locos = equipment.filter((e) => e.kind === "Locomotive");
+  const bound = (d: State) => locos.find((e) => e.id === d.equipmentId);
+  return (
+    <>
+      <PageHeading
+        title="Devices"
+        description="Simulated locomotives · Read-only telemetry, independent of the server throttle."
+      />
+      {failed ? (
+        <p role="alert">Device monitor unavailable. Retrying…</p>
+      ) : !devices ? (
+        <p>Loading devices…</p>
+      ) : !current ? (
+        <section>
+          <h2>No simulators configured</h2>
+          <p>
+            Start the desktop bench and native server with the same private
+            bench key. For multiple locomotives, set{" "}
+            <code>RAILRUNTIME_BENCHES</code> on the server and restart it.
+          </p>
+          <p className="meta">
+            See docs/bench.md in the server repository for setup instructions.
+          </p>
+        </section>
+      ) : (
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(300px,2fr)_minmax(0,3fr)]">
+          <section className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <h2>Simulators</h2>
+              <span className="meta">
+                {devices.filter((d) => d.online).length} of {devices.length}{" "}
+                connected
+              </span>
+            </div>
+            {devices.map((d) => {
+              const e = bound(d),
+                sample = d.reading?.sample;
+              return (
+                <button
+                  key={d.device}
+                  aria-pressed={current === d}
+                  onClick={() => setSelected(d.device)}
+                  className="my-1 grid! w-full h-auto! grid-cols-[1fr_auto] gap-x-3 gap-y-1 rounded-sm px-3! py-3! text-left hover:bg-stone-100 aria-pressed:bg-teal-50 aria-pressed:shadow-[inset_3px_0_0_#17665f]"
+                >
+                  <span className="truncate">{d.name}</span>
+                  <span className="font-mono">
+                    {sample ? sample.demand / 10 + "%" : "—"}
+                  </span>
+                  <span className="truncate text-sm font-normal">
+                    {e ? name(e) : "Unassigned"}
+                  </span>
+                  <span
+                    className={
+                      d.reading?.sample && health(d) === "Receiving telemetry"
+                        ? "text-teal-800 text-xs"
+                        : "text-amber-800 text-xs"
+                    }
+                  >
+                    {health(d)}
+                  </span>
+                </button>
+              );
+            })}
+          </section>
+          <Details
+            key={current.device}
+            state={current}
+            locos={locos}
+            used={
+              new Set(
+                devices.filter((d) => d !== current).map((d) => d.equipmentId),
+              )
+            }
+            refresh={() => reload((n) => n + 1)}
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
+function Details({
+  state,
+  locos,
+  used,
+  refresh,
+}: {
+  state: State;
+  locos: Equipment[];
+  used: Set<string>;
+  refresh: () => void;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const { device, equipmentId, reading, events } = state;
+  const stats = reading?.diagnostics.decoder;
+  const sample = reading?.sample;
+  const selected = draft ?? equipmentId;
+  const status = health(state);
+  const invalid =
+    !!selected && (used.has(selected) || !locos.some((e) => e.id === selected));
+  async function save() {
+    setSaving(true);
+    setError("");
+    try {
+      await request(
+        "devices",
+        { device, equipmentId: selected },
+        "PUT",
+        undefined,
+        AbortSignal.timeout(5000),
+      );
+      setDraft(undefined);
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <section>
+      <div className="flex flex-wrap items-center justify-between gap-2 [overflow-wrap:anywhere]">
+        <h2>{state.name}</h2>
+        <strong
+          role="status"
+          className={
+            status === "Receiving telemetry"
+              ? "text-teal-800"
+              : "text-amber-800"
+          }
+        >
+          {status}
+        </strong>
+      </div>
+      <p className="meta">
+        Loopback port {state.port} · Device {device.slice(0, 12)}
+      </p>
+      <div className="my-4 flex flex-wrap items-end gap-3">
+        <label className="min-w-0 flex-1">
+          Roster locomotive
+          <select
+            value={selected}
+            disabled={saving}
+            onChange={(e) => setDraft(e.target.value)}
+          >
+            <option value="">Unassigned</option>
+            {locos.map((e) => (
+              <option key={e.id} value={e.id} disabled={used.has(e.id)}>
+                {name(e)}
+                {used.has(e.id) ? " · Assigned" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button
+          disabled={
+            saving ||
+            invalid ||
+            selected === equipmentId ||
+            (!state.online && !!selected)
+          }
+          onClick={() => void save()}
+        >
+          {selected || !equipmentId ? "Bind locomotive" : "Remove binding"}
+        </Button>
+      </div>
+      {!locos.length && (
+        <p className="meta">
+          Add a locomotive to the roster to bind this device.
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+        {Object.entries({
+          "Reported demand": sample ? sample.demand / 10 + "%" : "Unknown",
+          "Reported motion": sample
+            ? ["Unknown", "Stationary", "Moving"][sample.motion]
+            : "Unknown",
+          "Radio mode": reading ? modes[reading.link] : "Unknown",
+          "Boot / sample": sample ? sample.boot + " / " + sample.seq : "—",
+          "Watchdog stops": stats?.watchdog ?? "—",
+          "Rejected commands": stats?.rejected ?? "—",
+          "Decoder frames out": stats?.tx ?? "—",
+          "Decoder frames in": stats?.rx ?? "—",
+          "Simulated drops":
+            stats?.dropped != null && reading?.diagnostics.cab.dropped != null
+              ? stats.dropped + reading.diagnostics.cab.dropped
+              : "—",
+        }).map(([label, value]) => (
+          <div key={label}>
+            <dt className="meta">{label}</dt>
+            <dd className="m-0 font-semibold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-6">
+        <h3>Recent device events ({events.length})</h3>
+        {!events.length && <p className="meta">No events recorded.</p>}
+        {events.map((e, i) => (
+          <div className="flex flex-wrap gap-3 py-1" key={i}>
+            <time className="meta" dateTime={e.at}>
+              {new Date(e.at).toLocaleString()}
+            </time>
+            {e.message}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}

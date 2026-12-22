@@ -39,7 +39,7 @@ import { Consists } from "./consists";
 import { Movements } from "./movements";
 
 import { Settings, type Railroad } from "./settings";
-import { BenchMonitor } from "./bench";
+import { Devices } from "./devices";
 import { Accounts, type Identity } from "./accounts";
 import { Navigation, usePage, navigate, canVisit } from "./navigation";
 import "./theme.css";
@@ -294,6 +294,7 @@ function App() {
   const needsLayout =
     page !== "Overview" &&
     page !== "Settings" &&
+    page !== "Devices" &&
     page !== "Activity" &&
     page !== "Sessions" &&
     page !== "Dispatcher";
@@ -585,6 +586,7 @@ function App() {
             {page === "Sessions" && identity && (
               <Sessions identity={identity} equipment={data.equipment} />
             )}
+            {page === "Devices" && <Devices equipment={data.equipment} />}
             {page === "Activity" && <Activity />}
             {page === "Settings" && (
               <>
@@ -599,7 +601,6 @@ function App() {
                     )
                   }
                 />
-                <BenchMonitor equipment={data.equipment} />
                 <Accounts />
               </>
             )}

@@ -10,9 +10,38 @@ info:
 security:
   - operator: []
 paths:
+  /api/devices:
+    get:
+      summary: List configured simulated devices (admin only)
+      responses:
+        '200':
+          description: Array in configuration order. Each entry includes name, port, device fingerprint, online status, nullable reading, equipmentId and up to 20 recent events. Empty array when disabled.
+        '403':
+          description: Administrator required
+    put:
+      summary: Bind a roster locomotive or clear the bench binding (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device, equipmentId]
+              properties:
+                device: {type: string, description: Current bench fingerprint}
+                equipmentId: {type: string, description: Locomotive UUID or empty string to unbind}
+      responses:
+        '200':
+          description: Binding saved
+        '400':
+          description: Invalid locomotive or request
+        '403':
+          description: Administrator required
+        '409':
+          description: Device changed, unavailable or locomotive already bound
   /api/bench:
     get:
-      summary: Inspect the optional simulated bench (admin only)
+      summary: Inspect the first configured simulator for compatibility (admin only)
       responses:
         '200':
           description: Device fingerprint, connection state, nullable live reading, bound equipment ID and recent device events. Empty device when disabled.
@@ -38,7 +67,7 @@ paths:
         '403':
           description: Administrator required
         '409':
-          description: Device changed or unavailable
+          description: Device changed, unavailable or locomotive already bound
   /api/activity:
     get:
       summary: Read the latest saved changes (admin only)

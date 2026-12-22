@@ -28,10 +28,12 @@ type Sample struct {
 	Trip   bool   `json:"trip"`
 }
 type Counters struct {
-	Watchdog     uint32 `json:"watchdog"`
-	Rejected     uint32 `json:"rejected"`
-	StorageError bool   `json:"storageError"`
-	Dropped      uint32 `json:"dropped"`
+	TX           *uint32 `json:"tx"`
+	RX           *uint32 `json:"rx"`
+	Watchdog     uint32  `json:"watchdog"`
+	Rejected     uint32  `json:"rejected"`
+	StorageError bool    `json:"storageError"`
+	Dropped      uint32  `json:"dropped"`
 }
 type Observation struct {
 	Instance    string  `json:"instance"`

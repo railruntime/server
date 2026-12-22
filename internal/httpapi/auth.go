@@ -101,7 +101,7 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			return
 		}
 		r = r.WithContext(activity.WithActor(r.Context(), login.identity.Username))
-		if r.URL.Path == "/api/bench" {
+		if r.URL.Path == "/api/bench" || r.URL.Path == "/api/devices" {
 			if login.identity.Role != "admin" {
 				send(w, 403, "Administrator required.")
 				return

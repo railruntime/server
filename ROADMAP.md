@@ -10,7 +10,7 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 
 ## Next integration
 
-The [read-only bench monitor](docs/bench.md) connects one simulated peer to Settings and records observed faults. Review longer operating sessions, interrupted connections and registration before considering additional devices or command routing.
+The [Devices page](docs/bench.md) monitors multiple simulated locomotives with separate signed observations, roster bindings and per-device histories. Review longer operating sessions before adding physical devices or command routing.
 
 ## Later possibilities
 

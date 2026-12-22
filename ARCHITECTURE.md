@@ -2,7 +2,7 @@
 
 The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0002-local-server.md) is accepted. The roster is the first implementation. Docker Compose deployment remains to be verified.
 
-The [device boundary](docs/device-boundary.md) includes a [read-only bench monitor](docs/bench.md). A Go worker verifies signed loopback observations independently of the economic clock. No simulator data enters control, interlocking or occupancy paths.
+The [device boundary](docs/device-boundary.md) includes a [read-only bench monitor](docs/bench.md). Each configured simulator has a dedicated Go worker that verifies signed loopback observations independently of the economic clock. No simulator data enters control, interlocking or occupancy paths.
 
 ## Runtime
 
@@ -43,7 +43,7 @@ Start with a required type such as locomotive or hopper. Allow the road number t
 - `migrations/` tracks PostgreSQL schema changes.
 - `web/` holds the React and TypeScript project.
 
-The demo uses Go’s standard HTTP library, pgx and an embedded idempotent SQL schema. Each write is a single atomic SQL statement. Apply numbered, idempotent SQL scripts in order on startup. Existing records keep their UUIDs. Keep the handler layer thin so future device events can reuse operations without calling the web API.
+The demo uses Go’s standard HTTP library, pgx and an embedded idempotent SQL schema. Roster bindings use a transaction that locks the target locomotive and checks ownership across configured devices. Other operations can use single atomic SQL statements. Apply numbered, idempotent SQL scripts in order on startup. Existing records keep their UUIDs. Keep the handler layer thin so future device events can reuse operations without calling the web API.
 
 ## Local authorization
 

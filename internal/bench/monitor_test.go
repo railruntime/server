@@ -68,3 +68,25 @@ func TestSignedPoll(t *testing.T) {
 		t.Fatal("challenge verification")
 	}
 }
+
+func TestFleetConfig(t *testing.T) {
+	key := strings.Repeat("ab", 32)
+	second := strings.Repeat("cd", 32)
+	list := `[{"name":"Yard","port":8765,"key":"` + key + `"},{"name":"Main","port":8766,"key":"` + second + `"}]`
+	fleet, err := Configure(list, "", "")
+	if err != nil || len(fleet) != 2 || fleet.IDs()[0] == fleet.IDs()[1] {
+		t.Fatal("expected two independent monitors", err)
+	}
+	single, err := Configure("", key, "")
+	if err != nil || single.IDs()[0] != fleet.IDs()[0] {
+		t.Fatal("lost single device identity")
+	}
+	for _, bad := range []string{"bad", strings.Replace(list, "Main", "yard", 1), strings.Replace(list, "8766", "8765", 1), strings.Replace(list, second, key, 1), strings.Replace(list, second, "", 1)} {
+		if _, err := Configure(bad, "", ""); err == nil {
+			t.Error("accepted invalid fleet")
+		}
+	}
+	if _, err := Configure(list, key, ""); err == nil {
+		t.Fatal("mixed configuration")
+	}
+}

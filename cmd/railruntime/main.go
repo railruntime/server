@@ -53,12 +53,12 @@ func run() error {
 	worker, cancelWorker := context.WithCancel(ctx)
 	defer cancelWorker()
 	app := httpapi.New(roster.Store{DB: db}, web.Assets(), password)
-	app.Monitor, err = bench.New(os.Getenv("RAILRUNTIME_BENCH_KEY"), os.Getenv("RAILRUNTIME_BENCH_PORT"))
+	app.Devices, err = bench.Configure(os.Getenv("RAILRUNTIME_BENCHES"), os.Getenv("RAILRUNTIME_BENCH_KEY"), os.Getenv("RAILRUNTIME_BENCH_PORT"))
 	if err != nil {
 		return err
 	}
-	if app.Monitor != nil {
-		go app.Monitor.Run(worker, db)
+	for _, device := range app.Devices {
+		go device.Monitor.Run(worker, db)
 	}
 	go app.RunThrottle(worker)
 	go app.RunTestTrain(worker)

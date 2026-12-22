@@ -17,7 +17,7 @@ import (
 // A slow browser can have at most one pending message. A broader refresh
 // covers every change when two different topics arrive before the next read.
 type Server struct {
-	Monitor   *bench.Monitor
+	Devices   bench.Fleet
 	detectors layout.Detectors
 	simulator throttle.Simulator
 	http.Handler
