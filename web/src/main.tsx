@@ -1,3 +1,4 @@
+import { useChanges, useConnection } from "./live";
 import { Button, PageHeading } from "./ui";
 import { Overview } from "./overview";
 import { useState, useEffect, useRef } from "react";
@@ -219,6 +220,7 @@ function App() {
   }, []);
   async function signIn(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    ++rosterRead.current;
     setSaving(true);
     setError("");
     try {
@@ -251,6 +253,28 @@ function App() {
       });
   }, []);
   const railroad = data?.railroad;
+  const connection = useConnection(!!data);
+  const rosterRead = useRef(0);
+  const [stale, setStale] = useState(false);
+  useChanges(
+    ["railroad"],
+    () => {
+      if (!data) return;
+      const seq = ++rosterRead.current;
+      request<Roster>("roster")
+        .then((next) => {
+          if (seq !== rosterRead.current) return;
+          setStale(false);
+          setData((prev) => (prev ? next : prev));
+        })
+        .catch(() => {
+          if (seq === rosterRead.current) setStale(true);
+        });
+      if (railroad && page !== "Overview" && page !== "Settings")
+        void refreshLayout();
+    },
+    saving,
+  );
   useEffect(() => {
     if (railroad && page !== "Settings" && page !== "Overview")
       void refreshLayout();
@@ -298,6 +322,7 @@ function App() {
       )
     )
       return;
+    ++rosterRead.current;
     setSaving(true);
     setError("");
     try {
@@ -322,6 +347,7 @@ function App() {
     if (!data || saving) return;
     const form = event.currentTarget;
     const body = Object.fromEntries(new FormData(form));
+    ++rosterRead.current;
     setSaving(true);
     setError("");
     try {
@@ -373,6 +399,7 @@ function App() {
     >
       {railroad ? (
         <Navigation
+          connection={connection}
           page={page}
           railroad={railroad.name}
           signOut={signOut}
@@ -460,6 +487,11 @@ function App() {
           </section>
         ) : (
           <>
+            {stale && (
+              <p role="alert">
+                Roster refresh failed. Reload before making changes.
+              </p>
+            )}
             {page !== "Settings" && page !== "Overview" && layoutError && (
               <p role="alert">{layoutError}</p>
             )}

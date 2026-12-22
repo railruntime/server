@@ -61,6 +61,7 @@ function FreightPairs({ layout }: { layout: Layout }) {
 
 export function Industries({ layout, refresh, showLayout }: Props) {
   const { industries, commodities, locations } = layout;
+  const [formKeys, setFormKeys] = useState({ commodities: 0, industries: 0 });
   const [commodity, setCommodity] = useState<Commodity>();
   const [industry, setIndustry] = useState<Industry>();
   const [busy, setBusy] = useState(false);
@@ -90,6 +91,8 @@ export function Industries({ layout, refresh, showLayout }: Props) {
         body ? { ...body, revision: entry?.revision } : {},
         body ? (entry ? "PUT" : "POST") : "DELETE",
       );
+      if (body)
+        setFormKeys((old) => ({ ...old, [resource]: old[resource] + 1 }));
       if (resource === "commodities") setCommodity(undefined);
       else setIndustry(undefined);
       await refresh();
@@ -143,7 +146,7 @@ export function Industries({ layout, refresh, showLayout }: Props) {
           </h2>
           <form
             className="stack"
-            key={commodity?.id ?? commodities.length}
+            key={commodity?.id ?? formKeys.commodities}
             onSubmit={(e) => {
               e.preventDefault();
               void write("commodities", commodity, {
@@ -210,7 +213,7 @@ export function Industries({ layout, refresh, showLayout }: Props) {
           ) : (
             <form
               className="stack"
-              key={industry?.id ?? industries.length}
+              key={industry?.id ?? formKeys.industries}
               onSubmit={(e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);

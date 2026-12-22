@@ -1,5 +1,6 @@
+import { useChanges } from "./live";
 import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Economy } from "./economy";
 import type { Board } from "./freight";
 import { request } from "./request";
@@ -17,9 +18,13 @@ function Planning() {
   const [auto, setAuto] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const seq = useRef(0);
   async function load() {
+    const n = ++seq.current;
     try {
-      setAuto((await request<Board>("freight")).auto);
+      const result = await request<Board>("freight");
+      if (n !== seq.current) return;
+      setAuto(result.auto);
       setError("");
     } catch (e) {
       setError((e as Error).message);
@@ -28,7 +33,9 @@ function Planning() {
   useEffect(() => {
     void load();
   }, []);
+  useChanges(["freight"], () => void load(), busy);
   async function toggle(enabled: boolean) {
+    ++seq.current;
     setBusy(true);
     try {
       await request("freight", { action: enabled ? "enable" : "disable" });
@@ -80,6 +87,8 @@ export function Settings({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
+  const [draft, setDraft] = useState<Railroad>();
+  const current = draft ?? railroad;
   async function save(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -91,7 +100,7 @@ export function Settings({
         await request<Railroad>(
           "railroad",
           {
-            ...railroad,
+            ...current,
             name: f.get("name"),
             advanceMinutes: Number(f.get("advanceMinutes")),
             loadMinutes: Number(f.get("loadMinutes")),
@@ -100,6 +109,7 @@ export function Settings({
           "PUT",
         ),
       );
+      setDraft(undefined);
       setDone(true);
     } catch (e) {
       setError((e as Error).message);
@@ -117,9 +127,12 @@ export function Settings({
         <h2>Railroad defaults</h2>
         <form
           className="stack"
-          key={railroad.revision}
+          key={current.revision}
           onSubmit={save}
-          onChange={() => setDone(false)}
+          onChange={() => {
+            setDraft(current);
+            setDone(false);
+          }}
         >
           <label>
             Railroad name
@@ -127,7 +140,7 @@ export function Settings({
               name="name"
               required
               maxLength={100}
-              defaultValue={railroad.name}
+              defaultValue={current.name}
               disabled={busy}
             />
           </label>
@@ -144,7 +157,7 @@ export function Settings({
                 label={title + " (min)"}
                 name={key}
                 allowZero={key !== "advanceMinutes"}
-                defaultValue={railroad[key]}
+                defaultValue={current[key]}
                 disabled={busy}
               />
             ))}
@@ -155,7 +168,24 @@ export function Settings({
           </div>
           {error && <p role="alert">{error}</p>}
           {done && <p role="status">Railroad defaults saved.</p>}
-          <Button type="submit" variant="primary" disabled={busy}>
+          {draft && draft.revision !== railroad.revision && (
+            <p role="alert">
+              Defaults changed in another session.{" "}
+              <Button
+                onClick={() => {
+                  setDraft(undefined);
+                  setError("");
+                }}
+              >
+                Load saved defaults
+              </Button>
+            </p>
+          )}
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={busy || current.revision !== railroad.revision}
+          >
             Save defaults
           </Button>
         </form>

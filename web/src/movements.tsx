@@ -1,3 +1,4 @@
+import { useChanges } from "./live";
 import { Button, RefreshButton, PageHeading } from "./ui";
 import { useEffect, useState } from "react";
 import type { Equipment } from "./main";
@@ -20,23 +21,36 @@ function Journal({ filter }: { filter: string }) {
   const [more, setMore] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  async function load() {
+  const [retryLatest, setRetryLatest] = useState(false);
+  async function load(latest = false) {
     const params = new URLSearchParams();
     if (filter) params.set("equipmentId", filter);
-    if (events.length)
+    if (!latest && events.length)
       params.set("before", String(events[events.length - 1].seq));
     setLoading(true);
     setError("");
     try {
       const chunk = await request<Movement[]>("movements?" + params);
-      setEvents([...events, ...chunk]);
-      setMore(chunk.length === 50);
+      // Preserve expanded history if the newest page overlaps it.
+      const overlap =
+        latest && events.length
+          ? chunk.findIndex((row) => row.seq === events[0].seq)
+          : -1;
+      if (overlap >= 0) {
+        setEvents([...chunk.slice(0, overlap), ...events]);
+      } else {
+        setEvents(latest ? chunk : [...events, ...chunk]);
+        setMore(chunk.length === 50);
+      }
+      setRetryLatest(false);
     } catch (e) {
+      setRetryLatest(latest);
       setError((e as Error).message);
     } finally {
       setLoading(false);
     }
   }
+  useChanges(["railroad"], () => void load(true), loading);
   useEffect(() => {
     void load();
   }, []);
@@ -66,8 +80,10 @@ function Journal({ filter }: { filter: string }) {
       {loading ? (
         <p>Loading history…</p>
       ) : (
-        more && (
-          <Button onClick={load}>{error ? "Retry" : "Older movements"}</Button>
+        (more || error) && (
+          <Button onClick={() => void load(retryLatest)}>
+            {error ? "Retry" : "Older movements"}
+          </Button>
         )
       )}
     </>
@@ -93,6 +109,7 @@ export function Movements({
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
+
   const [all, setAll] = useState(!selected);
   const item = equipment.find((e) => e.id === selected);
   const train = layout.consists.find((c) => c.members.includes(selected));

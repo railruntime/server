@@ -5,7 +5,7 @@ The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0
 ## Runtime
 
     Browser — React and TypeScript
-        │ Same origin, static assets and REST
+        │ Same origin, static assets, REST and WebSocket
         ▼
     Go server — HTTP handlers → roster operations → PostgreSQL
                                                      │
@@ -43,7 +43,15 @@ Start with a required type such as locomotive or hopper. Allow the road number t
 
 The demo uses Go’s standard HTTP library, pgx and an embedded idempotent SQL schema. Each write is a single atomic SQL statement. Apply numbered, idempotent SQL scripts in order on startup. Existing records keep their UUIDs. Keep the handler layer thin so future device events can reuse operations without calling the web API.
 
-## Future live operation
+## Browser updates
+
+One signed-in tab opens one read-only WebSocket at `/api/updates`. The Go process signals successful API mutations and committed simulation ticks to its own subscribers. Other server processes and direct database writes do not publish to this channel. Each subscriber has one pending message. Different topics coalesce into `all`. The messages carry no records, commands or occupancy guarantees. HTTP reads and revision checks remain authoritative.
+
+The first message requests a full refresh. Visible tabs merge notifications over 100 ms, refetch on return to the tab and reconcile every minute. During an outage they poll every ten seconds and retry the connection with a delay growing from one to thirty seconds. No event log or replay is required.
+
+The handshake compares Origin with the scheme and Host received by Go. A proxy must support WebSocket upgrades and preserve the host and scheme. TLS termination with plain HTTP upstream fails this check and uses polling. Session expiry and logout close the subscription.
+
+## Future device operation
 
 Give device sessions their own lifecycle. Bound telemetry queues and define how overload is reported before accepting live traffic. A browser disconnect should only remove its subscription.
 

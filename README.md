@@ -4,7 +4,9 @@ Create one railroad, add locomotives and rolling stock, and search by type or ro
 
 After setup, the root address opens **Overview**. Use the sidebar on desktop or **Menu** on smaller screens. Each screen has a bookmarkable address such as `/#/track-layout`. Back and Forward return to screens. Save edits before navigating away. Select **Roster** to manage equipment. Overview shows simulation time, equipment and named consists, manual location counts, open switching orders, enabled inventory balances, low stock and recent activity. Delivery times use the simulation clock. Movement times use the browser's local time. Recorded locations cannot establish occupancy.
 
-The browser reads the existing roster, layout, economy, freight and movement endpoints every ten seconds while Overview is visible. These reads can reflect slightly different moments. If a refresh fails, the previous snapshot stays visible with a warning. Select **Refresh** to retry.
+**Live** means the browser is receiving change notifications from the local server. Other signed-in screens refresh after a saved change or a simulation tick. While **Reconnecting**, visible tabs check for changes every ten seconds. Returning to a tab also refreshes it. If Settings or Economy warns about a conflicting edit, copy any values you want to keep before discarding your draft.
+
+Overview reads separate endpoints that can reflect slightly different moments. If a refresh fails, the previous snapshot stays visible with a warning. Select **Refresh** to retry.
 
 In **Roster**, select **Add equipment**, enter the type and road number, then choose **Save equipment**. Combine the equipment type filter with text search to narrow the list. **Clear filters** restores the full roster. Saving an entry clears both filters. Canceling preserves them.
 
@@ -92,7 +94,7 @@ Open **Track layout**. Use the schematic or enter exact coordinates in the forms
 
 Set **Rail color** and **Curve** in the track form. **Reset curve** returns to the automatic spacing used for parallel tracks. Enable **Show track name on schematic** to draw a named track's label. Save the track to share these preferences with other operators. Long names are shortened on the drawing. On dense layouts, hide individual labels or adjust the bends to improve readability.
 
-Select **Full screen** for a read-only view of the saved layout. Select a location on the diagram or in the list to inspect its connecting tracks and recorded equipment. Train badges count individual equipment records, including cars in a consist. Equipment with an unknown position is omitted. This view uses the loaded snapshot. Reload Track layout to pick up edits from another operator. Press Escape or **Close** to return to editing.
+Select **Full screen** for a read-only view of the saved layout. Select a location on the diagram or in the list to inspect its connecting tracks and recorded equipment. Train badges count individual equipment records, including cars in a consist. Equipment with an unknown position is omitted. This view refreshes when another operator saves a move or layout change. Press Escape or **Close** to return to editing.
 
 For keyboard operation, use the location and endpoint forms or focus a location and press Enter. Delete links and move any assigned equipment before removing a location.
 
@@ -124,7 +126,7 @@ Use the pencil to change names, service points or commodity lists. Several indus
 
 Open **Settings** to rename the railroad or set shared defaults. **Save defaults** stores the name and three whole-minute values in PostgreSQL. Manual advances start at 60 minutes and accept 1–525600. New car capacities start at 15 minutes for loading and 10 for unloading. Each accepts 0–525600, with zero allowing immediate confirmation. Operators can override these values for each advance or capacity. Changes leave existing capacities, orders and balances intact.
 
-The server checks the railroad revision when saving defaults. Reload other open tabs to pick up changes. The freight planning switch saves immediately and uses the same planner as **Freight**. Clock settings save separately and use the same simulation as **Economy**. Pause before editing the clock.
+The server checks the railroad revision when saving defaults. The freight planning switch saves immediately and uses the same planner as **Freight**. Clock settings save separately and use the same simulation as **Economy**. Pause before editing the clock.
 
 ## Run an optional economy
 

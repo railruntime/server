@@ -48,17 +48,21 @@ export function LayoutEditor({
 }) {
   const { locations, tracks } = layout;
   const [place, setPlace] = useState<Place>();
-  const [coordinates, setCoordinates] = useState({ x: "", y: "" });
+  const [coordinates, setCoordinates] = useState<{ x: string; y: string }>();
   const [track, setTrack] = useState<Track>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [locationForm, setLocationForm] = useState(0);
   const cell = freeCell(locations);
   const line =
     track ?? newTrack(locations[0]?.id ?? "", locations[1]?.id ?? "");
   function changeCoordinate(key: "x" | "y", value: string) {
-    if (!place) return;
-    const next = { ...coordinates, [key]: value };
+    const next = {
+      ...(coordinates ?? { x: String(cell.x), y: String(cell.y) }),
+      [key]: value,
+    };
     setCoordinates(next);
+    if (!place) return;
     const x = Number(next.x),
       y = Number(next.y);
     if ([x, y].every((n) => Number.isInteger(n) && n >= 1 && n <= 100))
@@ -91,6 +95,8 @@ export function LayoutEditor({
       );
       if (resource === "locations") {
         setPlace(undefined);
+        setCoordinates(undefined);
+        if (body) setLocationForm((n) => n + 1);
         if (!body && (track?.a === id || track?.b === id)) setTrack(undefined);
       } else setTrack(undefined);
       await refresh();
@@ -155,7 +161,7 @@ export function LayoutEditor({
           <h2>{place?.id ? "Edit location" : "Add location"}</h2>
           <form
             className="stack"
-            key={place?.id ?? "new-" + locations.length}
+            key={place?.id ?? "new-" + locationForm}
             onSubmit={(e) => {
               e.preventDefault();
               const f = Object.fromEntries(new FormData(e.currentTarget));
@@ -194,8 +200,7 @@ export function LayoutEditor({
                     max="100"
                     name={k}
                     required
-                    value={place ? coordinates[k] : undefined}
-                    defaultValue={place ? undefined : cell[k]}
+                    value={coordinates?.[k] ?? cell[k]}
                     onChange={(e) => changeCoordinate(k, e.target.value)}
                   />
                 </label>
@@ -206,7 +211,13 @@ export function LayoutEditor({
                 {place?.id ? "Save location" : "Add location"}
               </Button>
               {place && (
-                <Button disabled={busy} onClick={() => setPlace(undefined)}>
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setPlace(undefined);
+                    setCoordinates(undefined);
+                  }}
+                >
                   Cancel
                 </Button>
               )}

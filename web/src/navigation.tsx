@@ -59,12 +59,19 @@ export function usePage() {
 }
 
 type Props = {
+  connection: import("./live").Connection;
   railroad: string;
   page: Page;
   signOut: () => void;
   saving: boolean;
 };
-export function Navigation({ railroad, page, signOut, saving }: Props) {
+export function Navigation({
+  connection,
+  railroad,
+  page,
+  signOut,
+  saving,
+}: Props) {
   const drawer = useRef<HTMLDialogElement>(null);
   const close = () => drawer.current?.close();
   useEffect(() => {
@@ -75,12 +82,14 @@ export function Navigation({ railroad, page, signOut, saving }: Props) {
   useEffect(() => {
     close();
     document.title = page + " · " + railroad + " · RailRuntime";
-    window.scrollTo(0, 0);
-    document.getElementById("workspace")?.focus({ preventScroll: true });
     return () => {
       document.title = "RailRuntime · Railroad operations";
     };
   }, [page, railroad]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.getElementById("workspace")?.focus({ preventScroll: true });
+  }, [page]);
   const brand = (
     <div className="flex items-center gap-2 text-xl font-bold tracking-tight">
       <img src="/mark.svg" width="31" alt="" />
@@ -138,7 +147,16 @@ export function Navigation({ railroad, page, signOut, saving }: Props) {
           aria-hidden="true"
         />
         <div className="flex items-center justify-between px-4 py-2 text-xs text-mist">
-          Local server
+          <div className="flex items-center gap-2" aria-live="polite">
+            <div
+              className={
+                connection === "Live"
+                  ? "size-2 rounded-full bg-emerald-400"
+                  : "size-2 rounded-full bg-signal"
+              }
+            />
+            {connection}
+          </div>
           <button disabled={saving} onClick={signOut}>
             <LogOut size={16} />
             Sign out

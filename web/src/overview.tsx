@@ -1,6 +1,7 @@
+import { useChanges, type Change } from "./live";
 import { Button, RefreshButton, PageHeading } from "./ui";
 import type { Page } from "./navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { request } from "./request";
 import { Diagram } from "./schematic";
@@ -25,35 +26,43 @@ async function readOverview() {
 export function Overview({ go }: { go: (page: Page) => void }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof readOverview>>>();
   const [failed, setFailed] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-  useEffect(() => {
-    let stopped = false,
-      busy = false;
-    async function update() {
-      if (document.hidden || busy) return;
-      busy = true;
-      try {
-        const snapshot = await readOverview();
-        if (!stopped) {
-          setData(snapshot);
-          setFailed(false);
-        }
-      } catch {
-        if (!stopped) setFailed(true);
-      } finally {
-        busy = false;
+  const loading = useRef(false);
+  const pending = useRef(false);
+  async function update(change: Change = "all") {
+    if (loading.current) {
+      pending.current = true;
+      return;
+    }
+    loading.current = true;
+    try {
+      // Clock ticks and freight transfers leave the map and journal intact.
+      if (
+        data &&
+        !failed &&
+        (change === "simulation" || change === "freight")
+      ) {
+        const [economy, board] = await Promise.all([
+          request<Snapshot>("economy"),
+          request<Board>("freight"),
+        ]);
+        setData({ ...data, economy, board, updated: new Date() });
+      } else setData(await readOverview());
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      loading.current = false;
+      if (pending.current) {
+        pending.current = false;
+        void update();
       }
     }
+  }
+  useChanges(["railroad", "simulation", "freight"], update);
+  useEffect(() => {
     void update();
-    const timer = window.setInterval(update, 10000);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [refresh]);
-  const retry = <RefreshButton onClick={() => setRefresh((n) => n + 1)} />;
+  }, []);
+  const retry = <RefreshButton onClick={() => void update()} />;
   if (!data)
     return (
       <section>

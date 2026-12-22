@@ -1,3 +1,4 @@
+import { useChanges } from "./live";
 import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect, useRef } from "react";
 import { ArrowRight } from "lucide-react";
@@ -93,12 +94,7 @@ export function Freight({
   useEffect(() => {
     void load();
   }, []);
-  const live = board?.auto || board?.orders.some((o) => o.remaining > 0);
-  useEffect(() => {
-    if (!live || busy) return;
-    const timer = setInterval(() => void load(), 2500);
-    return () => clearInterval(timer);
-  }, [live, busy]);
+  useChanges(["railroad", "simulation", "freight"], () => void load(), busy);
   async function write(payload: object, capacity = false) {
     if (busy) return;
     setBusy(true);

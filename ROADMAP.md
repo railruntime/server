@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Refresh signed-in browsers after local changes and simulation ticks, including recovery after disconnects.
 - [x] Customize track colors, labels and curves and inspect recorded equipment on a read-only full-screen schematic.
 - [x] Place, reposition and connect locations on a zoomable, pannable schematic with explicit saves.
 - [x] Share page headings and action controls across the nine screens and combine roster type filtering with search.
@@ -38,6 +39,8 @@
 ## How to check the result
 
 Start with empty storage. After installation, disconnect internet access while keeping the LAN available. In a browser create North Valley Railroad, add locomotive 2026 and hopper 0204, then refresh the page. Restart the application and reopen it in a fresh browser session and sign in again.
+
+Sign in from two browsers. Move a car in one and watch the other browser's full-screen board. Repeat with the movement journal open. Edit defaults in both browsers and save one draft. Check the other warns before discarding edits. Disconnect one browser, change the roster and reconnect. Confirm the missing change appears without a reload.
 
 Open each destination from the sidebar and from the mobile menu. Check the active link, page title and heading. Reload Track layout, then use Back and Forward. Check that Escape dismisses the mobile menu and restores focus. From Roster choose a car's position and verify Movements selects that car.
 

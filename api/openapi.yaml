@@ -5,6 +5,17 @@ info:
 security:
   - operator: []
 paths:
+  /api/updates:
+    get:
+      summary: Subscribe to local changes through a same-origin WebSocket
+      description: |
+        Receive text frames only. The initial all frame requests a full refresh.
+        Subsequent frames contain railroad, simulation, freight or all.
+        Read current records through the HTTP endpoints after each notification.
+      responses:
+        '101': {description: Switching protocols to WebSocket}
+        '401': {description: Sign in required}
+        '403': {description: Missing or mismatched Origin}
   /api/session:
     post:
       security: []

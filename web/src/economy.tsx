@@ -1,3 +1,4 @@
+import { useChanges } from "./live";
 import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect, useRef } from "react";
 import { Pause, Play, FastForward, Settings2 } from "lucide-react";
@@ -158,6 +159,7 @@ function ClockPanel({
       ) : (
         <form
           className="advance"
+          key={clock.revision}
           onSubmit={(e) => {
             e.preventDefault();
             void write({
@@ -373,11 +375,22 @@ export function Economy({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
-  async function load() {
+  const panel = useRef<HTMLDivElement>(null);
+  const [waiting, setWaiting] = useState(false);
+  async function load(background = false) {
     const n = ++seq.current;
     try {
       const next = await request<Snapshot>("economy");
       if (seq.current === n) {
+        if (
+          background &&
+          panel.current?.querySelector("form[data-edited]") &&
+          state?.clock.revision !== next.clock.revision
+        ) {
+          setWaiting(true);
+          return;
+        }
+        setWaiting(false);
         setState(next);
         setError("");
       }
@@ -388,11 +401,11 @@ export function Economy({
   useEffect(() => {
     void load();
   }, []);
-  useEffect(() => {
-    if (!state?.clock.running || busy) return;
-    const timer = setInterval(() => void load(), 2000);
-    return () => clearInterval(timer);
-  }, [state?.clock.running, busy]);
+  useChanges(
+    ["simulation", "freight", "railroad"],
+    () => void load(true),
+    busy,
+  );
   async function write(inventory: boolean, body: object) {
     if (!state || busy) return false;
     setBusy(true);
@@ -414,7 +427,24 @@ export function Economy({
     }
   }
   return (
-    <>
+    <div
+      ref={panel}
+      onChangeCapture={(e) => {
+        const input = e.target;
+        if (
+          (input instanceof HTMLInputElement ||
+            input instanceof HTMLSelectElement) &&
+          input.form
+        )
+          input.form.dataset.edited = "true";
+      }}
+    >
+      {waiting && (
+        <div role="alert">
+          Simulation changed elsewhere. Your edits are still here.{" "}
+          <Button onClick={() => void load()}>Discard edits and refresh</Button>
+        </div>
+      )}
       {showIndustries && (
         <>
           <PageHeading
@@ -479,6 +509,6 @@ export function Economy({
           )}
         </>
       )}
-    </>
+    </div>
   );
 }
