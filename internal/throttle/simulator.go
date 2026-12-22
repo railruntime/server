@@ -37,6 +37,10 @@ type Command struct {
 	Label       string                           `json:"label,omitempty"`
 }
 type State struct {
+	Pending     bool               `json:"pending,omitempty"`
+	Requested   bool               `json:"requested,omitempty"`
+	Requester   string             `json:"requester,omitempty"`
+	Outcome     string             `json:"outcome,omitempty"`
 	Units       []Unit             `json:"units,omitempty"`
 	Blocked     string             `json:"blocked,omitempty"`
 	Performance Performance        `json:"performance"`
@@ -58,10 +62,13 @@ type State struct {
 	Label       string             `json:"label"`
 }
 type cab struct {
-	parent     *cab
-	children   []*cab
-	started    time.Time
-	startSpeed int
+	pending       *handoff
+	lastCandidate Controller
+	lastResult    string
+	parent        *cab
+	children      []*cab
+	started       time.Time
+	startSpeed    int
 	State
 	driver   Controller
 	deadline time.Time
@@ -79,6 +86,7 @@ func (c *cab) stop() {
 	clear(c.until[:])
 }
 func (c *cab) release() {
+	c.finishRequest("ended")
 	c.detach()
 	c.stop()
 	c.driver = Controller{}
@@ -89,6 +97,7 @@ func (c *cab) expire(now time.Time) {
 		c.release()
 		c.Revision++
 	}
+	c.expireRequest(now)
 	c.advance(now)
 	for i, t := range c.until {
 		if !t.IsZero() && !now.Before(t) {
@@ -141,6 +150,7 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 				if cmd.Action != "emergency" {
 					return State{}, false, groupBusy
 				}
+				parent.finishRequest("ended")
 				parent.stop()
 				parent.Emergency = true
 				parent.Revision++
@@ -171,6 +181,7 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 	var err error
 	switch {
 	case cmd != nil && cmd.Action == "emergency":
+		c.finishRequest("ended")
 		c.stop()
 		c.Emergency = true
 		c.Revision++
@@ -189,6 +200,7 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 	}
 	state := c.State
 	state.Mine = c.Owner != "" && actor == c.driver
+	c.describeRequest(&state, actor)
 	return snapshot(state), c.Revision != before || c.Frame != frame, err
 }
 func snapshot(state State) State {
@@ -206,11 +218,18 @@ func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time
 		return denied
 	}
 	mine := actor == c.driver
+	if cmd.Action == "wait" {
+		// A late presence update can read the decision but never renews a driver lease.
+		if c.pending != nil && c.pending.candidate == actor {
+			c.pending.seenUntil = now.Add(lease)
+		}
+		return nil
+	}
 	if cmd.Action == "heartbeat" {
 		if !mine {
 			return denied
 		}
-		c.deadline = now.Add(6 * time.Second)
+		c.deadline = now.Add(lease)
 		return nil
 	}
 	if cmd.Revision != c.Revision && !(mine && cmd.Action == "stop") {
@@ -220,6 +239,8 @@ func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time
 		return errors.New("Profile save in progress")
 	}
 	switch cmd.Action {
+	case "request", "cancel", "approve", "decline":
+		return c.handoff(actor, cmd.Action, now)
 	case "take":
 		if c.Blocked != "" {
 			return errors.New(c.Blocked)
@@ -227,9 +248,11 @@ func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time
 		if !c.Connected || c.Owner != "" {
 			return denied
 		}
+		c.lastCandidate = Controller{}
+		c.lastResult = ""
 		c.driver = actor
 		c.Owner = actor.User
-		c.deadline = now.Add(6 * time.Second)
+		c.deadline = now.Add(lease)
 	case "connect":
 		if c.Connected {
 			return denied
