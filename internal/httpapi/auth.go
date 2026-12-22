@@ -136,6 +136,10 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			}
 		}
 
+		if r.URL.Path == "/api/throttle" {
+			server.throttleRequest(s, w, r, login)
+			return
+		}
 		if r.Method == "GET" && r.URL.Path == "/api/updates" {
 			server.updates(w, r, login)
 			return

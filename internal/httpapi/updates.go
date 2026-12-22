@@ -8,12 +8,14 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/railruntime/server/internal/throttle"
 )
 
 // Server distributes invalidations within the one local server process.
 // A slow browser can have at most one pending message. A broader refresh
 // covers every change when two different topics arrive before the next read.
 type Server struct {
+	simulator throttle.Simulator
 	http.Handler
 	mu      sync.Mutex
 	clients map[chan string]bool

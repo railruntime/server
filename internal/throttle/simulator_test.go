@@ -1,0 +1,72 @@
+package throttle
+
+import (
+	"testing"
+	"time"
+)
+
+func TestControl(t *testing.T) {
+	var sim Simulator
+	revoked := make(chan struct{})
+	a := Controller{"alex", "tab1", revoked, time.Now().Add(time.Hour)}
+	b := a
+	b.Tab = "tab2"
+	var state State
+	speed := 40
+	act := func(actor Controller, action string, ok bool) {
+		t.Helper()
+		next, _, err := sim.Apply("77", actor, &Command{Action: action, Revision: state.Revision, Speed: &speed}, true)
+		if (err == nil) != ok {
+			t.Fatalf("%s: %v", action, err)
+		}
+		state = next
+	}
+	act(a, "take", true)
+	act(b, "take", false)
+	act(b, "heartbeat", false)
+	act(b, "speed", false)
+	act(a, "speed", true)
+	act(a, "reverse", false)
+	act(a, "release", false)
+	act(b, "emergency", true)
+	if state.Speed != 0 || !state.Emergency {
+		t.Fatal(state)
+	}
+	act(a, "speed", false)
+	act(b, "reset", false)
+	act(a, "reset", true)
+	act(a, "release", true)
+	act(b, "take", true)
+	act(b, "whistle", true)
+	sim.cabs["77"].silence = time.Now()
+	if !sim.Tick() || sim.cabs["77"].Whistle {
+		t.Fatal("whistle stuck")
+	}
+	act(b, "speed", false) // stale revision
+	act(b, "speed", true)
+	act(b, "disconnect", true)
+	if state.Speed != 0 || state.Mine || state.Connected {
+		t.Fatal(state)
+	}
+	act(a, "take", false)
+	act(a, "connect", true)
+	for _, reason := range []string{"timeout", "maintenance", "logout"} {
+		act(a, "take", true)
+		act(a, "bell", true)
+		act(a, "speed", true)
+		switch reason {
+		case "timeout":
+			sim.cabs["77"].deadline = time.Now()
+			sim.Tick()
+		case "maintenance":
+			sim.Apply("77", a, nil, false)
+		case "logout":
+			close(revoked)
+			sim.Tick()
+		}
+		act(a, "heartbeat", false)
+		if state.Owner != "" || state.Speed != 0 || state.Bell {
+			t.Fatal(reason, state)
+		}
+	}
+}
