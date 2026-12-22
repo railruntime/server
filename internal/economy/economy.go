@@ -4,6 +4,7 @@ package economy
 import (
 	"context"
 	"errors"
+	"github.com/railruntime/server/internal/activity"
 	"log"
 	"math"
 	"time"
@@ -106,7 +107,7 @@ func (s Store) Configure(ctx context.Context, p Setting) error {
 			return Invalid("Check capacity, stock and reorder limits.")
 		}
 	}
-	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	return activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, "UPDATE simulation SET revision=revision+1 WHERE NOT running AND revision=$1", p.Revision)
 		if err != nil {
 			return err
@@ -147,7 +148,7 @@ func (s Store) Configure(ctx context.Context, p Setting) error {
 // Tick holds the singleton row lock through both balance and clock updates.
 // The wall anchor and fractional minute are committed together with stock.
 func (s Store) Tick(ctx context.Context, cmd Change) error {
-	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	return activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		var running, offline, autoFreight bool
 		var revision, remainder int64
 		var speed int
@@ -223,6 +224,9 @@ func (s Store) Tick(ctx context.Context, cmd Change) error {
 			}
 		}
 		if !auto {
+			if _, err = tx.Exec(ctx, "INSERT INTO activity(actor,area,action,subject) VALUES($1,'Economy',$2,$3)", activity.Actor(ctx), map[string]string{"settings": "Updated", "advance": "Advanced", "resume": "Resumed", "pause": "Paused"}[cmd.Action], "Simulation clock"); err != nil {
+				return err
+			}
 			revision++
 		}
 		_, err = tx.Exec(ctx, `UPDATE simulation SET elapsed_minutes=elapsed_minutes+$1::bigint,simulated_at=simulated_at+$1::bigint*interval '1 minute',

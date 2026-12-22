@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/railruntime/server/internal/activity"
 	"strings"
 	"unicode/utf8"
 
@@ -39,7 +40,7 @@ func (s Store) UpdateRailroad(ctx context.Context, r Railroad) (Railroad, error)
 	if r.Advance < 1 || r.Advance > 525600 || r.Load < 0 || r.Load > 525600 || r.Unload < 0 || r.Unload > 525600 {
 		return r, Invalid("Use 1–525600 minutes for advances and 0–525600 for handling.")
 	}
-	err := r.scan(s.DB.QueryRow(ctx, `UPDATE railroad SET name=$1,advance_minutes=$2,load_minutes=$3,unload_minutes=$4,revision=revision+1
+	err := r.scan(activity.Row(ctx, s.DB, `UPDATE railroad SET name=$1,advance_minutes=$2,load_minutes=$3,unload_minutes=$4,revision=revision+1
  WHERE revision=$5 AND id::text=$6 RETURNING `+railroadColumns, r.Name, r.Advance, r.Load, r.Unload, r.Revision, r.ID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, ErrChanged
@@ -105,7 +106,7 @@ func (s Store) Create(ctx context.Context, name string) (Railroad, error) {
 	if !valid(r.Name, 100) {
 		return r, Invalid("Enter a railroad name of 1–100 characters.")
 	}
-	err := r.scan(s.DB.QueryRow(ctx, "INSERT INTO railroad(name) VALUES ($1) ON CONFLICT(singleton) DO NOTHING RETURNING "+railroadColumns, r.Name))
+	err := r.scan(activity.Row(ctx, s.DB, "INSERT INTO railroad(name) VALUES ($1) ON CONFLICT(singleton) DO NOTHING RETURNING "+railroadColumns, r.Name))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, ErrExists
 	}
@@ -141,7 +142,7 @@ func (s Store) Add(ctx context.Context, in Input) (Equipment, error) {
 	if err != nil {
 		return e, err
 	}
-	err = s.DB.QueryRow(ctx, `
+	err = activity.Row(ctx, s.DB, `
  INSERT INTO equipment(railroad_id,kind,road_number,reporting_mark,manufacturer,classification,notes,photo,photo_version)
  SELECT id,$1,$2,$3,$4,$5,$6,NULLIF($7::bytea,''::bytea),
         CASE WHEN octet_length($7::bytea)>0 THEN gen_random_uuid() END
@@ -169,7 +170,7 @@ func (s Store) Update(ctx context.Context, id string, in Input) (Equipment, erro
 			return e, ErrFreight
 		}
 	}
-	err = s.DB.QueryRow(ctx, `
+	err = activity.Row(ctx, s.DB, `
  UPDATE equipment SET kind=$2,road_number=$3, reporting_mark=$4,manufacturer=$5,classification=$6,notes=$7,
  photo=CASE WHEN $8::bytea IS NULL THEN photo ELSE NULLIF($8::bytea,''::bytea) END,
  photo_version=CASE WHEN $8::bytea IS NULL THEN photo_version WHEN octet_length($8::bytea)>0 THEN gen_random_uuid() END
@@ -185,7 +186,7 @@ var ErrFreight = errors.New("Complete or cancel this equipment’s freight assig
 var ErrMember = errors.New("Detach this equipment from its consist before deleting it.")
 
 func (s Store) Delete(ctx context.Context, id string) error {
-	tag, err := s.DB.Exec(ctx, "DELETE FROM equipment WHERE id::text=$1", id)
+	tag, err := activity.Exec(ctx, s.DB, "DELETE FROM equipment WHERE id::text=$1", id)
 	var db *pgconn.PgError
 	if errors.As(err, &db) && db.Code == "23503" {
 		if strings.HasPrefix(db.ConstraintName, "freight_") {

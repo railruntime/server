@@ -3,6 +3,7 @@ package economy
 import (
 	"context"
 	"errors"
+	"github.com/railruntime/server/internal/activity"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -80,7 +81,7 @@ func (s Store) SetCapacity(ctx context.Context, p Capacity) error {
 	if !p.Remove && (!amount(p.Capacity) || p.Capacity == 0 || p.Load < 0 || p.Unload < 0 || p.Load > 525600 || p.Unload > 525600) {
 		return Invalid("Enter positive capacity and handling times from 0 to 525600 minutes.")
 	}
-	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	return activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT singleton FROM simulation FOR UPDATE"); err != nil {
 			return err
 		}
@@ -144,7 +145,7 @@ func generate(ctx context.Context, tx pgx.Tx) (int, error) {
 }
 
 func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) {
-	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	err = activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		var elapsed int64
 		if e := tx.QueryRow(ctx, "SELECT elapsed_minutes FROM simulation FOR UPDATE").Scan(&elapsed); e != nil {
 			return e

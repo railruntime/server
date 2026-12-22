@@ -3,6 +3,7 @@ package layout
 import (
 	"context"
 	"errors"
+	"github.com/railruntime/server/internal/activity"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -36,7 +37,7 @@ func (s Store) SaveConsist(ctx context.Context, id string, c Consist) (Consist, 
 		}
 		seen[member] = true
 	}
-	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	err := activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		if id == "" {
 			err := tx.QueryRow(ctx, "INSERT INTO consist(railroad_id,name) SELECT id,$1 FROM railroad RETURNING id,revision", c.Name).Scan(&c.ID, &c.Revision)
 			if err != nil {
@@ -79,7 +80,7 @@ func (s Store) SaveConsist(ctx context.Context, id string, c Consist) (Consist, 
 }
 
 func (s Store) Disband(ctx context.Context, id string, revision int64) error {
-	tag, err := s.DB.Exec(ctx, "DELETE FROM consist WHERE id::text=$1 AND revision=$2", id, revision)
+	tag, err := activity.Exec(ctx, s.DB, "DELETE FROM consist WHERE id::text=$1 AND revision=$2", id, revision)
 	if err != nil {
 		return err
 	}
@@ -94,7 +95,7 @@ func (s Store) MoveConsist(ctx context.Context, id string, in TrainMove, actor s
 	if in.Destination == nil || !valid(in.Note, 500) {
 		return Invalid("Select a destination and keep notes within 500 characters.")
 	}
-	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	return activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		var name string
 		err := tx.QueryRow(ctx, `UPDATE consist SET revision=revision+1 WHERE id::text=$1 AND revision=$2 RETURNING name`, id, in.Revision).Scan(&name)
 		if errors.Is(err, pgx.ErrNoRows) {

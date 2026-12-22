@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
+	"github.com/railruntime/server/internal/activity"
 	"net/http"
 	"regexp"
 	"strings"
@@ -19,12 +20,8 @@ type account struct {
 	Role     string `json:"role"`
 	Disabled bool   `json:"disabled"`
 }
-type actorKey struct{}
 
-func recordedBy(r *http.Request) string {
-	name, _ := r.Context().Value(actorKey{}).(string)
-	return name
-}
+func recordedBy(r *http.Request) string { return activity.Actor(r.Context()) }
 
 const rounds = 600000
 
@@ -97,7 +94,7 @@ func manageAccounts(s roster.Store, w http.ResponseWriter, r *http.Request, revo
 		query = `UPDATE local_account SET role=$2,disabled=$3,salt=coalesce($4::bytea,salt),verifier=coalesce($5::bytea,verifier),iterations=CASE WHEN $5 IS NULL THEN iterations ELSE $6 END WHERE username=$1`
 		status = 200
 	}
-	tag, err := s.DB.Exec(r.Context(), query, in.Username, in.Role, in.Disabled, salt, key, rounds)
+	tag, err := activity.Exec(r.Context(), s.DB, query, in.Username, in.Role, in.Disabled, salt, key, rounds)
 	if err != nil {
 		send(w, 500, "Could not save account.")
 		return

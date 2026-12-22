@@ -16,13 +16,16 @@ import (
 type Server struct {
 	http.Handler
 	mu      sync.Mutex
-	clients map[chan string]struct{}
+	clients map[chan string]bool
 }
 
 func (s *Server) publish(topic string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for ch := range s.clients {
+	for ch, admin := range s.clients {
+		if topic == "activity" && !admin {
+			continue
+		}
 		next := topic
 		select {
 		case pending := <-ch:
@@ -89,7 +92,7 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request, login session) 
 	events := make(chan string, 1)
 	events <- "all"
 	s.mu.Lock()
-	s.clients[events] = struct{}{}
+	s.clients[events] = login.identity.Role == "admin"
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); delete(s.clients, events); s.mu.Unlock() }()
 	heartbeat := time.NewTicker(20 * time.Second)

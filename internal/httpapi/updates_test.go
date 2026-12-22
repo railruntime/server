@@ -14,7 +14,13 @@ import (
 
 func TestPendingUpdates(t *testing.T) {
 	ch := make(chan string, 1)
-	s := Server{clients: map[chan string]struct{}{ch: {}}}
+	s := Server{clients: map[chan string]bool{ch: true}}
+	other := make(chan string, 1)
+	s.clients[other] = false
+	s.publish("activity")
+	if len(other) != 0 || len(ch) != 1 || <-ch != "activity" {
+		t.Fatal("activity must only notify administrators")
+	}
 	for range 1000 {
 		s.SimulationChanged()
 	}

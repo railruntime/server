@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"github.com/railruntime/server/internal/activity"
 	"github.com/railruntime/server/internal/layout"
 	"net/http"
 	"net/http/httptest"
@@ -47,6 +48,8 @@ func TestAccounts(t *testing.T) {
 	a, b := login(user), login(user)
 	call(a, "GET", "roster", "", 200)
 	call(a, "GET", "accounts", "", 403)
+	call(a, "GET", "activity", "", 403)
+	call(nil, "GET", "activity", "", 401)
 	call(a, "POST", "equipment", "{}", 403)
 	call(a, "PUT", "economy/inventory", "{}", 403)
 	call(a, "DELETE", "consists/1", "", 403)
@@ -59,6 +62,7 @@ func TestAccounts(t *testing.T) {
 	op := login(user)
 	call(op, "PUT", "railroad", "{}", 403)
 	call(op, "PUT", "accounts", create, 403)
+	call(op, "GET", "activity", "", 403)
 	yard := parse[layout.Location](t, call(op, "POST", "locations", `{"name":"Yard","kind":"Yard","x":1,"y":1}`, 201).Body.Bytes())
 	car := parse[struct{ ID string }](t, call(op, "POST", "equipment", `{"kind":"Hopper","roadNumber":"31"}`, 201).Body.Bytes())
 	call(op, "POST", "movements", fmt.Sprintf(`{"equipmentId":%q,"destination":%q,"revision":0,"recordedBy":"admin"}`, car.ID, yard.ID), 400)
@@ -75,4 +79,35 @@ func TestAccounts(t *testing.T) {
 	call(admin, "PUT", "accounts", `{"username":"casey","role":"operator","disabled":true}`, 200)
 	call(op, "GET", "roster", "", 401)
 	call(nil, "POST", "session", replacement, 401)
+	call(admin, "GET", "activity?before=-1", "", 400)
+	list := func(path string) []activity.Entry {
+		return parse[[]activity.Entry](t, call(admin, "GET", "activity"+path, "", 200).Body.Bytes())
+	}
+	accounts := list("?area=Accounts&q=CASEY")
+	if len(accounts) != 4 || accounts[0].Action != "Disabled" || accounts[1].Action != "Reset password" || accounts[2].Action != "Changed role" || accounts[3].Action != "Created" {
+		t.Fatal(accounts)
+	}
+	all := list("")
+	if len(all) != 8 {
+		t.Fatal(all)
+	}
+	for _, entry := range all {
+		if strings.Contains(entry.Subject, "password-only") || strings.Contains(entry.Subject, "replacement-password") {
+			t.Fatal("credential leaked")
+		}
+	}
+	if moves := list("?area=Movements&q=casey"); len(moves) != 1 || moves[0].Actor != "casey" || moves[0].Action != "Moved" {
+		t.Fatal(moves)
+	}
+	if older := list(fmt.Sprintf("?before=%d", all[6].Seq)); len(older) != 1 || older[0].Subject != "Railroad · North Valley" {
+		t.Fatal(older)
+	}
+	if _, err := db.Exec(t.Context(), "ALTER TABLE activity ADD CONSTRAINT reject_new_entries CHECK(false) NOT VALID"); err != nil {
+		t.Fatal(err)
+	}
+	call(admin, "POST", "locations", `{"name":"Rejected","kind":"Yard","x":3,"y":1}`, 500)
+	var n int
+	if err := db.QueryRow(t.Context(), "SELECT count(*) FROM location WHERE name='Rejected'").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("activity failure did not roll back location: %d %v", n, err)
+	}
 }

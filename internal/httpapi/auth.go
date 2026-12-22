@@ -1,7 +1,8 @@
 package httpapi
 
 import (
-	"context"
+	"github.com/railruntime/server/internal/activity"
+
 	"crypto/rand"
 	"crypto/sha256"
 	"github.com/railruntime/server/internal/roster"
@@ -15,7 +16,7 @@ const sessionCookie = "rr_session"
 
 // The environment password is reserved for the built-in administrator. Sessions are process-local and expire on restart.
 func New(s roster.Store, assets http.Handler, password string) *Server {
-	server := &Server{clients: make(map[chan string]struct{})}
+	server := &Server{clients: make(map[chan string]bool)}
 	if len(password) < 16 {
 		panic("operator password must contain at least 16 bytes")
 	}
@@ -99,6 +100,15 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			send(w, 200, login.identity)
 			return
 		}
+		r = r.WithContext(activity.WithActor(r.Context(), login.identity.Username))
+		if r.URL.Path == "/api/activity" {
+			if login.identity.Role != "admin" {
+				send(w, 403, "Administrator required.")
+				return
+			}
+			listActivity(s, w, r)
+			return
+		}
 		if r.URL.Path == "/api/accounts" {
 			if login.identity.Role != "admin" {
 				send(w, 403, "Administrator required.")
@@ -115,6 +125,7 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 						delete(sessions, token)
 					}
 				}
+				server.publish("activity")
 			})
 			return
 		}
@@ -124,7 +135,7 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 				return
 			}
 		}
-		r = r.WithContext(context.WithValue(r.Context(), actorKey{}, login.identity.Username))
+
 		if r.Method == "GET" && r.URL.Path == "/api/updates" {
 			server.updates(w, r, login)
 			return

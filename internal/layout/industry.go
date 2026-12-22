@@ -3,6 +3,7 @@ package layout
 import (
 	"context"
 	"errors"
+	"github.com/railruntime/server/internal/activity"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -68,12 +69,12 @@ func (s Store) SaveCommodity(ctx context.Context, id string, c Commodity) (Commo
 	}
 	var err error
 	if id == "" {
-		err = s.DB.QueryRow(ctx, "INSERT INTO commodity(railroad_id,name,unit) SELECT id,$1,$2 FROM railroad RETURNING id,revision", c.Name, c.Unit).Scan(&c.ID, &c.Revision)
+		err = activity.Row(ctx, s.DB, "INSERT INTO commodity(railroad_id,name,unit) SELECT id,$1,$2 FROM railroad RETURNING id,revision", c.Name, c.Unit).Scan(&c.ID, &c.Revision)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return c, Conflict("Create a railroad first.")
 		}
 	} else {
-		err = s.DB.QueryRow(ctx, `UPDATE commodity SET name=$2,unit=coalesce(nullif($4,''),unit),revision=revision+1
+		err = activity.Row(ctx, s.DB, `UPDATE commodity SET name=$2,unit=coalesce(nullif($4,''),unit),revision=revision+1
  WHERE id::text=$1 AND revision=$3 AND ($4='' OR unit=$4 OR (NOT EXISTS(SELECT FROM inventory WHERE commodity_id=commodity.id) AND NOT EXISTS(SELECT FROM car_capacity WHERE commodity_id=commodity.id)))
  RETURNING id,revision,unit`, id, c.Name, c.Revision, c.Unit).Scan(&c.ID, &c.Revision, &c.Unit)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -91,7 +92,7 @@ func (s Store) SaveIndustry(ctx context.Context, id string, i Industry) (Industr
 	if i.Produces == nil || i.Consumes == nil || len(i.Produces)+len(i.Consumes) == 0 {
 		return i, Invalid("Provide both lists and select at least one commodity.")
 	}
-	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	err := activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT singleton FROM simulation FOR UPDATE"); err != nil {
 			return err
 		}
@@ -148,7 +149,7 @@ func (s Store) DeleteCatalogEntry(ctx context.Context, id string, revision int64
 	if industry {
 		query = "DELETE FROM industry WHERE id::text=$1 AND revision=$2"
 	}
-	tag, err := s.DB.Exec(ctx, query, id, revision)
+	tag, err := activity.Exec(ctx, s.DB, query, id, revision)
 	if err != nil {
 		return catalogError(err)
 	}

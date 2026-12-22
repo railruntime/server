@@ -35,4 +35,7 @@ var trackDisplay string
 //go:embed 011_accounts.sql
 var accounts string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts
+//go:embed 012_activity.sql
+var activity string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity
