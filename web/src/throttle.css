@@ -171,3 +171,22 @@
     grid-column: auto;
   }
 }
+.cab .lightingSettings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 0;
+}
+.cab .lightingSettings label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.cab .lightingSettings input {
+  width: 105px;
+  margin: 0;
+}
+.cab .lightingSettings select {
+  width: auto;
+  margin: 0;
+}

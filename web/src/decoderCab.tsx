@@ -20,12 +20,18 @@ type Cab = {
     revision: number;
     profileId?: string;
     outputMapping?: boolean;
+    outputEffects?: boolean;
     owner: string;
     offered: string;
     state: string;
     demand: number;
   };
-  sample: null | { demand: number; motion: number; functions?: number };
+  sample: null | {
+    demand: number;
+    motion: number;
+    functions?: number;
+    levels?: number[];
+  };
 };
 const path = "decoder-cabs";
 export function DecoderCab({
@@ -308,6 +314,10 @@ function Controls({
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {cab.profile?.map((f, slot) => {
               if (!f.enabled) return null;
+              const levels = mask == null ? undefined : cab.sample?.levels;
+              const channels = f.partner
+                ? [f.output || slot + 1, f.partner]
+                : [f.output || slot + 1];
               const on = !!((mask ?? 0) & (1 << slot));
               return (
                 <Button
@@ -323,8 +333,18 @@ function Controls({
                 >
                   {f.label}
                   <span className="w-full whitespace-nowrap text-xs font-normal">
-                    OUT {f.output || slot + 1} ·{" "}
-                    {mask == null ? "—" : on ? "On" : "Off"}
+                    {mask == null ? "—" : on ? "On" : "Off"} ·{" "}
+                    {f.behavior || "steady"}
+                  </span>
+                  <span className="w-full text-xs font-normal">
+                    {channels
+                      .map(
+                        (n) =>
+                          "OUT " +
+                          n +
+                          (levels ? " " + levels[n - 1] + "%" : ""),
+                      )
+                      .join(" / ")}
                   </span>
                 </Button>
               );
@@ -332,6 +352,10 @@ function Controls({
           </div>
           <p className="meta">
             {c.profileId == null ||
+            (!c.outputEffects &&
+              cab.profile?.some(
+                (f) => f.behavior || f.intervalMs || f.brightness || f.partner,
+              )) ||
             (!c.outputMapping &&
               cab.profile?.some((f, i) => f.output && f.output !== i + 1))
               ? "Update the simulator for profile support."
@@ -339,7 +363,7 @@ function Controls({
                 ? "Waiting for profile sync. Stop the decoder and clear any fault."
                 : mask == null
                   ? "Function state unknown"
-                  : "Profile synchronized · State reported by decoder"}
+                  : "Profile synchronized · Levels are snapshots and may miss flashes"}
           </p>
           {cab.profile && c.profileId != null && (
             <details className="cab my-4">

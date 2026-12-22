@@ -49,6 +49,10 @@ paths:
                       label: {type: string, minLength: 1, maxLength: 24}
                       enabled: {type: boolean}
                       pulse: {type: boolean}
+                      behavior: {type: string, enum: [steady, forward, reverse, flash, alternate], default: steady}
+                      brightness: {type: integer, minimum: 1, maximum: 100, default: 100}
+                      intervalMs: {type: integer, minimum: 100, maximum: 5000, default: 500}
+                      partner: {type: integer, minimum: 1, maximum: 8, description: "Second channel for alternate only."}
                       output: {type: integer, minimum: 0, maximum: 8, description: "Simulated output 1–8. Zero or omitted follows the slot. Enabled slots must use distinct outputs."}
                       pulseMs: {type: integer, minimum: 100, maximum: 5000, default: 1000}
       responses:

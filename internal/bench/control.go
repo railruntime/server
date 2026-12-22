@@ -17,6 +17,7 @@ import (
 
 // Control is present only when a signed host simulation opts into web commands.
 type Control struct {
+	OutputEffects bool    `json:"outputEffects,omitempty"`
 	OutputMapping bool    `json:"outputMapping,omitempty"`
 	ProfileID     *string `json:"profileId,omitempty"`
 	Revision      uint64  `json:"revision"`

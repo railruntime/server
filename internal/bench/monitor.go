@@ -21,6 +21,7 @@ import (
 )
 
 type Sample struct {
+	Levels    []int  `json:"levels,omitempty"`
 	Functions *uint8 `json:"functions,omitempty"`
 	Boot      uint64 `json:"boot,string"`
 	Seq       uint64 `json:"seq,string"`

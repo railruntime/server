@@ -66,6 +66,17 @@ Each locomotive has eight numbered slots. Choose which to display, give enabled 
 
 Assign each enabled button a unique channel from **OUT 1** through **OUT 8**. A disabled function remembers its choice without reserving the channel. To move Cab light to OUT 8, leave Accessory 2 disabled or give it a different channel. Older profiles use OUT 1 for the first slot, OUT 2 for the second and so on. The numbers identify simulated decoder channels and have no GPIO assignment. Use a matching bench release for custom routes.
 
+Expand **Lighting** under an enabled function. Brightness sets the simulated on level from 1 to 100%. A toggle keeps the effect enabled until switched off. A pulse limits the entire effect to the configured pulse duration.
+
+| Behavior | While the button is on |
+| --- | --- |
+| Steady | Hold the chosen brightness. This is the default at 100%. |
+| Forward only or Reverse only | Light in the selected direction. Zero drive remembers the last direction. A new session starts forward. |
+| Flashing beacon | Alternate between lit and dark. |
+| Alternating pair | Light the primary and second output in turn. Both must be free of other enabled functions. |
+
+A phase lasts 100–5000 ms, initially 500 ms. For ditch lights, choose **Alternating pair**, assign OUT 1 and OUT 2, and try 65% brightness with 650 ms per phase. A full cycle takes 1300 ms. Both controllers show logical On even during a dark phase. Channel percentages are sampled every 500 ms and may miss changes. The layout editor saves the settings, while the host decoder bench runs the effects.
+
 Select **Save profile**. PostgreSQL stores the profile. With `--web-control`, the server sends it to the bound desktop bench, including after a reconnect. Application waits for zero demand, no active trip and no uncertain request. Applying clears the functions and does not renew motion authority. The browser blocks function commands while the saved and confirmed profile IDs differ. The simulated handheld shows the last applied mapping until the decoder confirms the change.
 
 Both interfaces read the same decoder telemetry. Only the owner can send a function command. Toggle stays on until cleared. Pulse times out locally, even if the server disconnects. Short pulses may finish between screen updates. Missing telemetry disables buttons. A successful stop, handoff, trip, watchdog expiry or restart clears outputs. Zero drive alone leaves them unchanged. The layout simulator shares the settings but runs its own independent live state.

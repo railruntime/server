@@ -102,7 +102,7 @@ func TestFunctions(t *testing.T) {
 	apply(Command{Action: "take"}, true)
 	apply(Command{Action: "smoke"}, false)
 	p := DefaultProfile()
-	p[4] = Function{0, "Bell", true, true, 0}
+	p[4] = Function{Label: "Bell", Enabled: true, Pulse: true}
 	saves := 0
 	config := Command{Action: "configure", Profile: p, Save: func(Profile, Performance) error { saves++; return nil }}
 	apply(config, false)
@@ -121,6 +121,26 @@ func TestFunctions(t *testing.T) {
 	sim.cabs["a"].until[4] = time.Now()
 	if !sim.Tick() || sim.cabs["a"].Active[4] || !sim.cabs["a"].Active[1] {
 		t.Fatal("independent pulse")
+	}
+}
+
+func TestOutputEffects(t *testing.T) {
+	p := DefaultProfile()
+	for _, f := range []Function{{Behavior: "invalid"}, {Brightness: 101}, {IntervalMs: 99}, {IntervalMs: 5001}, {Behavior: "alternate", Partner: 1}, {Behavior: "alternate", Partner: 2}, {Behavior: "alternate"}, {Behavior: "flash", Partner: 8}} {
+		f.Enabled = true
+		f.Label = "Lamp"
+		p[0] = f
+		if p.Validate() == nil {
+			t.Fatalf("accepted %+v", f)
+		}
+	}
+	p[0] = Function{Label: "Lamp", Enabled: true, Behavior: "alternate", Partner: 8, Brightness: 75, IntervalMs: 250}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	p[7].Enabled = true
+	if p.Validate() == nil {
+		t.Fatal("shared alternating channel")
 	}
 }
 

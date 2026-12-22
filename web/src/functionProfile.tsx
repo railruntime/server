@@ -7,7 +7,18 @@ export type FunctionSetting = {
   pulse: boolean;
   pulseMs?: number;
   output?: number;
+  behavior?: string;
+  brightness?: number;
+  intervalMs?: number;
+  partner?: number;
 };
+const effects = [
+  ["steady", "Steady"],
+  ["forward", "Forward only"],
+  ["reverse", "Reverse only"],
+  ["flash", "Flashing beacon"],
+  ["alternate", "Alternating pair"],
+];
 const slotLabels = [
   "Headlight",
   "Bell",
@@ -36,12 +47,17 @@ export function ProfileEditor({
     );
   }
   const channels = draft.map((f, i) => f.output || i + 1);
-  const conflicts = channels.map(
-    (channel, i) =>
-      draft[i].enabled &&
-      channels.some(
-        (other, j) => i !== j && draft[j].enabled && other === channel,
-      ),
+  const routes = draft.map((f, i) =>
+    f.enabled || f.partner === channels[i]
+      ? [channels[i], ...(f.partner ? [f.partner] : [])]
+      : [],
+  );
+  const assigned = routes.flat();
+  const duplicates = [
+    ...new Set(assigned.filter((n, i) => assigned.indexOf(n) !== i)),
+  ];
+  const conflicts = routes.map((row) =>
+    row.some((n) => duplicates.includes(n)),
   );
   const invalid = conflicts.some(Boolean);
   const dirty = JSON.stringify(draft) !== JSON.stringify(profile);
@@ -62,6 +78,8 @@ export function ProfileEditor({
       </p>
       {draft.map((f, i) => {
         const name = slotLabels[i];
+        const mode = f.behavior || "steady";
+        const timed = mode === "flash" || mode === "alternate";
         return (
           <div key={name} className="functionRow">
             <label className="flex items-center gap-2">
@@ -115,6 +133,114 @@ export function ProfileEditor({
                 />
               </label>
             )}
+            {(f.enabled || mode === "alternate") && (
+              <details className="col-span-full text-sm">
+                <summary className="cursor-pointer py-1">
+                  Lighting · {effects.find(([id]) => id === mode)?.[1]} ·{" "}
+                  {f.brightness ?? 100}%
+                  {timed && " · " + (f.intervalMs ?? 500) + " ms"}
+                  {f.partner && " · OUT " + f.partner}
+                </summary>
+                <div className="lightingSettings">
+                  <label>
+                    Behavior
+                    <select
+                      aria-label={name + " behavior"}
+                      value={mode}
+                      onChange={(e) => {
+                        const behavior = e.target.value;
+                        const partner =
+                          behavior === "alternate"
+                            ? (Array.from(
+                                { length: 8 },
+                                (_, index) => index + 1,
+                              ).find(
+                                (n) =>
+                                  n !== channels[i] && !assigned.includes(n),
+                              ) ?? (channels[i] % 8) + 1)
+                            : undefined;
+                        update(i, {
+                          behavior,
+                          partner,
+                          intervalMs: ["flash", "alternate"].includes(behavior)
+                            ? f.intervalMs
+                            : undefined,
+                        });
+                      }}
+                    >
+                      {effects.map(([id, label]) => (
+                        <option key={id} value={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Brightness (%)
+                    <input
+                      aria-label={name + " brightness"}
+                      type="number"
+                      min="1"
+                      max="100"
+                      required
+                      value={f.brightness === 0 ? "" : (f.brightness ?? 100)}
+                      onChange={(e) =>
+                        update(i, { brightness: Number(e.target.value) })
+                      }
+                    />
+                  </label>
+                  {timed && (
+                    <label>
+                      Phase (ms)
+                      <input
+                        aria-label={name + " phase"}
+                        type="number"
+                        min="100"
+                        max="5000"
+                        required
+                        value={f.intervalMs === 0 ? "" : (f.intervalMs ?? 500)}
+                        onChange={(e) =>
+                          update(i, { intervalMs: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                  )}
+                  {mode === "alternate" && (
+                    <label>
+                      Second output
+                      <select
+                        aria-label={name + " second output"}
+                        aria-invalid={conflicts[i]}
+                        value={f.partner}
+                        onChange={(e) =>
+                          update(i, { partner: Number(e.target.value) })
+                        }
+                      >
+                        {slotLabels.map((_, n) => (
+                          <option key={n} value={n + 1}>
+                            OUT {n + 1}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+                {timed && (
+                  <p>
+                    Each phase lasts 100–5000 ms.{" "}
+                    {mode === "alternate"
+                      ? "The outputs take turns."
+                      : "The light cycles on and off."}
+                  </p>
+                )}
+                {(mode === "forward" || mode === "reverse") && (
+                  <p>
+                    Uses the last drive direction while stopped. Starts facing
+                    forward.
+                  </p>
+                )}
+              </details>
+            )}
           </div>
         );
       })}
@@ -138,9 +264,7 @@ export function ProfileEditor({
         <span role="status" className="text-sm">
           {invalid
             ? "Choose a different output for each enabled function. Conflicts on " +
-              [...new Set(channels.filter((_, i) => conflicts[i]))]
-                .map((n) => "OUT " + n)
-                .join(", ")
+              duplicates.map((n) => "OUT " + n).join(", ")
             : failed
               ? "Save failed. Check the message above."
               : dirty

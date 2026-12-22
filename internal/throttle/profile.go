@@ -9,11 +9,15 @@ import (
 )
 
 type Function struct {
-	Output  int    `json:"output,omitempty"` // Zero preserves the original slot assignment.
-	Label   string `json:"label"`
-	Enabled bool   `json:"enabled"`
-	Pulse   bool   `json:"pulse"`
-	PulseMs int    `json:"pulseMs,omitempty"`
+	Behavior   string `json:"behavior,omitempty"`
+	Brightness int    `json:"brightness,omitempty"`
+	IntervalMs int    `json:"intervalMs,omitempty"`
+	Partner    int    `json:"partner,omitempty"`
+	Output     int    `json:"output,omitempty"` // Zero preserves the original slot assignment.
+	Label      string `json:"label"`
+	Enabled    bool   `json:"enabled"`
+	Pulse      bool   `json:"pulse"`
+	PulseMs    int    `json:"pulseMs,omitempty"`
 }
 type Profile []Function
 
@@ -21,8 +25,8 @@ var actions = [...]string{"light", "bell", "whistle", "aux", "smoke", "sound", "
 
 func DefaultProfile() Profile {
 	return Profile{
-		{0, "Headlight", true, false, 0}, {0, "Bell", true, false, 0}, {0, "Whistle", true, true, 1000}, {0, "Cab light", true, false, 0},
-		{0, "Smoke", false, false, 0}, {0, "Engine sound", false, false, 0}, {0, "Accessory 1", false, false, 0}, {0, "Accessory 2", false, false, 0},
+		{Label: "Headlight", Enabled: true}, {Label: "Bell", Enabled: true}, {Label: "Whistle", Enabled: true, Pulse: true, PulseMs: 1000}, {Label: "Cab light", Enabled: true},
+		{Label: "Smoke"}, {Label: "Engine sound"}, {Label: "Accessory 1"}, {Label: "Accessory 2"},
 	}
 }
 func (f Function) Channel(slot int) int {
@@ -41,6 +45,30 @@ func (p Profile) Validate() error {
 		channel := f.Channel(i)
 		if channel < 1 || channel > 8 {
 			return errors.New("Choose an output from 1 to 8")
+		}
+		switch f.Behavior {
+		case "", "steady", "forward", "reverse", "flash":
+			if f.Partner != 0 {
+				return errors.New("Only alternating lights use a second output")
+			}
+		case "alternate":
+			if f.Partner < 1 || f.Partner > 8 || f.Partner == channel {
+				return errors.New("Choose two distinct outputs for alternating lights")
+			}
+			if f.Enabled {
+				if used[f.Partner] {
+					return errors.New("The second output is already assigned")
+				}
+				used[f.Partner] = true
+			}
+		default:
+			return errors.New("Unknown output behavior")
+		}
+		if f.Brightness < 0 || f.Brightness > 100 {
+			return errors.New("Brightness must be 1–100 percent")
+		}
+		if f.IntervalMs != 0 && (f.IntervalMs < 100 || f.IntervalMs > 5000) {
+			return errors.New("Light interval must be 100–5000 milliseconds")
 		}
 		if f.Enabled {
 			if used[channel] {
