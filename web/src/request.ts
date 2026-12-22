@@ -13,7 +13,7 @@ export async function request<T>(
         }
       : {},
   );
-  if (response.status === 401 && path !== "session")
+  if (response.status === 401 && (path !== "session" || !body))
     window.dispatchEvent(new Event("signed-out"));
   const data = await response.json();
   if (!response.ok)

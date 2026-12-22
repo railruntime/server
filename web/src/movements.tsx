@@ -14,6 +14,7 @@ export type Movement = {
   source: string;
   note: string;
   recordedAt: string;
+  recordedBy: string;
 };
 
 function Journal({ filter }: { filter: string }) {
@@ -65,6 +66,7 @@ function Journal({ filter }: { filter: string }) {
             </strong>
             <time dateTime={event.recordedAt}>
               {new Date(event.recordedAt).toLocaleString()}
+              {event.recordedBy && " · " + event.recordedBy}
             </time>
           </div>
           <div className="route">
@@ -90,6 +92,7 @@ function Journal({ filter }: { filter: string }) {
   );
 }
 type Props = {
+  viewer?: boolean;
   layout: Layout;
   equipment: Equipment[];
   selected: string;
@@ -98,6 +101,7 @@ type Props = {
   showLayout: () => void;
 };
 export function Movements({
+  viewer,
   layout,
   equipment,
   selected,
@@ -148,6 +152,19 @@ export function Movements({
       setBusy(false);
     }
   }
+  if (viewer)
+    return (
+      <>
+        <PageHeading
+          title="Movements"
+          description="Recorded positions do not establish track occupancy."
+        />
+        <section className="movements">
+          <h2>Movement history</h2>
+          <Journal filter="" />
+        </section>
+      </>
+    );
   return (
     <>
       <PageHeading

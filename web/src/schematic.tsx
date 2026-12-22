@@ -53,7 +53,7 @@ const symbols: Record<string, LucideIcon> = {
 type DiagramProps = {
   equipment: Equipment[];
   layout: Layout;
-  select: (place: Place) => void;
+  select?: (place: Place) => void;
 };
 export function Diagram({ layout, select, equipment }: DiagramProps) {
   if (!layout.locations.length) return null;
@@ -165,7 +165,8 @@ export function Layer({
             data-selected={highlight.includes(l.id) || undefined}
             style={{ left: c.x, top: c.y }}
             title={[l.name + " · " + l.x + ", " + l.y, ...listed].join("\n")}
-            onClick={() => select(l)}
+            disabled={!select}
+            onClick={() => select?.(l)}
           >
             <strong>{l.name}</strong>
             <span className="nodeInfo">

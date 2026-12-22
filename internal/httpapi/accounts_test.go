@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"fmt"
+	"github.com/railruntime/server/internal/layout"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -57,7 +59,14 @@ func TestAccounts(t *testing.T) {
 	op := login(user)
 	call(op, "PUT", "railroad", "{}", 403)
 	call(op, "PUT", "accounts", create, 403)
-	call(op, "POST", "locations", `{"name":"Yard","kind":"Yard","x":1,"y":1}`, 201)
+	yard := parse[layout.Location](t, call(op, "POST", "locations", `{"name":"Yard","kind":"Yard","x":1,"y":1}`, 201).Body.Bytes())
+	car := parse[struct{ ID string }](t, call(op, "POST", "equipment", `{"kind":"Hopper","roadNumber":"31"}`, 201).Body.Bytes())
+	call(op, "POST", "movements", fmt.Sprintf(`{"equipmentId":%q,"destination":%q,"revision":0,"recordedBy":"admin"}`, car.ID, yard.ID), 400)
+	call(op, "POST", "movements", fmt.Sprintf(`{"equipmentId":%q,"destination":%q,"revision":0}`, car.ID, yard.ID), 201)
+	history := parse[[]layout.Movement](t, call(admin, "GET", "movements", "", 200).Body.Bytes())
+	if len(history) != 1 || history[0].RecordedBy != "casey" {
+		t.Fatal(history)
+	}
 	call(admin, "PUT", "accounts", `{"username":"casey","role":"operator","password":"replacement-password"}`, 200)
 	call(op, "GET", "session", "", 401)
 	call(nil, "POST", "session", user, 401)

@@ -4,6 +4,7 @@ import type { Page } from "./navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { request } from "./request";
+import { BoardButton } from "./board";
 import { Diagram } from "./schematic";
 import { label, type Layout } from "./layout";
 import { format, type Snapshot } from "./economy";
@@ -23,7 +24,13 @@ async function readOverview() {
   return { layout, roster, economy, board, moves, updated: new Date() };
 }
 
-export function Overview({ go }: { go: (page: Page) => void }) {
+export function Overview({
+  go,
+  viewer,
+}: {
+  viewer?: boolean;
+  go: (page: Page) => void;
+}) {
   const [data, setData] = useState<Awaited<ReturnType<typeof readOverview>>>();
   const [failed, setFailed] = useState(false);
   const loading = useRef(false);
@@ -88,10 +95,14 @@ export function Overview({ go }: { go: (page: Page) => void }) {
   const cars = new Map(roster.equipment.map((e) => [e.id, label(e)]));
   const heading = (title: string, page: Page) => (
     <h2>
-      <button onClick={() => go(page)}>
-        {title}
-        <ChevronRight size={17} />
-      </button>
+      {viewer && page !== "Movements" ? (
+        title
+      ) : (
+        <button onClick={() => go(page)}>
+          {title}
+          <ChevronRight size={17} />
+        </button>
+      )}
     </h2>
   );
   return (
@@ -107,6 +118,7 @@ export function Overview({ go }: { go: (page: Page) => void }) {
       )}
       <section className="readouts grid grid-cols-3 sm:grid-cols-[1.6fr_repeat(3,1fr)]">
         <button
+          disabled={viewer}
           onClick={() => go("Economy")}
           className="col-span-3 sm:col-span-1"
         >
@@ -116,13 +128,13 @@ export function Overview({ go }: { go: (page: Page) => void }) {
           </div>
           <strong>{clock.date.replace("T", " ").slice(0, 16)}</strong>
         </button>
-        <button onClick={() => go("Roster")}>
+        <button disabled={viewer} onClick={() => go("Roster")}>
           Equipment<strong>{cars.size}</strong>
         </button>
-        <button onClick={() => go("Freight")}>
+        <button disabled={viewer} onClick={() => go("Freight")}>
           Open orders<strong>{orders.length}</strong>
         </button>
-        <button onClick={() => go("Economy")}>
+        <button disabled={viewer} onClick={() => go("Economy")}>
           Low stock<strong>{low}</strong>
         </button>
       </section>
@@ -130,16 +142,21 @@ export function Overview({ go }: { go: (page: Page) => void }) {
         {heading("Recorded locations", "Track layout")}
         {layout.locations.length ? (
           <>
+            {viewer && (
+              <BoardButton layout={layout} equipment={roster.equipment} />
+            )}
             <Diagram
               equipment={roster.equipment}
               layout={layout}
-              select={() => go("Track layout")}
+              select={viewer ? undefined : () => go("Track layout")}
             />
             <div className="pt-3 text-xs">
               Manual position records only. Verify track occupancy on the
               railroad.
             </div>
           </>
+        ) : viewer ? (
+          "No locations recorded."
         ) : (
           <Button onClick={() => go("Track layout")}>
             Add your first location
@@ -195,7 +212,10 @@ export function Overview({ go }: { go: (page: Page) => void }) {
           {!moves.length && "No movements recorded."}
           {moves.slice(0, 4).map((m) => (
             <div key={m.seq}>
-              <time>{new Date(m.recordedAt).toLocaleString()}</time>
+              <time>
+                {new Date(m.recordedAt).toLocaleString()}
+                {m.recordedBy && " · " + m.recordedBy}
+              </time>
               <strong>
                 {m.label}
                 {m.consistName && " · " + m.consistName}

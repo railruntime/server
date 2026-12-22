@@ -16,7 +16,50 @@ paths:
         '101': {description: Switching protocols to WebSocket}
         '401': {description: Sign in required}
         '403': {description: Missing or mismatched Origin}
+  /api/accounts:
+    get:
+      summary: List named accounts (admin only)
+      responses:
+        '200':
+          description: Named accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Identity'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Create a named account (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/AccountInput'}
+                - {type: object, required: [password]}
+      responses:
+        '201': {description: Account created}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      summary: Replace role and disabled state and revoke sessions (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountInput'}
+      responses:
+        '200': {description: Account updated}
+        default: {$ref: '#/components/responses/Error'}
   /api/session:
+    get:
+      responses:
+        '200':
+          description: Signed-in identity
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Identity'}
+        '401': {description: Sign in required}
     post:
       security: []
       requestBody:
@@ -27,6 +70,7 @@ paths:
               type: object
               required: [password]
               properties:
+                username: {type: string, default: admin}
                 password: {type: string, format: password}
       responses:
         '200': {description: Signed in and session cookie issued}
@@ -631,6 +675,21 @@ components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
+    Identity:
+      type: object
+      required: [username, role, disabled]
+      properties:
+        username: {type: string}
+        role: {type: string, enum: [admin, operator, viewer]}
+        disabled: {type: boolean}
+    AccountInput:
+      type: object
+      required: [username, role]
+      properties:
+        username: {type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_-]{2,31}$'}
+        role: {type: string, enum: [operator, viewer]}
+        disabled: {type: boolean, default: false}
+        password: {type: string, format: password, writeOnly: true, description: 16–512 bytes. Omit or leave empty on update to keep the current password.}
     CarCapacity:
       type: object
       required: [carId, commodityId]
@@ -798,6 +857,7 @@ components:
       - source
       - note
       - recordedAt
+      - recordedBy
       properties:
         batchId: {type: string, description: Shared UUID for a consist move or empty for individual moves}
         consistName: {type: string, description: Name at movement time or empty}
@@ -818,6 +878,7 @@ components:
         note:
           type: string
           maxLength: 500
+        recordedBy: {type: string, description: Session username or empty for historic moves}
         recordedAt:
           type: string
           format: date-time

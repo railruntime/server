@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Manage named local operators and viewers, revoke sessions and attribute individual and consist moves.
 - [x] Refresh signed-in browsers after local changes and simulation ticks, including recovery after disconnects.
 - [x] Customize track colors, labels and curves and inspect recorded equipment on a read-only full-screen schematic.
 - [x] Place, reposition and connect locations on a zoomable, pannable schematic with explicit saves.

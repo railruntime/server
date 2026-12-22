@@ -15,7 +15,7 @@ The UI uses React, TypeScript and Lucide icons. Tailwind CSS 4 runs at build tim
 
 Shared React controls live in `web/src/ui.tsx`. Use `PageHeading` for the screen title and optional actions, `Button` for primary, secondary and destructive actions, and `RefreshButton` for reloads. Buttons default to `type="button"`. Set `type="submit"` explicitly for form submissions. `MinutesField` shares the simulated-minute limits across the clock, freight and settings forms. Enable zero only for handling times. Keep domain-specific interactions such as schematic nodes in their feature modules.
 
-Vite builds the browser assets. Go embeds and serves them locally, including styles and fonts. Docker Compose starts the server and PostgreSQL. Keep the database internal to the Compose network. Keep the server on loopback. One operator signs in with an environment-provided password. The Go process holds revocable session tokens in memory. No session survives a restart.
+Vite builds the browser assets. Go embeds and serves them locally, including styles and fonts. Docker Compose starts the server and PostgreSQL. Keep the database internal to the Compose network. Keep the server on loopback. The built-in admin signs in with the environment password. The Go process holds revocable session tokens in memory. No session survives a restart.
 
 ## One request through the application
 
@@ -42,6 +42,12 @@ Start with a required type such as locomotive or hopper. Allow the road number t
 - `web/` holds the React and TypeScript project.
 
 The demo uses Go’s standard HTTP library, pgx and an embedded idempotent SQL schema. Each write is a single atomic SQL statement. Apply numbered, idempotent SQL scripts in order on startup. Existing records keep their UUIDs. Keep the handler layer thin so future device events can reuse operations without calling the web API.
+
+## Local authorization
+
+Migration 011 stores named accounts with a random 16-byte salt and PBKDF2-HMAC-SHA256 verifier per password (600,000 iterations). The reserved admin identity stays outside PostgreSQL. Older password-only requests select admin. Role and username come from the server session. The API permits only admin to manage accounts or write the railroad resource. Operators can write the remaining railroad data. Viewers can read operational data. These roles confer no hardware authority.
+
+Credential checks and account edits serialize within one process. An edit invalidates that account's sessions and WebSockets. Requests already admitted can finish. Usernames cannot be renamed or reused through the API. Each manual movement stores the username in the same transaction as its position change. All members of a consist move receive the same attribution. A blank value preserves unattributed history. Other writes have no persistent actor log yet.
 
 ## Browser updates
 

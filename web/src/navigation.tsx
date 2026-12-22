@@ -58,7 +58,13 @@ export function usePage() {
   return page;
 }
 
+type Identity = import("./accounts").Identity;
+export function canVisit(role: Identity["role"], page: Page) {
+  if (role === "viewer") return page === "Overview" || page === "Movements";
+  return role === "admin" || page !== "Settings";
+}
 type Props = {
+  identity: Identity;
   connection: import("./live").Connection;
   railroad: string;
   page: Page;
@@ -66,6 +72,7 @@ type Props = {
   saving: boolean;
 };
 export function Navigation({
+  identity,
   connection,
   railroad,
   page,
@@ -112,34 +119,43 @@ export function Navigation({
       </div>
       <div className="mx-5 border-y border-white/15 py-4 text-[15px] font-semibold wrap-anywhere identity">
         {railroad}
+        <div className="mt-1 text-xs font-normal text-mist">
+          {identity.username} · {identity.role}
+        </div>
       </div>
       <nav aria-label="Main" className="px-3 pb-5">
-        {groups.map((group) => (
-          <div key={group.title}>
-            <div className="mt-6 mb-2 px-3 font-mono text-[11px] font-semibold tracking-[.14em] text-mist uppercase">
-              {group.title}
+        {groups
+          .filter((group) =>
+            group.items.some(([name]) => canVisit(identity.role, name)),
+          )
+          .map((group) => (
+            <div key={group.title}>
+              <div className="mt-6 mb-2 px-3 font-mono text-[11px] font-semibold tracking-[.14em] text-mist uppercase">
+                {group.title}
+              </div>
+              {group.items
+                .filter(([name]) => canVisit(identity.role, name))
+                .map(([name, Icon]) => (
+                  <a
+                    key={name}
+                    href={href(name)}
+                    aria-current={name === page ? "page" : undefined}
+                    onClick={(event) => {
+                      if (saving) {
+                        event.preventDefault();
+                        return;
+                      }
+                      close();
+                      if (name === page) window.scrollTo(0, 0);
+                    }}
+                    className="flex min-h-11 items-center gap-3 rounded-sm border-l-3 border-transparent px-3 text-[15px] font-medium text-slate-200 no-underline hover:bg-white/8 aria-[current=page]:border-signal aria-[current=page]:bg-white/12 aria-[current=page]:font-semibold aria-[current=page]:text-white"
+                  >
+                    <Icon size={18} aria-hidden="true" />
+                    {name}
+                  </a>
+                ))}
             </div>
-            {group.items.map(([name, Icon]) => (
-              <a
-                key={name}
-                href={href(name)}
-                aria-current={name === page ? "page" : undefined}
-                onClick={(event) => {
-                  if (saving) {
-                    event.preventDefault();
-                    return;
-                  }
-                  close();
-                  if (name === page) window.scrollTo(0, 0);
-                }}
-                className="flex min-h-11 items-center gap-3 rounded-sm border-l-3 border-transparent px-3 text-[15px] font-medium text-slate-200 no-underline hover:bg-white/8 aria-[current=page]:border-signal aria-[current=page]:bg-white/12 aria-[current=page]:font-semibold aria-[current=page]:text-white"
-              >
-                <Icon size={18} aria-hidden="true" />
-                {name}
-              </a>
-            ))}
-          </div>
-        ))}
+          ))}
       </nav>
       <div className="mt-auto">
         <div

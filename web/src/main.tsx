@@ -25,7 +25,8 @@ import { Consists } from "./consists";
 import { Movements } from "./movements";
 
 import { Settings, type Railroad } from "./settings";
-import { Navigation, usePage, navigate } from "./navigation";
+import { Accounts, type Identity } from "./accounts";
+import { Navigation, usePage, navigate, canVisit } from "./navigation";
 import "./theme.css";
 
 export type Equipment = {
@@ -165,7 +166,12 @@ function EquipmentFields({ item }: { item?: Equipment }) {
 }
 function App() {
   const [selected, select] = useState("");
-  const page = usePage();
+  const [identity, setIdentity] = useState<Identity>();
+  const route = usePage();
+  const page = identity && canVisit(identity.role, route) ? route : "Overview";
+  useEffect(() => {
+    if (identity && route !== page) navigate(page);
+  }, [identity, page, route]);
   useEffect(() => {
     if (page !== "Movements") select("");
   }, [page]);
@@ -210,6 +216,7 @@ function App() {
     function reset() {
       setData(undefined);
       setLogin(true);
+      setIdentity(undefined);
       setEditor(undefined);
       setFilterKind("");
       setError("");
@@ -243,7 +250,11 @@ function App() {
     }
   }
   useEffect(() => {
-    request<Roster>("roster")
+    request<Identity>("session")
+      .then((user) => {
+        setIdentity(user);
+        return request<Roster>("roster");
+      })
       .then(setData)
       .catch((e) => {
         if (e.message !== "Sign in required.")
@@ -399,6 +410,7 @@ function App() {
     >
       {railroad ? (
         <Navigation
+          identity={identity!}
           connection={connection}
           page={page}
           railroad={railroad.name}
@@ -432,7 +444,16 @@ function App() {
               <h1>Sign in to RailRuntime</h1>
               <form onSubmit={signIn}>
                 <label>
-                  Operator password
+                  Username
+                  <input
+                    name="username"
+                    autoComplete="username"
+                    required
+                    defaultValue="admin"
+                  />
+                </label>
+                <label>
+                  Password
                   <input
                     type="password"
                     name="password"
@@ -458,6 +479,8 @@ function App() {
               "Loading roster…"
             )}
           </section>
+        ) : !railroad && identity?.role !== "admin" ? (
+          <section>Ask the administrator to create the railroad first.</section>
         ) : !railroad ? (
           <section className="welcome">
             <div className="scene" aria-hidden="true" />
@@ -500,18 +523,24 @@ function App() {
               !layout &&
               !layoutError &&
               page !== "Roster" && <section>Loading layout…</section>}
-            {page === "Overview" && <Overview go={navigate} />}
+            {page === "Overview" && (
+              <Overview viewer={identity?.role === "viewer"} go={navigate} />
+            )}
             {page === "Settings" && (
-              <Settings
-                railroad={railroad}
-                saved={(next) =>
-                  setData((current) =>
-                    current?.railroad?.id === next.id
-                      ? { ...current, railroad: next }
-                      : current,
-                  )
-                }
-              />
+              <>
+                {" "}
+                <Settings
+                  railroad={railroad}
+                  saved={(next) =>
+                    setData((current) =>
+                      current?.railroad?.id === next.id
+                        ? { ...current, railroad: next }
+                        : current,
+                    )
+                  }
+                />
+                <Accounts />
+              </>
             )}
             {page === "Track layout" && layout && (
               <LayoutEditor
@@ -557,6 +586,7 @@ function App() {
             )}
             {page === "Movements" && layout && (
               <Movements
+                viewer={identity?.role === "viewer"}
                 layout={layout}
                 equipment={data.equipment}
                 selected={selected}

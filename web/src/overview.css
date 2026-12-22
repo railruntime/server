@@ -48,7 +48,12 @@
   border-radius: 0;
   border-right: 1px solid #ffffff25;
 }
-.readouts button:hover {
+.overview .readouts button:disabled,
+.overview .node:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.readouts button:enabled:hover {
   background: #ffffff14;
 }
 .readouts strong {

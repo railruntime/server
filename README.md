@@ -14,7 +14,17 @@ Expand **Equipment details & photo** to add optional reporting marks, manufactur
 
 Attach one JPEG or PNG per item (5 MiB and 16 megapixels maximum). Select a thumbnail to see the full image. Edit to replace or remove it. PostgreSQL stores the original file including its metadata. Deleting the equipment also removes its photo.
 
-One operator password protects the roster. Keep the HTTP service on loopback and use an SSH tunnel for remote access. The UI files and health check are public. There are no individual accounts or roles.
+## Local accounts
+
+Sign in as **admin** using the existing `RAILRUNTIME_PASSWORD`. Create the railroad, then open **Settings → Local accounts → Add account**. Choose a unique username and password for each person. Keep the HTTP service on loopback and use an SSH tunnel for remote access. The UI files and health check are public.
+
+| Role | Access |
+| --- | --- |
+| Viewer | Read railroad data, including photos, through the API. The browser shows Overview, the full-screen board and movement history. |
+| Operator | Also create, edit and delete equipment, consists, locations and industries, record moves and manage freight, inventory and simulation time. |
+| Admin | Also create the railroad, edit its name and defaults, and manage accounts. |
+
+Usernames are stored in lowercase. Editing an account signs out its active sessions. Leave the password blank to keep it, or enter a replacement to reset it. Disable an account to remove access while preserving its name in the journal. Individual and consist moves record the signed-in username. Earlier moves have no attribution. Browser tabs in one profile share a login. Use separate profiles or devices for different people.
 
 ## Docker Compose
 
@@ -26,7 +36,7 @@ grep -q '^RAILRUNTIME_PASSWORD=' .env || (umask 077 && printf 'RAILRUNTIME_PASSW
 docker compose up --build -d
 ```
 
-Sign in with the RAILRUNTIME_PASSWORD value in the private .env file. Keep it separate from the database password. Change it and recreate the server container to rotate access. Sessions expire after 12 hours or server restart.
+Sign in as admin with the RAILRUNTIME_PASSWORD value in the private .env file. Keep it separate from the database password. Change it and recreate the server container to rotate the administrator password. Named accounts keep their own passwords. Sessions expire after 12 hours or server restart.
 
 Open [localhost:8080](http://localhost:8080). For a remote home server, run `ssh -L 8080:127.0.0.1:8080 user@server` from your workstation and open the same address there.
 
@@ -46,7 +56,7 @@ Rebuild the web assets before restarting Go after frontend changes. The default 
 
 ## Backup and recovery
 
-Run `scripts/railroad` from this directory on the host with Bash, GNU coreutils and Docker Compose v2. After upgrading, run `docker compose up -d --build` once to apply the database service environment. Use a dedicated RailRuntime database. The archive includes **everything in that database**, including original photos and metadata. It excludes environment passwords, PostgreSQL roles and browser sessions.
+Run `scripts/railroad` from this directory on the host with Bash, GNU coreutils and Docker Compose v2. After upgrading, run `docker compose up -d --build` once to apply the database service environment. Use a dedicated RailRuntime database. The archive includes **everything in that database**, including original photos, metadata and password verifiers for named accounts. Protect backups and review account access after restoring an older copy. It excludes environment passwords, PostgreSQL roles and browser sessions.
 
 1. Pause the simulation if you want a specific stopping point. Online backups also work. Choose a new directory each time.
 
