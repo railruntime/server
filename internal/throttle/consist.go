@@ -141,3 +141,14 @@ func (c *cab) memberView(u *cab, id string) State {
 }
 
 var groupBusy = errors.New("Release the consist before controlling a member")
+
+// InvalidateConsist ends a lease after an edit or disband. Retain the revision
+// so a delayed command cannot drive a newly composed group.
+func (s *Simulator) InvalidateConsist(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c := s.cabs["consist:"+id]; c != nil {
+		c.release()
+		c.Revision++
+	}
+}

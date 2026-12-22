@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Drive a saved consist with one control lease, per-engine facing and speed trim, and synchronized member displays.
 - [x] Tune speed limits, acceleration and braking per locomotive and observe shared simulated speed and target.
 - [x] Save per-locomotive simulator function names, visibility and toggle or pulse behavior.
 - [x] Drive simulated locomotives from a shared browser throttle with exclusive control, stop-and-release handoff, link loss and emergency stop.

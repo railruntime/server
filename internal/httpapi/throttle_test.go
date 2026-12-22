@@ -93,5 +93,17 @@ func TestProfileRestart(t *testing.T) {
 	}
 	act(path, "reset", 200)
 	act(path, "release", 200)
+	act(path, "take", 200)
+	act(path, "speed", 200)
+	call("PUT", "consists/"+train.ID, fmt.Sprintf(`{"name":"Updated","members":[%q,%q],"revision":1}`, first, second), 200)
+	if s := read(b); s.Owner != "" || s.Speed != 0 || s.Target != 0 {
+		t.Fatal(s)
+	}
+	act(path, "take", 200)
+	act(path, "speed", 200)
+	call("DELETE", "consists/"+train.ID+"?revision=2", "", 200)
+	if s := read(a); s.Owner != "" || s.Speed != 0 || s.Target != 0 {
+		t.Fatal(s)
+	}
 	act(b, "take", 200)
 }

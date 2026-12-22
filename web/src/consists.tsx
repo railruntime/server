@@ -39,6 +39,14 @@ export function Consists({ layout, equipment, refresh }: Props) {
     setError("");
     window.scrollTo(0, 0);
   }
+  function tune(id: string, changes: { trim?: number; reversed?: boolean }) {
+    if (!draft) return;
+    const current = draft.drive?.[id] ?? { trim: 0, reversed: false };
+    setDraft({
+      ...draft,
+      drive: { ...draft.drive, [id]: { ...current, ...changes } },
+    });
+  }
   function reorder(index: number, offset: number) {
     if (!draft) return;
     const members = [...draft.members];
@@ -89,6 +97,13 @@ export function Consists({ layout, equipment, refresh }: Props) {
                 {
                   name: draft.name,
                   members: draft.members,
+                  drive: Object.fromEntries(
+                    Object.entries(draft.drive ?? {}).filter(
+                      ([id]) =>
+                        draft.members.includes(id) &&
+                        items.get(id)?.kind === "Locomotive",
+                    ),
+                  ),
                   revision: draft.revision,
                 },
                 "Saved " + draft.name + ".",
@@ -139,6 +154,11 @@ export function Consists({ layout, equipment, refresh }: Props) {
               Members must share the same recorded location. Use Movements to
               update individual locations first.
             </div>
+            <p className="text-sm">
+              The first locomotive runs the function buttons. Set each engine’s
+              facing and speed adjustment for the simulated throttle. Trim
+              scales speed by up to 20% in either direction.
+            </p>
             <ol className="trainList">
               {draft.members.map((id, i) => (
                 <li className="item" key={id}>
@@ -147,6 +167,45 @@ export function Consists({ layout, equipment, refresh }: Props) {
                     <div className="meta">
                       {place(id)} · {id.slice(0, 6)}
                     </div>
+                    {items.get(id)?.kind === "Locomotive" && (
+                      <div className="flex flex-wrap gap-3 mt-2">
+                        <label>
+                          Facing
+                          <select
+                            aria-label={"Facing " + describe(id)}
+                            value={
+                              draft.drive?.[id]?.reversed ? "rear" : "front"
+                            }
+                            onChange={(e) =>
+                              tune(id, { reversed: e.target.value === "rear" })
+                            }
+                          >
+                            <option value="front">Front</option>
+                            <option value="rear">Rear</option>
+                          </select>
+                        </label>
+                        <label>
+                          Trim (%)
+                          <input
+                            aria-label={"Trim " + describe(id)}
+                            style={{ width: "6rem" }}
+                            type="number"
+                            min={-20}
+                            max={20}
+                            step={1}
+                            required
+                            value={
+                              Number.isNaN(draft.drive?.[id]?.trim)
+                                ? ""
+                                : (draft.drive?.[id]?.trim ?? 0)
+                            }
+                            onChange={(e) =>
+                              tune(id, { trim: e.target.valueAsNumber })
+                            }
+                          />
+                        </label>
+                      </div>
+                    )}
                   </div>
                   <div className="actions">
                     <Button

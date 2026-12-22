@@ -8,7 +8,20 @@ After setup, the root address opens **Overview**. Use the sidebar on desktop or 
 
 Overview reads separate endpoints that can reflect slightly different moments. If a refresh fails, the previous snapshot stays visible with a warning. Select **Refresh** to retry.
 
+## Simulated throttle
+
 Open **Operations → Throttle** and choose an in-service locomotive. This is a software simulator. It never drives hardware, consumes inventory or moves roster markers. Viewers can watch. Operators and administrators can take control, apply a target speed or step by five percentage points, change direction at zero, switch lights and bell, and sound a one-second whistle. Under **Simulator settings**, you can also simulate a link failure.
+
+### Drive a consist
+
+1. In **Consists**, add locomotives in front-to-rear order. Cars may be anywhere in the list. Choose **Front** or **Rear** for each locomotive and enter a speed trim from −20% to +20%. Save the consist.
+2. Open **Throttle** and select the named consist. At least one locomotive is required and all locomotives must be in service. Release individual controls, reconnect disconnected engines and reset any latched stops first.
+3. Select **Take control** to claim all locomotives together. Each row shows its simulated direction, speed and target. A rear-facing engine runs in reverse when the consist goes forward. At a group target of 50%, −10% trim gives a 45% target. Controls respect the most restrictive adjusted speed limit and momentum rates.
+4. Use the function buttons for the first locomotive only. Stop and release the consist before editing individual performance or functions. Saving a consist edit or disbanding it stops and releases group control. Manual recorded movements remain separate.
+
+An operator viewing an individual member can emergency-stop its active consist. Reset from the group throttle before releasing. If control ends while latched, reset the affected locomotives individually before taking the group again.
+
+### Tune a locomotive
 
 To change how a locomotive drives, take control while stopped and open **Simulator settings → Performance**. Set a speed limit from 1 to 100%. Turn on **Simulate momentum** to ramp speed gradually. Acceleration and braking are percentage points per second. For example, a 60% limit with acceleration 10 and braking 20 takes six seconds to reach the limit and three to stop. Save the settings to PostgreSQL with **Save performance**. Saving switches all functions off. The default is a 100% limit and instant response.
 

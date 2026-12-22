@@ -15,7 +15,7 @@ import { request } from "./request";
 import { useChanges } from "./live";
 import { PageHeading, Button } from "./ui";
 import type { Equipment } from "./main";
-import { label } from "./layoutModel";
+import { label, type Consist } from "./layoutModel";
 import "./throttle.css";
 
 const slots = [
@@ -35,7 +35,17 @@ type Performance = {
   braking: number;
   momentum: boolean;
 };
+type Choice = { id: string; name: string };
 type State = {
+  blocked?: string;
+  units?: {
+    id: string;
+    reversed: boolean;
+    trim: number;
+    reverse: boolean;
+    speed: number;
+    target: number;
+  }[];
   performance: Performance;
   frame: number;
   target: number;
@@ -52,23 +62,45 @@ type State = {
 
 export function Throttle({
   equipment,
+  consists,
   viewer,
 }: {
   equipment: Equipment[];
+  consists: Consist[];
   viewer: boolean;
 }) {
-  const engines = equipment.filter(
-    (e) => e.kind === "Locomotive" && !e.outOfService,
+  const locomotives = new Map(
+    equipment.filter((e) => e.kind === "Locomotive").map((e) => [e.id, e]),
   );
-  const [choice, select] = useState("");
-  const engine = engines.find((e) => e.id === choice) ?? engines[0];
+  const engines: Choice[] = [
+    ...Array.from(locomotives.values())
+      .filter((e) => !e.outOfService)
+      .map((e) => ({ id: e.id, name: label(e) })),
+    ...consists
+      .filter(
+        (t) =>
+          t.members.some((id) => locomotives.has(id)) &&
+          !t.members.some((id) => locomotives.get(id)?.outOfService),
+      )
+      .map((t) => ({ id: "consist:" + t.id, name: "Consist · " + t.name })),
+  ];
+
+  const [choice, select] = useState(engines[0]?.id ?? "");
+  const engine = choice ? engines.find((e) => e.id === choice) : engines[0];
   return (
     <>
       <PageHeading
         title="Throttle"
         description="Simulation only. No commands reach hardware or change recorded positions."
       />
-      {engine ? (
+      {!engine && engines.length > 0 ? (
+        <section>
+          <p>The selected locomotive or consist is no longer available.</p>
+          <Button onClick={() => select(engines[0].id)}>
+            View {engines[0].name}
+          </Button>
+        </section>
+      ) : engine ? (
         <Cab
           key={engine.id}
           engine={engine}
@@ -94,8 +126,8 @@ function Cab({
   select,
   viewer,
 }: {
-  engine: Equipment;
-  engines: Equipment[];
+  engine: Choice;
+  engines: Choice[];
   select: (id: string) => void;
   viewer: boolean;
 }) {
@@ -167,7 +199,7 @@ function Cab({
     <section className="cab">
       <div className="flex flex-wrap items-end gap-4">
         <label className="grow min-w-0">
-          Locomotive
+          Locomotive or consist
           <select
             value={engine.id}
             disabled={mine || busy}
@@ -175,7 +207,7 @@ function Cab({
           >
             {engines.map((e) => (
               <option key={e.id} value={e.id}>
-                {label(e)}
+                {e.name}
               </option>
             ))}
           </select>
@@ -188,7 +220,9 @@ function Cab({
                 : state.owner
                   ? "Controlled by " + state.owner
                   : state.connected
-                    ? "Available"
+                    ? state.blocked
+                      ? "Unavailable"
+                      : "Available"
                     : "Link down"}
             </strong>
             {viewer ? (
@@ -203,7 +237,7 @@ function Cab({
             ) : state.connected ? (
               <Button
                 variant="primary"
-                disabled={busy || offline || !!state.owner}
+                disabled={busy || offline || !!state.owner || !!state.blocked}
                 onClick={() => send("take")}
               >
                 Take control
@@ -225,6 +259,7 @@ function Cab({
       )}
       {state && (
         <>
+          {state.blocked && <p role="status">{state.blocked}</p>}
           <div className="cabPanel">
             <div className="flex justify-between items-center gap-2 flex-wrap">
               <div>
@@ -253,7 +288,7 @@ function Cab({
                   </div>
                 )}
               </div>
-              {!viewer && (
+              {!viewer && !(state.units && state.blocked) && (
                 <Button
                   className="cabEmergency"
                   onClick={() => send("emergency")}
@@ -334,6 +369,37 @@ function Cab({
               </Button>
             )}
           </div>
+          {state.units && (
+            <div className="my-4">
+              <h3>Locomotives</h3>
+              {state.units.map((u, i) => (
+                <div
+                  key={u.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2"
+                >
+                  <div>
+                    <strong>
+                      {engines.find((e) => e.id === u.id)?.name ?? "Locomotive"}
+                    </strong>
+                    <div className="text-sm">
+                      {i === 0 ? "Lead · " : ""}Faces{" "}
+                      {u.reversed ? "rear" : "front"} · Trim{" "}
+                      {u.trim > 0 ? "+" : ""}
+                      {u.trim}%
+                    </div>
+                  </div>
+                  <div className="text-sm tabular-nums">
+                    {u.reverse ? "Reverse" : "Forward"} · {u.speed}% →{" "}
+                    {u.target}%
+                  </div>
+                </div>
+              ))}
+              <p className="text-sm">
+                Function buttons operate the lead locomotive. Edit facing and
+                trim in Consists.
+              </p>
+            </div>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {slots.map(([action, , Icon], i) => {
               const f = state.profile[i];
@@ -362,18 +428,22 @@ function Cab({
               </p>
               <details>
                 <summary>Simulator settings</summary>
-                <PerformanceEditor
-                  key={JSON.stringify(state.performance)}
-                  value={state.performance}
-                  disabled={!!locked || !stopped}
-                  save={(performance) => send("configure", { performance })}
-                />
-                <ProfileEditor
-                  key={JSON.stringify(state.profile)}
-                  profile={state.profile}
-                  disabled={!!locked || !stopped}
-                  save={(profile) => send("configure", { profile })}
-                />
+                {!state.units && (
+                  <>
+                    <PerformanceEditor
+                      key={JSON.stringify(state.performance)}
+                      value={state.performance}
+                      disabled={!!locked || !stopped}
+                      save={(performance) => send("configure", { performance })}
+                    />
+                    <ProfileEditor
+                      key={JSON.stringify(state.profile)}
+                      profile={state.profile}
+                      disabled={!!locked || !stopped}
+                      save={(profile) => send("configure", { profile })}
+                    />
+                  </>
+                )}
                 <Button disabled={busy} onClick={() => send("disconnect")}>
                   Simulate link loss
                 </Button>

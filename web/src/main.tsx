@@ -292,7 +292,6 @@ function App() {
     page !== "Settings" &&
     page !== "Activity" &&
     page !== "Sessions" &&
-    page !== "Throttle" &&
     page !== "Dispatcher";
   const connection = useConnection(!!data);
   const rosterRead = useRef(0);
@@ -554,6 +553,7 @@ function App() {
             )}
             {page === "Throttle" && identity && (
               <Throttle
+                consists={layout?.consists ?? []}
                 equipment={data.equipment}
                 viewer={identity.role === "viewer"}
               />

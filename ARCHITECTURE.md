@@ -99,6 +99,14 @@ Command revisions stay stable during a ramp. A separate increasing frame counter
 
 A visible driver renews every two seconds. A six-second wall-clock lease expires independently of the economy clock. The server checks deadlines and session revocation on access and every 200 ms. Loss clears speed, functions and ownership. A latched emergency survives release and link restoration within this process. WebSocket notifications prompt fresh reads. Observers also refresh every five seconds. No commands are replayed on reconnect.
 
+## Simulated consist control
+
+The consist record keeps facing and trim keyed by equipment UUID. Unspecified members face front with zero trim. The throttle reads ordered locomotive members from PostgreSQL, skipping cars. It checks availability and claims every member under the simulator mutex. Each member points to the group cab while claimed. Individual reads project the group state, and individual drive commands are rejected. Emergency stop from a member reaches the group without a database lookup. Group functions use only the first locomotive's profile.
+
+A single speed ramp keeps the group together. Each unit scales the group percentage by (100 + trim) / 100, rounded to the nearest percentage point with a minimum moving output of one. Its direction combines group direction and facing. The group limit is the largest setting up to 100 that respects every unit's ceiling. The slowest adjusted acceleration and braking among momentum-enabled units govern the shared ramp. This is a simulator convention, with no claim of physical speed matching.
+
+A successful consist edit or disband invalidates the group lease. Normal commands and renewals recheck locomotive eligibility and composition. Release, simulated link loss and timeout clear all member outputs. Emergency state transfers to members on detach. A disconnected group must reconnect before another claim. No position changes, occupancy inference or hardware packets follow from throttle activity.
+
 ## Future device operation
 
 Browser and handheld control of the same physical engine remains proposed. Agree on command authority, explicit handoff, acknowledgement and loss behavior with the protocol, hub and decoder projects before introducing a device adapter. A standalone handheld must work without the server. Embedded emergency stopping and link-loss protection must remain independent of this simulator.

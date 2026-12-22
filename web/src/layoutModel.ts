@@ -27,6 +27,7 @@ export function newTrack(a: string, b: string): Track {
   };
 }
 export type Consist = {
+  drive?: Record<string, { trim: number; reversed: boolean }>;
   id: string;
   name: string;
   revision: number;

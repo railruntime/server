@@ -58,6 +58,9 @@ func (s *Server) mutation(app http.Handler, w http.ResponseWriter, r *http.Reque
 	if out.status < 200 || out.status >= 300 {
 		return
 	}
+	if id, ok := strings.CutPrefix(r.URL.Path, "/api/consists/"); ok && (r.Method == "PUT" || r.Method == "DELETE") {
+		s.simulator.InvalidateConsist(id)
+	}
 	switch {
 	case strings.HasPrefix(r.URL.Path, "/api/economy/"):
 		s.SimulationChanged()

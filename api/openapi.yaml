@@ -41,7 +41,7 @@ paths:
         default: {$ref: '#/components/responses/Error'}
   /api/throttle:
     parameters:
-      - {in: query, name: id, required: true, schema: {type: string, format: uuid}, description: In-service locomotive ID}
+      - {in: query, name: id, required: true, schema: {type: string}, description: "In-service locomotive UUID or consist:<UUID> for a saved consist"}
       - in: header
         name: X-RailRuntime-Controller
         description: Random per-tab cab ID. Required for commands except emergency. Send with reads to determine ownership.
@@ -917,6 +917,19 @@ components:
       properties:
         target: {type: integer, minimum: 0, maximum: 100, description: Requested speed limited by performance.maximum}
         frame: {type: integer, description: Orders speed changes within a command revision}
+        blocked: {type: string, description: Reason control cannot be taken}
+        units:
+          type: array
+          description: Ordered simulated locomotive outputs for a consist
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              trim: {type: integer, minimum: -20, maximum: 20}
+              reversed: {type: boolean, description: Faces the rear}
+              reverse: {type: boolean, description: Current direction}
+              speed: {type: integer}
+              target: {type: integer}
         performance: {$ref: '#/components/schemas/ThrottlePerformance'}
         profile: {$ref: '#/components/schemas/FunctionProfile'}
         active:
@@ -1103,6 +1116,14 @@ components:
       properties:
         id: {type: string, format: uuid, readOnly: true}
         name: {type: string, maxLength: 80}
+        drive:
+          type: object
+          description: Optional adjustments keyed by member UUID
+          additionalProperties:
+            type: object
+            properties:
+              reversed: {type: boolean, default: false}
+              trim: {type: integer, minimum: -20, maximum: 20, default: 0}
         members:
           type: array
           minItems: 1
