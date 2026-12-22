@@ -1,0 +1,316 @@
+.dispatcher {
+  color: var(--color-rail);
+  overflow-wrap: anywhere;
+  --desk-line: 1px solid #d4ddda;
+}
+body:has(.deskExpanded) {
+  overflow: hidden;
+}
+.deskExpanded {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: auto;
+  padding: clamp(12px, 2vw, 32px);
+  background: #f5f5f1;
+}
+.dispatcher a,
+.deskFilters button {
+  color: #136064;
+  font-size: 14px;
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+.deskStrip,
+.deskStrip > *,
+.deskHeading,
+.deskFocus,
+.deskFilters,
+.deskRow,
+.crewRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+.deskStrip {
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  border-radius: 4px;
+  background: var(--color-rail);
+  color: white;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.deskStrip > * {
+  justify-content: flex-start;
+}
+.deskStrip svg,
+.deskStrip a {
+  color: #ffc184;
+}
+.deskGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(318px, 34%);
+  gap: 14px;
+  margin-bottom: 14px;
+  align-items: start;
+}
+.shell .deskGrid section {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  font-size: 14px;
+  border: var(--desk-line);
+}
+.deskHeading,
+.deskFocus,
+.deskRow,
+.crewRow,
+.deskFilters {
+  padding: 12px 16px;
+  border-bottom: var(--desk-line);
+}
+.deskHeading h2 {
+  margin: 0;
+}
+.deskHeading select,
+.deskHeading input {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0 9px;
+  font-size: 14px;
+  height: 36px;
+}
+.deskHeading select {
+  max-width: min(100%, 190px);
+}
+.deskMap .boardMap {
+  height: clamp(300px, 42vh, 550px);
+}
+.deskMap .boardZoom {
+  padding: 6px 12px;
+  flex-wrap: wrap;
+}
+.deskMap .boardZoom button {
+  height: 34px;
+  padding: 0 10px;
+}
+.deskMap .node[data-selected] {
+  outline: 4px solid #e6822c;
+  outline-offset: 3px;
+}
+.deskMap .node .dispatchPin {
+  position: absolute;
+  top: -21px;
+  left: 0;
+  color: white;
+  background: #156869;
+  padding: 0 5px;
+  font-weight: bold;
+  font-size: 11px;
+  line-height: 16px;
+  border-radius: 2px;
+}
+.deskNote {
+  padding: 10px 16px;
+  color: #455960;
+  font-size: 13px;
+  border-top: var(--desk-line);
+}
+.deskFocus {
+  background: #ffefd9;
+  line-height: 1.5;
+}
+.deskFilters {
+  padding-block: 4px;
+  background: #eef4f3;
+}
+.deskFilters button {
+  padding: 0;
+  height: 32px;
+  text-decoration: underline;
+}
+.jobQueue,
+.deskRoster {
+  max-height: clamp(348px, 48vh, 620px);
+  overflow: auto;
+}
+.deskJob,
+.crewRow {
+  width: 100%;
+  height: auto;
+  text-align: left;
+  border-radius: 0;
+  color: inherit;
+}
+.shell .dispatcher .deskJob {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 14px 16px;
+  border-bottom: var(--desk-line);
+  font-weight: 400;
+}
+.deskJob:hover,
+.crewRow:hover,
+.deskRow button:hover {
+  background: #f1f5f3;
+}
+.deskJob[aria-pressed="true"],
+.crewRow[aria-pressed="true"],
+.deskRow button[aria-pressed="true"] {
+  background: #fff3de;
+  box-shadow: inset 4px 0 var(--color-signal);
+}
+.deskStage {
+  font-size: 12px;
+  font-weight: 600;
+  color: #506269;
+  text-transform: capitalize;
+}
+.deskStage[data-ready="true"] {
+  color: #17675a;
+}
+.deskNext {
+  font-weight: 650;
+  color: #8b430e;
+}
+.deskRow button {
+  height: auto;
+  min-height: 36px;
+  color: #176568;
+  min-width: 0;
+  padding: 6px 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.deskRow svg {
+  flex-shrink: 0;
+}
+.deskRow:last-child,
+.deskJob:last-child {
+  border-bottom: 0;
+}
+.dispatcher :is(.deskRow, .jobQueue, .crewRow) :focus-visible,
+.dispatcher .crewRow:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 900px) {
+  .deskGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deskStrip {
+    align-items: start;
+    flex-direction: column;
+  }
+  .deskHeading {
+    padding: 10px 12px;
+  }
+  .deskHeading select,
+  .deskHeading input {
+    font-size: 16px;
+  }
+  .deskMap .boardMap {
+    height: 300px;
+  }
+  .deskMap {
+    scroll-margin-top: 64px;
+  }
+  .deskExpanded .deskMap {
+    scroll-margin-top: 0;
+  }
+}
+.shell:has(.deskExpanded) > :is(aside, header, .skip) {
+  visibility: hidden;
+}
+.deskExpanded .deskMap .boardMap {
+  height: clamp(310px, 52vh, 720px);
+}
+.deskWork {
+  scroll-margin-top: 70px;
+}
+.switchBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  gap: 8px;
+  font-size: 14px;
+  border-bottom: 1px solid #ccd7d4;
+}
+.switchBar label,
+.switchBar [role="group"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.switchBar label {
+  flex: 1 1 230px;
+}
+.switchBar select {
+  flex: 1 1 120px;
+  min-width: 0;
+  max-width: 100%;
+}
+.switchBar .control[aria-pressed="true"] {
+  background: #185d55;
+  color: white;
+  opacity: 1;
+}
+.switchBar .routeSettings {
+  width: 100%;
+  color: #364e53;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.testTrain {
+  background: #fff8e8;
+  color: #253d43;
+  overflow-wrap: anywhere;
+}
+.switchBar.testTrain label {
+  flex: 1 1 142px;
+}
+.testTrain input {
+  width: 5rem;
+  min-width: 0;
+}
+.runningTrains {
+  max-height: min(28vh, 250px);
+  overflow: auto;
+}
+.runningTrains .testTrain {
+  background: #fafbf9;
+  padding-block: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.pickTrain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: #164c51;
+  font-weight: 700;
+  padding: 6px 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.runningTrains .testTrain:has(.pickTrain[aria-pressed="true"]) {
+  background: #eaf3ef;
+}
+.pickTrain svg {
+  flex-shrink: 0;
+}
+.pickTrain:hover,
+.pickTrain[aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

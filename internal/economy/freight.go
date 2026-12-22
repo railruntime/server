@@ -3,6 +3,7 @@ package economy
 import (
 	"context"
 	"errors"
+	"github.com/railruntime/server/internal/activity"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -17,6 +18,8 @@ type Capacity struct {
 	Remove      bool    `json:"remove"`
 }
 type Order struct {
+	ClaimID   int64  `json:"claimId"`
+	Owner     string `json:"owner"`
 	ID        int64  `json:"id"`
 	CarID     string `json:"carId"`
 	Cargo     string `json:"cargo"`
@@ -36,14 +39,19 @@ type Receipt struct {
 	Date        string `json:"date"`
 }
 type Board struct {
-	Auto       bool       `json:"auto"`
-	Capacities []Capacity `json:"capacities"`
-	Orders     []Order    `json:"orders"`
-	Receipts   []Receipt  `json:"receipts"`
+	Crew        []string   `json:"crew"`
+	SessionID   int64      `json:"sessionId"`
+	SessionName string     `json:"sessionName"`
+	Auto        bool       `json:"auto"`
+	Capacities  []Capacity `json:"capacities"`
+	Orders      []Order    `json:"orders"`
+	Receipts    []Receipt  `json:"receipts"`
 }
 type Dispatch struct {
-	Action string `json:"action"`
-	ID     int64  `json:"id"`
+	SessionID int64  `json:"sessionId"`
+	ClaimID   int64  `json:"claimId"`
+	Action    string `json:"action"`
+	ID        int64  `json:"id"`
 }
 
 func list[T any](ctx context.Context, tx pgx.Tx, query string) ([]T, error) {
@@ -56,7 +64,9 @@ func list[T any](ctx context.Context, tx pgx.Tx, query string) ([]T, error) {
 
 func (s Store) Freight(ctx context.Context) (out Board, err error) {
 	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		if e := tx.QueryRow(ctx, "SELECT auto_freight FROM simulation").Scan(&out.Auto); e != nil {
+		if e := tx.QueryRow(ctx, `SELECT auto_freight,coalesce(active_id,0),coalesce(o.name,''),
+ ARRAY(SELECT username FROM operating_crew WHERE session_id=s.active_id ORDER BY username)
+ FROM simulation CROSS JOIN operating_state s LEFT JOIN operating_session o ON o.id=s.active_id`).Scan(&out.Auto, &out.SessionID, &out.SessionName, &out.Crew); e != nil {
 			return e
 		}
 		var e error
@@ -64,8 +74,8 @@ func (s Store) Freight(ctx context.Context) (out Board, err error) {
 		if e != nil {
 			return e
 		}
-		out.Orders, e = list[Order](ctx, tx, `SELECT f.id,f.car_id,concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,a.location_id,b.location_id,f.stage,greatest(0,f.ready_at-s.elapsed_minutes)
- FROM freight f JOIN commodity c ON c.id=f.commodity_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer CROSS JOIN simulation s ORDER BY f.id`)
+		out.Orders, e = list[Order](ctx, tx, `SELECT coalesce(j.id,0),coalesce(j.actor,''),f.id,f.car_id,concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,a.location_id,b.location_id,f.stage,greatest(0,f.ready_at-s.elapsed_minutes)
+ FROM freight f LEFT JOIN switching_claim j ON j.order_id=f.id AND j.outcome='active' JOIN commodity c ON c.id=f.commodity_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer CROSS JOIN simulation s ORDER BY f.id`)
 		if e != nil {
 			return e
 		}
@@ -80,7 +90,7 @@ func (s Store) SetCapacity(ctx context.Context, p Capacity) error {
 	if !p.Remove && (!amount(p.Capacity) || p.Capacity == 0 || p.Load < 0 || p.Unload < 0 || p.Load > 525600 || p.Unload > 525600) {
 		return Invalid("Enter positive capacity and handling times from 0 to 525600 minutes.")
 	}
-	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	return activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT singleton FROM simulation FOR UPDATE"); err != nil {
 			return err
 		}
@@ -129,7 +139,7 @@ func generate(ctx context.Context, tx pgx.Tx) (int, error) {
  JOIN car_capacity k ON k.commodity_id=p.commodity_id JOIN equipment e ON e.id=k.car_id
  WHERE p.direction='produces' AND d.direction='consumes' AND d.stock<=d.threshold AND a.location_id<>b.location_id
  AND lower(e.kind) NOT IN ('locomotive','caboose','passenger car')
- AND NOT EXISTS(SELECT FROM freight WHERE car_id=e.id)
+ AND NOT e.out_of_service AND NOT EXISTS(SELECT FROM freight WHERE car_id=e.id)
  ) INSERT INTO freight(car_id,commodity_id,supplier,customer,amount)
  SELECT car,commodity_id,supplier,customer,qty FROM candidates WHERE qty>0
  ORDER BY spotted DESC NULLS LAST,qty DESC,car,commodity_id,supplier,customer LIMIT 1`)
@@ -144,12 +154,14 @@ func generate(ctx context.Context, tx pgx.Tx) (int, error) {
 }
 
 func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) {
-	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	err = activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		var elapsed int64
 		if e := tx.QueryRow(ctx, "SELECT elapsed_minutes FROM simulation FOR UPDATE").Scan(&elapsed); e != nil {
 			return e
 		}
 		switch d.Action {
+		case "claim":
+			return claimJob(ctx, tx, d)
 		case "generate":
 			var e error
 			count, e = generate(ctx, tx)
@@ -157,6 +169,9 @@ func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) 
 		case "enable", "disable":
 			_, e := tx.Exec(ctx, "UPDATE simulation SET auto_freight=$1", d.Action == "enable")
 			return e
+		}
+		if err := checkClaim(ctx, tx, d); err != nil || d.Action == "release" {
+			return err
 		}
 		var stage string
 		var ready int64
@@ -189,12 +204,20 @@ func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) 
 				return err
 			}
 			_, e = tx.Exec(ctx, `WITH done AS (DELETE FROM freight WHERE id=$1 RETURNING *)
- INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at)
- SELECT f.id,concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,s.simulated_at
+ INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at,equipment_id,recorded_by)
+ SELECT f.id,concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,s.simulated_at,e.id,$2
  FROM done f JOIN equipment e ON e.id=f.car_id JOIN commodity c ON c.id=f.commodity_id
- JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer CROSS JOIN simulation s`, d.ID)
+ JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer CROSS JOIN simulation s`, d.ID, activity.Actor(ctx))
 		default:
 			return Invalid("Check the assignment stage, recorded location and remaining handling time.")
+		}
+		if e == nil && d.ClaimID != 0 {
+			switch d.Action {
+			case "cancel":
+				return closeClaim(ctx, tx, d.ClaimID, "cancelled")
+			case "deliver":
+				return closeClaim(ctx, tx, d.ClaimID, "delivered")
+			}
 		}
 		return e
 	})

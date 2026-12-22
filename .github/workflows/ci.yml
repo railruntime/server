@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: Server checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_PASSWORD: disposable
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      PGUSER: postgres
+      PGHOST: 127.0.0.1
+      PGPASSWORD: disposable
+      TEST_DATABASE_URL: postgres://postgres:disposable@127.0.0.1/postgres?sslmode=disable
+      RAILRUNTIME_TEST_CLUSTER: "yes"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22.x
+      - run: npm --prefix web ci
+      - run: npm --prefix web test
+      - run: npm --prefix web run build
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - run: npm --prefix tests/browser ci
+      - run: scripts/test-install native
+      - name: Exercise recovery with matching PostgreSQL clients
+        run: |
+          docker run --rm --network host -v "$PWD:/repo:ro" -w /repo \
+            -e PGHOST -e PGUSER -e PGPASSWORD -e RAILRUNTIME_TEST_CLUSTER \
+            postgres:19 bash scripts/test-backup
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22.x
+      - run: npm --prefix tests/browser ci
+      - run: scripts/test-install compose

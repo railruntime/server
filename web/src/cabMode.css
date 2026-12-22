@@ -1,0 +1,256 @@
+dialog.cabMode {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  border: none;
+  padding: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  background: #102326;
+  color: #f5f6f1;
+  overscroll-behavior: contain;
+  font-variant-numeric: tabular-nums;
+  --gutter: clamp(12px, 3vw, 36px);
+}
+.cabBar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: max(10px, env(safe-area-inset-top))
+    max(var(--gutter), env(safe-area-inset-right)) 10px
+    max(var(--gutter), env(safe-area-inset-left));
+  background: #1b3035;
+  border-bottom: 1px solid #405457;
+}
+.cabIdentity {
+  flex: 1;
+  min-width: 0;
+}
+.cabIdentity strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: clamp(17px, 2vw, 24px);
+}
+.cabIdentity small,
+.dialValue span {
+  font-size: 12px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #ffbc79;
+  font-weight: 600;
+}
+.cabDesk {
+  max-width: 1040px;
+  margin: auto;
+  padding: var(--gutter) max(var(--gutter), env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(var(--gutter), env(safe-area-inset-left));
+}
+.cabInstruments {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: var(--gutter);
+  margin-bottom: var(--gutter);
+}
+.instrument {
+  text-align: center;
+  position: relative;
+  min-width: 0;
+  container-type: inline-size;
+}
+.instrument svg {
+  display: block;
+  width: 100%;
+}
+.dialValue {
+  position: absolute;
+  top: 36cqw;
+  left: 0;
+  right: 0;
+  display: grid;
+  justify-items: center;
+}
+.dialValue output {
+  font-size: 19cqw;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+.dialLegend {
+  display: flex;
+  justify-content: space-evenly;
+  font-size: clamp(14px, 5cqw, 19px);
+  margin-top: -2cqw;
+}
+.instrument small {
+  color: #adc1c3;
+}
+dialog.cabMode .control {
+  font-size: 16px;
+  min-height: 54px;
+  touch-action: manipulation;
+}
+.cabMode .control.secondary:not(.cabEmergency):not([aria-pressed="true"]) {
+  background: #263e43;
+  color: #f1f6f7;
+  border-color: #4d6469;
+}
+.cabMode
+  .control.secondary:hover:enabled:not(.cabEmergency):not(
+    [aria-pressed="true"]
+  ) {
+  background: #375358;
+}
+.cabMode .control.cabEmergency {
+  min-height: 56px;
+  background: #bc3029;
+  color: white;
+}
+.cabMode .control.cabEmergency:hover:enabled {
+  background: #d13b31;
+  color: white;
+}
+.cabMode .control:focus-visible,
+.cabMode input:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.cabMode .control[aria-pressed="true"] {
+  background: #ffac57;
+  color: #102326;
+}
+dialog.cabMode .cabDrive .control {
+  min-height: 64px;
+  font-size: 18px;
+}
+.cabDrive .control[aria-label] {
+  min-width: 56px;
+}
+.cabDrive input[type="range"] {
+  accent-color: #ffac57;
+  cursor: pointer;
+  height: 50px;
+  flex: 1;
+  min-width: 0;
+  touch-action: pan-y;
+}
+.cabDrive > div:first-child {
+  margin: 0 0 12px;
+}
+.cabOwnership {
+  border-top: 1px solid #405457;
+  margin-top: 20px;
+  padding-top: 16px;
+}
+.cabOwnership > div {
+  justify-content: space-between;
+}
+.cabLatch,
+.cabMode [role="alert"] {
+  color: #fff;
+  background: #842722;
+  padding: 10px;
+  margin: 0 0 10px;
+  border-radius: 4px;
+}
+@media (max-width: 680px) and (orientation: portrait), (max-width: 540px) {
+  .cabInstruments {
+    grid-template-columns: 100%;
+    gap: 14px;
+  }
+  .instrument {
+    width: min(100%, 34dvh);
+    min-width: 220px;
+    justify-self: center;
+  }
+  .cabBar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .cabBar .cabEmergency {
+    width: 100%;
+    min-height: 48px;
+  }
+  dialog.cabMode .cabDrive .control {
+    min-height: 52px;
+    font-size: 16px;
+  }
+  dialog.cabMode .cabBar .control[aria-label] {
+    min-height: 44px;
+  }
+  .cabBar .control span {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .cabBar {
+    padding-block: 5px;
+  }
+  .cabBar .control,
+  dialog.cabMode .cabDrive .control {
+    min-height: 46px;
+  }
+  .cabMode .cabBar .cabEmergency {
+    min-height: 48px;
+  }
+  .cabMode .cabDesk {
+    padding-top: 6px;
+  }
+  .instrument {
+    max-width: 56dvh;
+    justify-self: center;
+    width: 100%;
+  }
+  .cabInstruments {
+    margin-bottom: 8px;
+  }
+}
+.dialValue output.fullSpeed {
+  font-size: 15cqw;
+}
+.dialValue span {
+  font-size: clamp(9px, 3.6cqw, 14px);
+}
+.cabDesk p.text-sm {
+  color: #adc1c3;
+}
+.cabDesk .cabDrive input[type="range"] {
+  appearance: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+.cabDrive input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 6px;
+  background: #718b8f;
+}
+.cabDrive input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  height: 30px;
+  width: 30px;
+  border-radius: 50%;
+  margin-top: -11px;
+  background: #ffac57;
+  border: 3px solid #ffe0ba;
+}
+.cabDrive input[type="range"]::-moz-range-track {
+  height: 8px;
+  border-radius: 6px;
+  background: #718b8f;
+}
+.cabDrive input[type="range"]::-moz-range-thumb {
+  height: 26px;
+  width: 26px;
+  border-radius: 50%;
+  background: #ffac57;
+  border: 3px solid #ffe0ba;
+}

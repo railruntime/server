@@ -1,0 +1,306 @@
+package layout
+
+import (
+	"math"
+	"slices"
+	"sort"
+	"time"
+)
+
+// Cab bindings are supplied by the authenticated throttle handler only.
+type CabBinding struct {
+	Units []string
+	ID    string
+	Ready func() bool
+	Speed func(boundary int) int
+}
+
+// Distance, speed and length use drawing inches and wall-clock seconds.
+type TrainInput struct {
+	Cab      *CabBinding `json:"-"`
+	Revision int64       `json:"revision"`
+	Version  int64       `json:"version"`
+	Route    string      `json:"route"`
+	Action   string      `json:"action"`
+	Speed    float64     `json:"speed"`
+	Length   float64     `json:"length"`
+}
+type TrainState struct {
+	Cab     string `json:"cab,omitempty"`
+	Reverse bool   `json:"reverse,omitempty"`
+
+	Route    string  `json:"route"`
+	Speed    float64 `json:"speed"`
+	Length   float64 `json:"length"`
+	Distance float64 `json:"distance"`
+	Total    float64 `json:"total"`
+	Paused   bool    `json:"paused"`
+}
+type crossing struct {
+	at    float64
+	key   sectionKey
+	state string
+}
+type testTrain struct {
+	TrainState
+
+	events         []crossing
+	cursor         int
+	cab            *CabBinding
+	maximum        float64
+	blocks         map[string]bool
+	last, reported time.Time
+}
+
+// Match the editor's circular arc and 64-step quadratic length calculations.
+func trackLength(s Segment) float64 {
+	dist := func(a, b Point) float64 { return math.Hypot(a.X-b.X, a.Y-b.Y) }
+	a, b := s.A, s.B
+	chord := dist(a, b)
+	if s.Control == nil {
+		return chord
+	}
+	c := *s.Control
+	if s.Kind == "arc" {
+		cross := math.Abs((c.X-a.X)*(b.Y-a.Y) - (c.Y-a.Y)*(b.X-a.X))
+		if cross <= 1e-7 {
+			return chord
+		}
+		radius := dist(a, c) * dist(b, c) * chord / (2 * cross)
+		angle := 2 * math.Asin(math.Min(1, chord/(2*radius)))
+		if (a.X-c.X)*(b.X-c.X)+(a.Y-c.Y)*(b.Y-c.Y) > 0 {
+			angle = 2*math.Pi - angle
+		}
+		return radius * angle
+	}
+	length, last := 0.0, a
+	for i := 1; i <= 64; i++ {
+		t := float64(i) / 64
+		u := 1 - t
+		next := Point{u*u*a.X + 2*u*t*c.X + t*t*b.X, u*u*a.Y + 2*u*t*c.Y + t*t*b.Y}
+		length += dist(last, next)
+		last = next
+	}
+	return length
+}
+
+func newTrain(d Drawing, r Route, in TrainInput, now time.Time) (*testTrain, error) {
+	if in.Speed < 0.5 || in.Speed > 48 || in.Length < 1 || in.Length > 240 {
+		return nil, Invalid("Use 0.5–48 inches per second and a length of 1–240 inches.")
+	}
+	t := &testTrain{TrainState: TrainState{Route: r.Name, Speed: in.Speed, Length: in.Length}, blocks: map[string]bool{}, last: now, reported: now}
+	if in.Cab != nil {
+		t.cab = in.Cab
+		t.Cab = in.Cab.ID
+		t.maximum = in.Speed
+		t.Speed = 0
+		t.Paused = true
+	}
+	seen := map[sectionKey]bool{}
+	var prev sectionKey
+	for i, port := range r.Entries {
+		s := d.Segments[port/2]
+		key := sectionKey{s.Block, s.Section}
+		if s.Section == "" || s.Block == "" || key != prev && seen[key] {
+			return nil, Invalid("The train needs continuous detection with no return to a previous section.")
+		}
+		if key != prev {
+			if i > 0 {
+				t.events = append(t.events, crossing{t.Total + t.Length, prev, "clear"})
+			}
+			t.events = append(t.events, crossing{t.Total, key, "occupied"})
+			seen[key] = true
+			t.blocks[s.Block] = true
+			prev = key
+		}
+		t.Total += trackLength(s)
+	}
+	t.events = append(t.events, crossing{t.Total + t.Length, prev, "clear"})
+	// A single tick may span several boundaries. Enter before clearing on ties.
+	sort.SliceStable(t.events, func(i, j int) bool {
+		a, b := t.events[i], t.events[j]
+		return a.at < b.at || a.at == b.at && a.state == "occupied" && b.state == "clear"
+	})
+	return t, nil
+}
+
+func (sim *Detectors) commandTrain(d Drawing, in TrainInput, guard RouteStatus, now time.Time) error {
+	t := sim.trains[in.Route]
+	if in.Action == "start" {
+		if t != nil {
+			return Conflict("A train is already on this route.")
+		}
+		if in.Cab != nil {
+			for _, other := range sim.trains {
+				if other.cab == nil {
+					continue
+				}
+				if other.Cab == in.Cab.ID {
+					return Conflict("This cab is already on " + other.Route + ".")
+				}
+				for _, id := range in.Cab.Units {
+					if slices.Contains(other.cab.Units, id) {
+						return Conflict("A locomotive is already on " + other.Route + ".")
+					}
+				}
+			}
+		}
+		if !guard.Locked || guard.Reason != "" {
+			return Conflict("Lock a clear route first.")
+		}
+		if p := guard.Progress; p != nil && (p.Entered != 0 || p.Fault != "") {
+			return Conflict("Release and lock the route again before starting a test.")
+		}
+		for _, r := range d.Routes {
+			if r.Name != in.Route {
+				continue
+			}
+			next, err := newTrain(d, r, in, now)
+			if err != nil {
+				return err
+			}
+			if in.Cab != nil && !in.Cab.Ready() {
+				return Conflict("Take control and stop in Forward before placing this cab.")
+			}
+			if len(sim.trains) == 0 {
+				sim.trainPlan = d
+			}
+			sim.trains[in.Route] = next
+			sim.crossings(next)
+			return nil
+		}
+		return Invalid("Choose a saved route.")
+	}
+	if t == nil {
+		return Conflict("The train is no longer on this route.")
+	}
+	if t.cab != nil {
+		if in.Action != "remove" {
+			return Conflict("Use the cab to control this train.")
+		}
+		if t.cab.Speed(0) != 0 || !t.Paused {
+			return Conflict("Stop the cab before removing the train.")
+		}
+	}
+	switch in.Action {
+	case "pause":
+		t.Paused = true
+	case "resume":
+		t.Paused = false
+		t.last = now
+	case "remove":
+		// Removing a train is not evidence of clearance. Keep the lock.
+		for k, v := range sim.readings {
+			if t.blocks[k.block] && v == "occupied" {
+				sim.setReading(d, k, "unknown")
+			}
+		}
+		sim.dropTrain(t.Route)
+	default:
+		return Invalid("Choose start, pause, resume or remove.")
+	}
+	return nil
+}
+
+func (sim *Detectors) dropTrain(route string) {
+	delete(sim.trains, route)
+	if len(sim.trains) == 0 {
+		sim.trainPlan = Drawing{}
+	}
+}
+
+func (sim *Detectors) setReading(d Drawing, key sectionKey, state string) {
+	if sim.readings[key] == state {
+		return
+	}
+	sim.readings[key] = state
+	if len(sim.progress) > 0 {
+		sim.advance(d, key, state, sim.blockReadings(d.Segments))
+	}
+}
+func (sim *Detectors) crossings(t *testTrain) bool {
+	changed := false
+	for t.cursor > 0 && t.events[t.cursor-1].at > t.Distance {
+		t.cursor--
+		e := t.events[t.cursor]
+		inverse := "occupied"
+		if e.state == "occupied" {
+			inverse = "clear"
+		}
+		sim.setReading(sim.trainPlan, e.key, inverse)
+		changed = true
+	}
+	for t.cursor < len(t.events) && t.events[t.cursor].at <= t.Distance {
+		e := t.events[t.cursor]
+		t.cursor++
+		sim.setReading(sim.trainPlan, e.key, e.state)
+		changed = true
+	}
+	if t.cursor == len(t.events) {
+		sim.dropTrain(t.Route)
+	}
+	return changed
+}
+
+// TickTrain runs independently of open browser tabs and never queries PostgreSQL.
+func (sim *Detectors) TickTrain(now time.Time) bool {
+	sim.mu.Lock()
+	defer sim.mu.Unlock()
+	notify := false
+	for _, t := range sim.trains {
+		if sim.tickOne(t, now) {
+			notify = true
+		}
+	}
+	return notify
+}
+func (sim *Detectors) tickOne(t *testTrain, now time.Time) bool {
+	if !now.After(t.last) {
+		return false
+	}
+	elapsed := now.Sub(t.last).Seconds()
+	t.last = now
+	motionChanged := false
+	if t.cab != nil {
+		percent := t.cab.Speed(0)
+		speed := math.Abs(float64(percent)) * t.maximum / 100
+		motionChanged = t.Paused != (percent == 0)
+		t.Speed = speed
+		t.Paused = percent == 0
+		if percent != 0 {
+			motionChanged = motionChanged || t.Reverse != (percent < 0)
+			t.Reverse = percent < 0
+		}
+	}
+	if t.Paused {
+		return motionChanged
+	}
+	step := elapsed * t.Speed
+	if t.Reverse {
+		if p, ok := sim.progress[t.Route]; ok && t.Distance > 0 && p.Fault == "" {
+			p.Fault = "Train reversed."
+			sim.progress[t.Route] = p
+		}
+		t.Distance = math.Max(0, t.Distance-step)
+		if t.Distance == 0 {
+			t.cab.Speed(-1)
+			t.Speed = 0
+			t.Paused = true
+			motionChanged = true
+		}
+	} else {
+		t.Distance += step
+	}
+	changed := sim.crossings(t)
+	if sim.trains[t.Route] == nil && t.cab != nil {
+		t.cab.Speed(1)
+	}
+	if changed {
+		sim.version++
+	}
+	if changed || motionChanged || now.Sub(t.reported) >= time.Second {
+		t.reported = now
+		return true
+	}
+	return false
+}

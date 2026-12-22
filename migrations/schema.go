@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package migrations
 
 import _ "embed"
@@ -26,4 +28,37 @@ var economy string
 //go:embed 008_freight.sql
 var freight string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight
+//go:embed 009_settings.sql
+var settings string
+
+//go:embed 010_track_display.sql
+var trackDisplay string
+
+//go:embed 011_accounts.sql
+var accounts string
+
+//go:embed 012_activity.sql
+var activity string
+
+//go:embed 013_maintenance.sql
+var maintenance string
+
+//go:embed 014_operating_sessions.sql
+var sessions string
+
+//go:embed 015_switching.sql
+var switching string
+
+//go:embed 016_throttle_profiles.sql
+var profiles string
+
+//go:embed 017_performance.sql
+var performance string
+
+//go:embed 018_consist_drive.sql
+var drive string
+
+//go:embed 019_physical_plan.sql
+var plan string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan

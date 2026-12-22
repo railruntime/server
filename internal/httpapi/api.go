@@ -10,6 +10,7 @@ import (
 
 	"github.com/railruntime/server/internal/economy"
 	"github.com/railruntime/server/internal/layout"
+	"github.com/railruntime/server/internal/operations"
 	"github.com/railruntime/server/internal/roster"
 )
 
@@ -29,7 +30,7 @@ func result(w http.ResponseWriter, status int, v any, err error) {
 		send(w, status, v)
 	case errors.As(err, &simError):
 		send(w, 400, err.Error())
-	case errors.Is(err, economy.Conflict):
+	case errors.Is(err, economy.Conflict), errors.Is(err, economy.ClaimConflict):
 		send(w, 409, err.Error())
 	case errors.As(err, &bad):
 		send(w, 400, err.Error())
@@ -41,7 +42,7 @@ func result(w http.ResponseWriter, status int, v any, err error) {
 		send(w, 400, err.Error())
 	case errors.Is(err, roster.ErrNotFound):
 		send(w, 404, err.Error())
-	case errors.Is(err, roster.ErrFreight), errors.Is(err, roster.ErrMember), errors.Is(err, roster.ErrExists), errors.Is(err, roster.ErrMissing):
+	case errors.Is(err, roster.ErrServiceChanged), errors.Is(err, roster.ErrChanged), errors.Is(err, roster.ErrFreight), errors.Is(err, roster.ErrMember), errors.Is(err, roster.ErrExists), errors.Is(err, roster.ErrMissing):
 		send(w, 409, err.Error())
 	default:
 		log.Printf("database: %v", err)
@@ -59,6 +60,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		limit = 7 << 20
 	}
 	switch v.(type) {
+	case *layout.Plan, *layout.TraceRequest:
+		limit = 10 << 20
 	case *layout.Consist, *layout.Industry:
 		limit = 1 << 20
 	}
@@ -70,9 +73,11 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	}
 	return true
 }
-func routes(s roster.Store, assets http.Handler) http.Handler {
+func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	layoutRoutes(mux, layout.Store{DB: s.DB})
+	layoutRoutes(mux, layout.Store{DB: s.DB}, &server.detectors)
+	maintenanceRoutes(mux, s)
+	operatingRoutes(mux, operations.Store{DB: s.DB})
 	sim := economy.Store{DB: s.DB}
 	mux.HandleFunc("GET /api/freight", func(w http.ResponseWriter, r *http.Request) {
 		board, err := sim.Freight(r.Context())
@@ -126,6 +131,25 @@ func routes(s roster.Store, assets http.Handler) http.Handler {
 	mux.HandleFunc("GET /api/roster", func(w http.ResponseWriter, r *http.Request) {
 		v, err := s.Read(r.Context())
 		result(w, 200, v, err)
+	})
+	mux.HandleFunc("PUT /api/railroad", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			ID       string `json:"id"`
+			Name     string `json:"name"`
+			Revision int64  `json:"revision"`
+			Advance  int    `json:"advanceMinutes"`
+			Load     *int   `json:"loadMinutes"`
+			Unload   *int   `json:"unloadMinutes"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		if in.Load == nil || in.Unload == nil {
+			send(w, 400, "Enter both handling times.")
+			return
+		}
+		saved, err := s.UpdateRailroad(r.Context(), roster.Railroad{ID: in.ID, Name: in.Name, Revision: in.Revision, Advance: in.Advance, Load: *in.Load, Unload: *in.Unload})
+		result(w, 200, saved, err)
 	})
 	mux.HandleFunc("POST /api/railroad", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Name string }

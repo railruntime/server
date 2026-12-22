@@ -1,0 +1,183 @@
+.planEditor {
+  margin: 0;
+  border: 1px solid #ccd7d4;
+  min-width: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 276px;
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.planMain {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  background: #e1e8e4;
+}
+.planTools,
+.planTabs {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px;
+  background: white;
+  font-size: 13px;
+}
+.planEditor .control {
+  padding-inline: 10px;
+  min-width: 0;
+  white-space: normal;
+}
+.planEditor .control[aria-pressed="true"] {
+  background: #1b373a;
+  color: white;
+  border-color: #1b373a;
+}
+.planTools span {
+  margin-left: auto;
+  color: #46605d;
+}
+.planTabs {
+  padding: 0;
+}
+.planHint {
+  background: #f4f7f4;
+  color: #35564f;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+.planCanvas {
+  width: 100%;
+  height: clamp(340px, 58vh, 760px);
+  flex: 1 0 auto;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+  min-height: 320px;
+}
+.planCanvas[data-tool="select"] {
+  cursor: default;
+}
+.planCanvas[data-tool="pan"],
+.planCanvas [data-part] {
+  cursor: grab;
+}
+.planPin,
+.planCanvas[data-tool="select"] [data-segment] {
+  cursor: pointer;
+}
+.planEditor aside {
+  border-left: 1px solid #ccd7d4;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  min-width: 0;
+  max-height: 78vh;
+  overflow: auto;
+}
+.planEditor aside > * {
+  flex-shrink: 0;
+}
+.planEditor aside label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.planEditor aside input,
+.planEditor aside select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.planEditor input[type="range"] {
+  accent-color: #126863;
+  padding: 0;
+}
+.planEditor aside p {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #4a6066;
+  margin: 0;
+}
+.planFields,
+.planInspector {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.planInspector {
+  background: #f3f5f2;
+  padding: 12px;
+  border-radius: 5px;
+  font-size: 14px;
+}
+.overviewPlan .boardMap {
+  height: clamp(260px, 36vh, 440px);
+}
+@media (max-width: 960px) {
+  .planEditor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .planEditor aside {
+    border: 0;
+    border-top: 1px solid #ccd7d4;
+    max-height: none;
+  }
+  .planCanvas {
+    height: 45vh;
+    min-height: 245px;
+  }
+}
+@media (max-width: 430px) {
+  .planTools,
+  .planTabs {
+    gap: 4px;
+    padding: 6px;
+  }
+  .planEditor .control {
+    padding-inline: 7px;
+  }
+  .planEditor aside {
+    padding: 8px;
+  }
+  .planEditor .planTabs {
+    padding: 0;
+  }
+}
+.planEditor aside label.arcOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.planEditor .arcOption input {
+  width: 18px;
+  height: 18px;
+  accent-color: #18675f;
+}
+.planEditor .control[aria-pressed="true"]:hover:enabled {
+  background: #254b50;
+  color: white;
+}
+.planEditor .control[aria-pressed="true"]:focus-visible {
+  outline: 3px solid #ec8b29;
+}
+.planCanvas [data-part],
+.planCanvas .planPin {
+  touch-action: none;
+}
+.planCanvas[data-tool="turnout"] [data-junction] {
+  cursor: pointer;
+}
+.planCanvas[data-tool="turnout"] .planPin {
+  pointer-events: none;
+}
+.traceResult {
+  background: #daefe9;
+  color: #11483e;
+  padding: 10px;
+  border-radius: 4px;
+  font-size: 13px;
+}

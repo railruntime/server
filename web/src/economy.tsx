@@ -1,3 +1,5 @@
+import { useChanges } from "./live";
+import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect, useRef } from "react";
 import { Pause, Play, FastForward, Settings2 } from "lucide-react";
 import { request } from "./request";
@@ -27,21 +29,25 @@ type Stock = {
   target: number;
   demand: number;
 };
-type Snapshot = { clock: Clock; stocks: Stock[] };
+export type Snapshot = { clock: Clock; stocks: Stock[] };
 type Write = (body: object) => Promise<boolean>;
-const format = (v: number) =>
+export const format = (v: number) =>
   v.toLocaleString(undefined, { maximumFractionDigits: 3 });
 
 function ClockPanel({
+  advanceMinutes,
+  open,
   clock,
   busy,
   write,
 }: {
+  advanceMinutes: number;
+  open: boolean;
   clock: Clock;
   busy: boolean;
   write: Write;
 }) {
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState(open);
   const date = new Date(clock.date + "Z");
   return (
     <section className="clock">
@@ -59,7 +65,8 @@ function ClockPanel({
           </div>
         </div>
         <div className="clockActions">
-          <button
+          <Button
+            variant="primary"
             disabled={busy}
             onClick={() => {
               setSettings(false);
@@ -77,15 +84,14 @@ function ClockPanel({
                 Resume
               </>
             )}
-          </button>
-          <button
-            className="secondary"
+          </Button>
+          <Button
             disabled={busy || clock.running}
             onClick={() => setSettings(!settings)}
           >
             <Settings2 size={17} />
             Clock settings
-          </button>
+          </Button>
         </div>
       </div>
       {clock.running ? (
@@ -146,11 +152,14 @@ function ClockPanel({
             Changing the calendar sets the displayed time without changing
             stock. Use Advance to process elapsed time.
           </div>
-          <button disabled={busy}>Save clock settings</button>
+          <Button type="submit" variant="primary" disabled={busy}>
+            Save clock settings
+          </Button>
         </form>
       ) : (
         <form
           className="advance"
+          key={clock.revision}
           onSubmit={(e) => {
             e.preventDefault();
             void write({
@@ -159,21 +168,16 @@ function ClockPanel({
             });
           }}
         >
-          <label>
-            Simulated minutes
-            <input
-              type="number"
-              name="minutes"
-              required
-              min="1"
-              max="525600"
-              defaultValue="60"
-            />
-          </label>
-          <button disabled={busy}>
+          <MinutesField
+            label="Simulated minutes"
+            name="minutes"
+            key={advanceMinutes}
+            defaultValue={advanceMinutes}
+          />
+          <Button type="submit" variant="primary" disabled={busy}>
             <FastForward size={18} />
             Advance
-          </button>
+          </Button>
         </form>
       )}
     </section>
@@ -318,20 +322,15 @@ function StockPanel({
             Enable this inventory
           </label>
           <div className="actions">
-            <button className="primary" disabled={busy}>
+            <Button type="submit" variant="primary" disabled={busy}>
               Save inventory
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setEdit(false)}
-            >
+            </Button>
+            <Button disabled={busy} onClick={() => setEdit(false)}>
               Cancel
-            </button>
+            </Button>
             {s.configured && (
-              <button
-                className="delete"
-                type="button"
+              <Button
+                variant="danger"
                 disabled={busy}
                 onClick={async () => {
                   if (
@@ -348,33 +347,50 @@ function StockPanel({
                 }}
               >
                 Remove
-              </button>
+              </Button>
             )}
           </div>
         </form>
       ) : (
-        <button
-          className="cancel"
+        <Button
+          className="mt-3"
           disabled={running || busy}
           onClick={() => setEdit(true)}
         >
           {s.configured ? "Edit inventory" : "Configure inventory"}
-        </button>
+        </Button>
       )}
     </section>
   );
 }
 
-export function Economy({ showIndustries }: { showIndustries: () => void }) {
+export function Economy({
+  showIndustries,
+  advanceMinutes,
+}: {
+  advanceMinutes: number;
+  showIndustries?: () => void;
+}) {
   const [state, setState] = useState<Snapshot>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
-  async function load() {
+  const panel = useRef<HTMLDivElement>(null);
+  const [waiting, setWaiting] = useState(false);
+  async function load(background = false) {
     const n = ++seq.current;
     try {
       const next = await request<Snapshot>("economy");
       if (seq.current === n) {
+        if (
+          background &&
+          panel.current?.querySelector("form[data-edited]") &&
+          state?.clock.revision !== next.clock.revision
+        ) {
+          setWaiting(true);
+          return;
+        }
+        setWaiting(false);
         setState(next);
         setError("");
       }
@@ -385,11 +401,11 @@ export function Economy({ showIndustries }: { showIndustries: () => void }) {
   useEffect(() => {
     void load();
   }, []);
-  useEffect(() => {
-    if (!state?.clock.running || busy) return;
-    const timer = setInterval(() => void load(), 2000);
-    return () => clearInterval(timer);
-  }, [state?.clock.running, busy]);
+  useChanges(
+    ["simulation", "freight", "railroad"],
+    () => void load(true),
+    busy,
+  );
   async function write(inventory: boolean, body: object) {
     if (!state || busy) return false;
     setBusy(true);
@@ -411,65 +427,88 @@ export function Economy({ showIndustries }: { showIndustries: () => void }) {
     }
   }
   return (
-    <>
-      <h1>Economy</h1>
-      <p>
-        Run an operating session or advance by hand. Only enabled inventories
-        change.
-      </p>
+    <div
+      ref={panel}
+      onChangeCapture={(e) => {
+        const input = e.target;
+        if (
+          (input instanceof HTMLInputElement ||
+            input instanceof HTMLSelectElement) &&
+          input.form
+        )
+          input.form.dataset.edited = "true";
+      }}
+    >
+      {waiting && (
+        <div role="alert">
+          Simulation changed elsewhere. Your edits are still here.{" "}
+          <Button onClick={() => void load()}>Discard edits and refresh</Button>
+        </div>
+      )}
+      {showIndustries && (
+        <>
+          <PageHeading
+            title="Economy"
+            description="Run an operating session or advance by hand. Only enabled inventories change."
+          />
+        </>
+      )}
       {error && (
         <div role="alert">
-          {error} <button onClick={() => void load()}>Refresh</button>
+          {error} <RefreshButton onClick={() => void load()} />
         </div>
       )}
       {!state && !error && <section>Loading economy…</section>}
       {state && (
         <>
           <ClockPanel
+            advanceMinutes={advanceMinutes}
+            open={!showIndustries}
             clock={state.clock}
             busy={busy}
             write={(body) => write(false, body)}
           />
-          <div className="stockTools">
-            <h2>
-              Industry inventories{" "}
-              <em>{state.stocks.filter((s) => s.enabled).length} enabled</em>
-            </h2>
-            <button
-              className="cancel"
-              disabled={busy}
-              onClick={() => void load()}
-            >
-              Refresh
-            </button>
-          </div>
-          {!state.stocks.length ? (
-            <section>
-              <p>
-                Define a commodity and link it to a producer or consumer first.
-              </p>
-              <button onClick={showIndustries}>Open industries</button>
-            </section>
-          ) : (
-            <div className="stockGrid">
-              {state.stocks.map((s) => (
-                <StockPanel
-                  key={
-                    s.industryId +
-                    s.commodityId +
-                    s.direction +
-                    state.clock.revision
-                  }
-                  stock={s}
-                  running={state.clock.running}
-                  busy={busy}
-                  write={(body) => write(true, body)}
-                />
-              ))}
-            </div>
+          {showIndustries && (
+            <>
+              <div className="stockTools">
+                <h2>
+                  Industry inventories{" "}
+                  <em>
+                    {state.stocks.filter((s) => s.enabled).length} enabled
+                  </em>
+                </h2>
+                <RefreshButton disabled={busy} onClick={() => void load()} />
+              </div>
+              {!state.stocks.length ? (
+                <section>
+                  <p>
+                    Define a commodity and link it to a producer or consumer
+                    first.
+                  </p>
+                  <Button onClick={showIndustries}>Open industries</Button>
+                </section>
+              ) : (
+                <div className="stockGrid">
+                  {state.stocks.map((s) => (
+                    <StockPanel
+                      key={
+                        s.industryId +
+                        s.commodityId +
+                        s.direction +
+                        state.clock.revision
+                      }
+                      stock={s}
+                      running={state.clock.running}
+                      busy={busy}
+                      write={(body) => write(true, body)}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </>
       )}
-    </>
+    </div>
   );
 }

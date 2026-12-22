@@ -1,3 +1,6 @@
+import { stepIndex } from "./dispatchModel";
+import { useChanges } from "./live";
+import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect, useRef } from "react";
 import { ArrowRight } from "lucide-react";
 import { label, locationName, type Layout } from "./layout";
@@ -12,7 +15,9 @@ type Capacity = {
   loadMinutes: number;
   unloadMinutes: number;
 };
-type Order = {
+export type Order = {
+  owner: string;
+  claimId: number;
   id: number;
   carId: string;
   cargo: string;
@@ -31,13 +36,25 @@ type Receipt = {
   destination: string;
   date: string;
 };
-type Board = {
+export type Board = {
+  crew: string[];
+  sessionId: number;
+  sessionName: string;
   auto: boolean;
   orders: Order[];
   capacities: Capacity[];
   receipts: Receipt[];
 };
+export type WorkFilter = "all" | "mine" | "open";
 type Props = {
+  focusOrder?: number;
+  identity: import("./accounts").Identity;
+  filter: WorkFilter;
+  setFilter: (filter: WorkFilter) => void;
+  defaults: Pick<
+    import("./settings").Railroad,
+    "loadMinutes" | "unloadMinutes"
+  >;
   layout: Layout;
   equipment: Equipment[];
   move: (car: string) => void;
@@ -50,7 +67,64 @@ const steps = {
   loaded: ["Start unloading", "unload"],
   unloading: ["Confirm delivery", "deliver"],
 };
-export function Freight({ layout, equipment, move, clock, refresh }: Props) {
+function Instructions({
+  order,
+  layout,
+  current,
+}: {
+  order: Order;
+  layout: Layout;
+  current: string;
+}) {
+  const next = stepIndex(order, current);
+  const instructions = [
+    "Spot empty car at " + locationName(layout, order.pickup),
+    "Start loading at " + order.supplier,
+    "Confirm load after handling",
+    "Spot loaded car at " + locationName(layout, order.dropoff),
+    "Start unloading at " + order.customer,
+    "Confirm delivery after handling",
+  ];
+  return (
+    <ol
+      aria-label={"Switching steps for order " + order.id}
+      className="my-4 grid list-none gap-x-5 gap-y-1 p-0 text-sm sm:grid-flow-col sm:grid-rows-3 sm:grid-cols-2"
+    >
+      {instructions.map((step, i) => (
+        <li
+          key={i}
+          aria-current={i === next ? "step" : undefined}
+          className={
+            "flex items-baseline gap-2 py-1 " +
+            (i === next ? "font-bold text-rail" : "text-slate-600")
+          }
+        >
+          <span
+            className={
+              "shrink-0 rounded-sm px-1.5 font-mono " +
+              (i === next ? "bg-signal text-rail" : "bg-slate-100")
+            }
+          >
+            {i < next ? "✓" : i + 1}
+          </span>
+          <span>{step}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+export function Freight({
+  focusOrder,
+  identity,
+  filter,
+  setFilter,
+  defaults,
+  layout,
+  equipment,
+  move,
+  clock,
+  refresh,
+}: Props) {
   const [board, setBoard] = useState<Board>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -58,6 +132,16 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
   const [carId, setCar] = useState("");
   const [commodityId, setCommodity] = useState("");
   const sequence = useRef(0);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focusOrder || !board || focused.current) return;
+    focused.current = true;
+    const row = document.getElementById("order-" + focusOrder);
+    if (row) {
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "center" });
+    } else setMessage("Order #" + focusOrder + " is no longer active.");
+  }, [focusOrder, board]);
   const cars = equipment.filter(
     (e) =>
       !["locomotive", "caboose", "passenger car"].includes(
@@ -66,7 +150,9 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
   );
   const carName = (id: string) => {
     const e = equipment.find((e) => e.id === id);
-    return e ? label(e) : "Unknown car";
+    return e
+      ? label(e) + (e.outOfService ? " · Out of service" : "")
+      : "Unknown car";
   };
   const commodity = (id: string) => layout.commodities.find((c) => c.id === id);
   async function load() {
@@ -81,12 +167,7 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
   useEffect(() => {
     void load();
   }, []);
-  const live = board?.auto || board?.orders.some((o) => o.remaining > 0);
-  useEffect(() => {
-    if (!live || busy) return;
-    const timer = setInterval(() => void load(), 2500);
-    return () => clearInterval(timer);
-  }, [live, busy]);
+  useChanges(["railroad", "simulation", "freight"], () => void load(), busy);
   async function write(payload: object, capacity = false) {
     if (busy) return;
     setBusy(true);
@@ -113,6 +194,7 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
       await load();
     } catch (e) {
       setError((e as Error).message);
+      await load();
       window.scrollTo(0, 0);
     } finally {
       setBusy(false);
@@ -121,25 +203,29 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
   const profile = board?.capacities.find(
     (k) => k.carId === carId && k.commodityId === commodityId,
   );
+  const orders = board?.orders ?? [];
+  const mine = orders.filter((o) => o.owner === identity.username);
+  const open = orders.filter((o) => !o.owner);
+  const scope = board?.sessionId ? filter : "all";
+  const visible = scope === "mine" ? mine : scope === "open" ? open : orders;
   const assigned = (id: string) => board?.orders.some((o) => o.carId === id);
   return (
     <>
-      <h1>Freight</h1>
-      <p>
-        Plan carloads from available supply and low stock. Verify the route
-        yourself and record each physical move separately.
-      </p>
+      <PageHeading
+        title="Freight"
+        description="Plan carloads from available supply and low stock. Verify the route yourself and record each physical move separately."
+      />
       {error && <p role="alert">{error}</p>}
       {!board && !error && <section>Loading assignments…</section>}
       <div className="dispatchBar">
-        <button
+        <Button
+          variant="primary"
           disabled={!board || busy}
           onClick={() => write({ action: "generate" })}
         >
           Generate orders
-        </button>
-        <button
-          className="secondary"
+        </Button>
+        <RefreshButton
           disabled={busy}
           onClick={() => {
             setMessage("");
@@ -147,9 +233,7 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
             void refresh();
             void load();
           }}
-        >
-          Refresh
-        </button>
+        />
         {board && (
           <label className="clear">
             <input
@@ -168,16 +252,66 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
       {board && (
         <>
           <section className="jobs">
-            <h2>
-              Switching list <em>{board.orders.length}</em>
-            </h2>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2>
+                Switching list <em>{visible.length}</em>
+              </h2>
+              {board.sessionId > 0 ? (
+                <a href="#/sessions">{board.sessionName}</a>
+              ) : (
+                <a href="#/sessions">Start a session to claim jobs</a>
+              )}
+            </div>
+            {board.sessionId > 0 && (
+              <div
+                className="my-3 flex flex-wrap gap-2"
+                role="group"
+                aria-label="Filter switching list"
+              >
+                {(
+                  [
+                    ["all", "All jobs", orders.length],
+                    ["mine", "My jobs", mine.length],
+                    ["open", "Unclaimed", open.length],
+                  ] as const
+                ).map(([key, title, count]) => (
+                  <Button
+                    key={key}
+                    aria-pressed={scope === key}
+                    variant={scope === key ? "primary" : "secondary"}
+                    onClick={() => setFilter(key)}
+                  >
+                    {title} ({count})
+                  </Button>
+                ))}
+              </div>
+            )}
+            {orders.length > 0 && !visible.length && (
+              <p className="meta">
+                {scope === "mine"
+                  ? "You have no active claims. Choose All jobs to claim an order."
+                  : "All jobs have been claimed."}
+              </p>
+            )}
             {!board.orders.length && (
               <div className="meta">
                 No active orders. Configure compatible freight cars below and
                 enable inventories in Economy.
               </div>
             )}
-            {board.orders.map((o) => {
+            {visible.map((o) => {
+              const owned = o.owner === identity.username;
+              const locked = !!o.owner && !owned;
+              const unavailable = equipment.find(
+                (e) => e.id === o.carId,
+              )?.outOfService;
+              const act = (action: string) =>
+                write({
+                  action,
+                  id: o.id,
+                  claimId: o.claimId,
+                  sessionId: board.sessionId,
+                });
               const current =
                 layout.positions.find((p) => p.equipmentId === o.carId)
                   ?.locationId ?? "";
@@ -189,10 +323,58 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
               );
               const [action, code] = steps[o.stage];
               return (
-                <article className="job" key={o.id}>
-                  <b>
-                    Order #{o.id} · {o.stage}
-                  </b>
+                <article
+                  className="job"
+                  key={o.id}
+                  id={"order-" + o.id}
+                  tabIndex={-1}
+                  aria-label={"Order " + o.id}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <b>
+                      Order #{o.id} · {o.stage}
+                    </b>
+                    {board.sessionId > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <strong>
+                          {owned
+                            ? "Your job"
+                            : o.owner
+                              ? "Claimed by " + o.owner
+                              : "Unclaimed"}
+                        </strong>
+                        {!o.owner ? (
+                          <Button
+                            disabled={busy || unavailable}
+                            onClick={() => void act("claim")}
+                          >
+                            Claim job
+                          </Button>
+                        ) : (
+                          (owned || identity.role === "admin") && (
+                            <Button
+                              disabled={busy}
+                              onClick={() => {
+                                if (
+                                  owned ||
+                                  confirm(
+                                    "Release order #" +
+                                      o.id +
+                                      " from " +
+                                      o.owner +
+                                      "?",
+                                  )
+                                )
+                                  void act("release");
+                              }}
+                            >
+                              Release job
+                            </Button>
+                          )
+                        )}
+                      </div>
+                    )}
+                  </div>
                   <h3>
                     {carName(o.carId)} · {o.cargo}
                   </h3>
@@ -215,51 +397,56 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
                     Last recorded at {locationName(layout, current)}
                     {train ? " · " + train.name : ""}
                   </div>
-                  <div className="actions dispatchBar">
-                    {current !== destination ? (
-                      <button
-                        className="primary"
-                        disabled={busy}
-                        onClick={() => move(o.carId)}
-                      >
-                        Record{" "}
-                        {train
-                          ? train.name
-                          : pickup
-                            ? "empty car"
-                            : "loaded car"}{" "}
-                        at {spot}
-                      </button>
-                    ) : o.remaining > 0 ? (
-                      <button className="primary" onClick={clock}>
-                        {o.remaining} simulated min left · Open clock
-                      </button>
-                    ) : (
-                      <button
-                        className="primary"
-                        disabled={busy}
-                        onClick={() => write({ action: code, id: o.id })}
-                      >
-                        {action}
-                      </button>
-                    )}
-                    {pickup && (
-                      <button
-                        className="delete"
-                        disabled={busy}
-                        onClick={() => {
-                          if (
-                            confirm(
-                              "Cancel order #" + o.id + " and release the car?",
+                  <Instructions order={o} layout={layout} current={current} />
+                  {!locked && (
+                    <div className="actions dispatchBar">
+                      {current !== destination ? (
+                        <Button
+                          variant="primary"
+                          disabled={busy}
+                          onClick={() => move(o.carId)}
+                        >
+                          Record{" "}
+                          {train
+                            ? train.name
+                            : pickup
+                              ? "empty car"
+                              : "loaded car"}{" "}
+                          at {spot}
+                        </Button>
+                      ) : o.remaining > 0 ? (
+                        <Button variant="primary" onClick={clock}>
+                          {o.remaining} simulated min left · Open clock
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="primary"
+                          disabled={busy}
+                          onClick={() => void act(code)}
+                        >
+                          {action}
+                        </Button>
+                      )}
+                      {pickup && (
+                        <Button
+                          variant="danger"
+                          disabled={busy}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Cancel order #" +
+                                  o.id +
+                                  " and release the car?",
+                              )
                             )
-                          )
-                            void write({ action: "cancel", id: o.id });
-                        }}
-                      >
-                        Cancel order
-                      </button>
-                    )}
-                  </div>
+                              void act("cancel");
+                          }}
+                        >
+                          Cancel order
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </article>
               );
             })}
@@ -310,7 +497,7 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
                           value={e.id}
                           disabled={assigned(e.id)}
                         >
-                          {label(e)} · {e.id.slice(0, 6)}
+                          {carName(e.id)} · {e.id.slice(0, 6)}
                           {assigned(e.id) ? " · Assigned" : ""}
                         </option>
                       ))}
@@ -348,32 +535,28 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
                       defaultValue={profile?.capacity}
                     />
                   </label>
-                  <label>
-                    Loading minutes
-                    <input
-                      name="loadMinutes"
-                      type="number"
-                      min="0"
-                      max="525600"
-                      required
-                      defaultValue={profile?.loadMinutes ?? 15}
-                    />
-                  </label>
-                  <label>
-                    Unloading minutes
-                    <input
-                      name="unloadMinutes"
-                      type="number"
-                      min="0"
-                      max="525600"
-                      required
-                      defaultValue={profile?.unloadMinutes ?? 10}
-                    />
-                  </label>
+                  <MinutesField
+                    name="loadMinutes"
+                    label="Loading minutes"
+                    allowZero
+                    defaultValue={profile?.loadMinutes ?? defaults.loadMinutes}
+                  />
+                  <MinutesField
+                    name="unloadMinutes"
+                    label="Unloading minutes"
+                    allowZero
+                    defaultValue={
+                      profile?.unloadMinutes ?? defaults.unloadMinutes
+                    }
+                  />
                 </div>
-                <button disabled={busy || assigned(carId)}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={busy || assigned(carId)}
+                >
                   Save capacity
-                </button>
+                </Button>
               </form>
             )}
             {board.capacities.map((k) => (
@@ -387,7 +570,7 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
                   </div>
                 </div>
                 <div className="actions">
-                  <button
+                  <Button
                     disabled={busy || assigned(k.carId)}
                     onClick={() => {
                       setCar(k.carId);
@@ -396,9 +579,9 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
                     }}
                   >
                     Edit
-                  </button>
-                  <button
-                    className="delete"
+                  </Button>
+                  <Button
+                    variant="danger"
                     disabled={busy || assigned(k.carId)}
                     onClick={() => {
                       if (confirm("Remove this car and commodity pairing?"))
@@ -406,7 +589,7 @@ export function Freight({ layout, equipment, move, clock, refresh }: Props) {
                     }}
                   >
                     Remove
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}

@@ -1,0 +1,153 @@
+.cab {
+  max-width: 760px;
+}
+.cab label,
+.cab select,
+.cab input {
+  max-width: 100%;
+  min-width: 0;
+}
+.cab select,
+.cab input {
+  display: block;
+  width: 100%;
+}
+.cab .control {
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  min-width: 0;
+}
+.cabPanel {
+  background: #1b3035;
+  color: white;
+  border-radius: 10px;
+  padding: clamp(12px, 3vw, 28px);
+  margin: 20px 0 12px;
+}
+.cabPanel input[type="range"] {
+  accent-color: #ffac57;
+  padding: 0;
+  cursor: pointer;
+}
+.cab .control[aria-pressed="true"] {
+  background: #ffac57;
+  color: #192c31;
+  opacity: 1;
+  border-color: #ce7620;
+}
+.cab .control.cabEmergency {
+  background: #b32822;
+  color: white;
+  border-color: #ff998e;
+}
+.cab summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.cabPanel .control[aria-label] {
+  flex: 0 0 48px;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+.cab .functionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid #dce2e1;
+}
+.cab .functionRow label {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+.cab .functionRow input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #1b3035;
+}
+@media (min-width: 700px) {
+  .cab .functionRow {
+    grid-template-columns: 150px minmax(0, 1fr) 110px;
+  }
+  .cab .functionRow label {
+    grid-column: auto;
+  }
+}
+.cab label.momentumSwitch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cab .momentumSwitch input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #1b3035;
+}
+.cab .handoff {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  background: #fff4df;
+  color: #1b3035;
+  border-left: 4px solid #ed953a;
+  border-radius: 4px;
+  padding: 14px;
+  margin-block: 16px;
+}
+.cab .handoff strong {
+  font-size: 16px;
+}
+.cabMode .handoff {
+  background: #30484c;
+  color: #f5f6f1;
+  margin-top: 0;
+}
+.cabMode .handoff [role="status"],
+.cabMode .handoff[role="status"] {
+  color: #f5f6f1;
+}
+.cabRoute {
+  padding: 12px;
+  margin: 10px 0;
+  border-radius: 7px;
+  font-size: 14px;
+  color: #e7f0ed;
+  background: #223d41;
+  overflow-wrap: anywhere;
+}
+.cabRoute svg {
+  display: block;
+  margin: 8px auto;
+  width: 100%;
+  max-height: clamp(130px, 26vh, 280px);
+}
+.cabPlacement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cabPlacement label {
+  flex: 1 1 85px;
+  min-width: 0;
+}
+.cabPlacement label:first-child {
+  flex: 3 1 180px;
+}
+.cabPlacement :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  color: #193335;
+}

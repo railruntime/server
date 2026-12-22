@@ -1,11 +1,277 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+
 openapi: 3.0.3
 info:
   title: RailRuntime local roster
+  license:
+    name: AGPL-3.0-only
+    url: https://www.gnu.org/licenses/agpl-3.0.html
   version: 0.1.0
 security:
   - operator: []
 paths:
+  /api/activity:
+    get:
+      summary: Read the latest saved changes (admin only)
+      parameters:
+        - name: before
+          in: query
+          description: Exclusive sequence cursor
+          schema: {type: integer, format: int64, minimum: 1}
+        - name: area
+          in: query
+          schema: {type: string, enum: [Accounts, Economy, Freight, Layout, Maintenance, Movements, Railroad, Roster, Sessions]}
+        - name: q
+          in: query
+          description: Literal case-insensitive search of username, action and subject
+          schema: {type: string}
+      responses:
+        '200':
+          description: Up to 50 changes in descending sequence order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [seq, at, actor, area, action, subject]
+                  properties:
+                    seq: {type: integer, format: int64}
+                    at: {type: string, format: date-time}
+                    actor: {type: string}
+                    area: {type: string}
+                    action: {type: string}
+                    subject: {type: string}
+        '403': {description: Administrator required}
+        default: {$ref: '#/components/responses/Error'}
+  /api/throttle/live:
+    get:
+      summary: Read the latest simulator frame without taking or renewing control
+      responses:
+        '200':
+          description: Map by locomotive UUID or consist-prefixed UUID. Active groups contain member readings. Idle groups appear only for faults.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+                  required: [owner, connected, emergency, speed, target, reverse]
+                  properties:
+                    owner: {type: string, description: Empty when unassigned}
+                    connected: {type: boolean}
+                    emergency: {type: boolean}
+                    speed: {type: integer, minimum: 0, maximum: 100}
+                    target: {type: integer, minimum: 0, maximum: 100}
+                    reverse: {type: boolean}
+                    units: {$ref: '#/components/schemas/Throttle/properties/units'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/throttle/place:
+    post:
+      summary: Place the requesting controller's stopped forward cab on a locked simulated route
+      parameters:
+        - {in: query, name: id, required: true, schema: {type: string}, description: Locomotive or consist cab ID}
+        - {in: header, name: X-RailRuntime-Controller, required: true, schema: {type: string, minLength: 16, maxLength: 64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, version, route, action, speed, length]
+              properties:
+                revision: {type: integer, format: int64}
+                version: {type: integer, format: int64}
+                route: {type: string}
+                action: {type: string, enum: [start]}
+                speed: {type: number, minimum: 0.5, maximum: 48, description: Drawing inches per second at 100 percent throttle}
+                length: {type: number, minimum: 1, maximum: 240, description: Train length in drawing inches}
+      responses:
+        '200':
+          description: Updated simulation snapshot with the cab at the entrance
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+        '400': {description: Invalid train or detector configuration}
+        '403': {description: Viewer cannot place a cab}
+        '409': {description: Controller or route unavailable or stale snapshot}
+  /api/throttle:
+    parameters:
+      - {in: query, name: id, required: true, schema: {type: string}, description: "In-service locomotive UUID or consist:<UUID> for a saved consist"}
+      - in: header
+        name: X-RailRuntime-Controller
+        description: Random per-tab cab ID. Required for commands except emergency. Send with reads to determine ownership.
+        schema: {type: string, minLength: 16, maxLength: 64}
+    get:
+      summary: Inspect a simulated locomotive
+      responses:
+        '200':
+          description: Current simulator state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Throttle'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Operate a simulated locomotive as operator or administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action:
+                  type: string
+                  enum: [take, release, heartbeat, request, wait, cancel, approve, decline, speed, stop, forward, reverse, bell, light, whistle, aux, smoke, sound, accessory1, accessory2, configure, emergency, reset, disconnect, connect]
+                revision: {type: integer, minimum: 0, description: Last observed revision except for heartbeat, wait and stop commands}
+                speed: {type: integer, minimum: 0, maximum: 100, description: Required for speed}
+                performance: {$ref: '#/components/schemas/ThrottlePerformance'}
+                profile: {$ref: '#/components/schemas/FunctionProfile'}
+                label: {type: string, maxLength: 24, description: Legacy auxiliary rename when configure omits profile}
+      responses:
+        '200':
+          description: State after command
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Throttle'}
+        '409': {description: Invalid command or stale or unavailable cab}
+        default: {$ref: '#/components/responses/Error'}
+  /api/updates:
+    get:
+      summary: Subscribe to local changes through a same-origin WebSocket
+      description: |
+        Receive text frames only. The initial all frame requests a full refresh.
+        Subsequent frames contain railroad, simulation, plan, detection, throttle, freight, activity (admin only) or all.
+        Read current records through the HTTP endpoints after each notification.
+      responses:
+        '101': {description: Switching protocols to WebSocket}
+        '401': {description: Sign in required}
+        '403': {description: Missing or mismatched Origin}
+  /api/accounts:
+    get:
+      summary: List named accounts (admin only)
+      responses:
+        '200':
+          description: Named accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Identity'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Create a named account (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/AccountInput'}
+                - {type: object, required: [password]}
+      responses:
+        '201': {description: Account created}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      summary: Replace role and disabled state and revoke sessions (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountInput'}
+      responses:
+        '200': {description: Account updated}
+        default: {$ref: '#/components/responses/Error'}
+  /api/operating-sessions:
+    get:
+      summary: List operating sessions newest first
+      parameters:
+        - name: before
+          in: query
+          description: Exclusive operating session ID cursor
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Up to 25 sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/OperatingSession'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Change the shared operating session (operator or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [start, join, add, end]}
+                id: {type: integer, format: int64, description: Current operating session ID required except on start}
+                name: {type: string, maxLength: 100, description: Required on start}
+                equipmentId: {type: string, format: uuid, description: Required on add}
+      responses:
+        '200':
+          description: Applied command
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: integer, format: int64}
+        '409': {description: Active session changed}
+        default: {$ref: '#/components/responses/Error'}
+  /api/operating-sessions/{id}:
+    get:
+      summary: Review participation and the latest 50 moves and 50 deliveries
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: Operating session report
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/OperatingSession'}
+                  - type: object
+                    properties:
+                      crew: {type: array, items: {type: string}}
+                      jobs:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            orderId: {type: integer, format: int64}
+                            actor: {type: string}
+                            car: {type: string}
+                            origin: {type: string}
+                            destination: {type: string}
+                            outcome: {type: string, enum: [active, released, delivered, cancelled, unfinished]}
+                      equipment:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: {type: string, format: uuid}
+                            label: {type: string}
+                      movements: {type: array, items: {$ref: '#/components/schemas/SessionEvent'}}
+                      receipts: {type: array, items: {$ref: '#/components/schemas/SessionEvent'}}
+        '404': {description: Unknown operating session}
+        default: {$ref: '#/components/responses/Error'}
   /api/session:
+    get:
+      responses:
+        '200':
+          description: Signed-in identity
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Identity'}
+        '401': {description: Sign in required}
     post:
       security: []
       requestBody:
@@ -16,6 +282,7 @@ paths:
               type: object
               required: [password]
               properties:
+                username: {type: string, default: admin}
                 password: {type: string, format: password}
       responses:
         '200': {description: Signed in and session cookie issued}
@@ -111,6 +378,59 @@ paths:
               schema: {$ref: '#/components/schemas/Equipment'}
         '409': {description: Create a railroad first}
         default: {$ref: '#/components/responses/Error'}
+  /api/equipment/{id}/maintenance:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Read service history, including records for deleted equipment
+      parameters:
+        - name: before
+          in: query
+          description: Exclusive service revision cursor
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Up to 50 records ordered by descending service revision
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - {$ref: '#/components/schemas/ServiceState'}
+                    - type: object
+                      properties:
+                        label: {type: string}
+                        kind: {type: string}
+                        performed: {type: string, format: date}
+                        notes: {type: string}
+                        recordedBy: {type: string}
+                        recordedAt: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Append work and update availability (operator or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, performed, serviceRevision, outOfService]
+              properties:
+                kind: {type: string, enum: [Inspection, Repair, Service, Status]}
+                performed: {type: string, format: date}
+                notes: {type: string, maxLength: 2000}
+                serviceRevision: {type: integer, format: int64, minimum: 0}
+                outOfService: {type: boolean}
+                inspectionDays: {type: integer, minimum: 0, maximum: 3650, description: Required only for Inspection. Zero clears the reminder.}
+      responses:
+        '201':
+          description: Updated equipment service state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceState'}
+        '409': {description: Stale service revision}
+        default: {$ref: '#/components/responses/Error'}
   /api/equipment/{id}:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -160,6 +480,165 @@ paths:
             image/png:
               schema: {type: string, format: binary}
         '404': {description: No photo available}
+        default: {$ref: '#/components/responses/Error'}
+  /api/layout/train:
+    put:
+      summary: Operate a test train or remove a stopped cab train on the named route
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, version, route, action]
+              properties:
+                revision: {type: integer, format: int64}
+                version: {type: integer, format: int64}
+                route: {type: string}
+                action: {type: string, enum: [start, pause, resume, remove]}
+                speed: {type: number, description: Inches per second. Required for start only (0.5 to 48).}
+                length: {type: number, description: Inches. Required for start only (1 to 240).}
+      responses:
+        '200':
+          description: Updated simulation snapshot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+        '400': {description: Invalid speed or length or unsuitable detector coverage}
+        '403': {description: Viewer cannot operate the test train}
+        '409': {description: Stale snapshot or train or route state prevents this action}
+  /api/layout/route:
+    put:
+      summary: Align and lock or release a simulated route as an operator or admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, version, name]
+              properties:
+                release: {type: boolean, default: false, description: Release without changing positions when true}
+                revision: {type: integer, format: int64}
+                version: {type: integer, format: int64}
+                name: {type: string}
+      responses:
+        '200':
+          description: Updated simulation snapshot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+        '400': {description: Unknown route}
+        '403': {description: Viewer cannot change positions}
+        '409': {description: Plan or simulation changed or interlocking prevents the request}
+  /api/layout/turnout:
+    put:
+      summary: Set one simulated turnout as an operator or admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, version, name, position]
+              properties:
+                revision: {type: integer, format: int64}
+                version: {type: integer, format: int64}
+                name: {type: string}
+                position: {type: string, enum: [normal, reverse]}
+      responses:
+        '200':
+          description: Updated simulation snapshot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+        '400': {description: Invalid turnout or position}
+        '403': {description: Viewer cannot change positions}
+        '409': {description: Plan or simulation changed or interlocking prevents the request}
+  /api/layout/detection:
+    get:
+      summary: Read simulated detection as any signed-in user
+      responses:
+        '200':
+          description: Simulated readings for the saved plan
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+    put:
+      summary: Set a simulated section reading as an operator or admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, version, block, section, state]
+              properties:
+                revision: {type: integer, format: int64}
+                version: {type: integer, format: int64}
+                block: {type: string, maxLength: 48}
+                section: {type: string, maxLength: 48}
+                state: {$ref: '#/components/schemas/DetectorState'}
+      responses:
+        '200':
+          description: Simulated readings for the saved plan
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+        '400': {description: Invalid section or reading}
+        '409': {description: Plan or readings changed}
+  /api/layout/trace:
+    post:
+      summary: Preview a directed path through an unsaved physical drawing without changing it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [drawing, start]
+              properties:
+                drawing: {$ref: '#/components/schemas/PhysicalPlan/properties/drawing'}
+                start: {type: integer, minimum: 0, description: Port index at which to begin traversing a segment}
+      responses:
+        '200':
+          description: Ordered path through the selected simulated positions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [segments, entries, end, reason]
+                properties:
+                  entries: {type: array, items: {type: integer, minimum: 0}, description: Directed entry ports in travel order}
+                  segments: {type: array, items: {type: integer, minimum: 0}}
+                  end: {type: integer, minimum: 0}
+                  reason: {type: string, enum: [end, loop, junction, blocked]}
+                  turnout: {type: string, description: Name of blocking turnout}
+        default: {$ref: '#/components/responses/Error'}
+  /api/layout/plan:
+    get:
+      summary: Read the saved physical drawing and tracing image
+      responses:
+        '200':
+          description: Current plan or empty default table
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PhysicalPlan'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      summary: Replace the complete drawing and image at the given revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PhysicalPlan'}
+      responses:
+        '200':
+          description: New plan revision
+          content:
+            application/json:
+              schema: {type: integer, format: int64}
+        '409': {description: Stale plan revision, invalid location reference or active route lock}
         default: {$ref: '#/components/responses/Error'}
   /api/layout:
     get:
@@ -569,6 +1048,9 @@ paths:
                 type: object
                 properties:
                   auto: {type: boolean}
+                  sessionId: {type: integer, format: int64, description: Active operating session or zero}
+                  sessionName: {type: string}
+                  crew: {type: array, items: {type: string}, description: Active session participants in username order}
                   capacities: {type: array, items: {$ref: '#/components/schemas/CarCapacity'}}
                   orders: {type: array, items: {$ref: '#/components/schemas/FreightOrder'}}
                   receipts:
@@ -584,7 +1066,7 @@ paths:
                         date: {type: string}
         default: {$ref: '#/components/responses/Error'}
     post:
-      summary: Generate assignments, toggle automatic planning or advance an order
+      summary: Generate, claim, release or advance orders and configure planning
       requestBody:
         required: true
         content:
@@ -593,9 +1075,12 @@ paths:
               type: object
               required: [action]
               properties:
-                action: {type: string, enum: [generate, enable, disable, load, depart, unload, deliver, cancel]}
+                action: {type: string, enum: [generate, enable, disable, claim, release, load, depart, unload, deliver, cancel]}
                 id: {type: integer, format: int64, description: Order ID for order-specific actions}
+                sessionId: {type: integer, format: int64, description: Current operating session ID required for claim}
+                claimId: {type: integer, format: int64, description: Current claim ID required to release or act on claimed orders}
       responses:
+        '409': {description: Invalid claim or session ownership. Refresh freight before retrying.}
         '200':
           description: Success
           content:
@@ -620,6 +1105,85 @@ components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
+    FunctionProfile:
+      type: array
+      description: Configure all eight slots in order (light, bell, whistle, aux, smoke, sound, accessory1, accessory2). Enabled names must be unique.
+      minItems: 8
+      maxItems: 8
+      items:
+        type: object
+        required: [label, enabled, pulse]
+        properties:
+          label: {type: string, minLength: 1, maxLength: 24}
+          enabled: {type: boolean}
+          pulse: {type: boolean, description: True for one second or false for toggle}
+    ThrottlePerformance:
+      type: object
+      description: Send with configure while stopped. Rates are percentage points per second.
+      required: [maximum, acceleration, braking, momentum]
+      properties:
+        maximum: {type: integer, minimum: 1, maximum: 100}
+        acceleration: {type: integer, minimum: 1, maximum: 100}
+        braking: {type: integer, minimum: 1, maximum: 100}
+        momentum: {type: boolean}
+    Throttle:
+      type: object
+      required: [revision, owner, mine, connected, emergency, speed, reverse, light, bell, whistle, aux, label, profile, active, target, frame, performance]
+      properties:
+        target: {type: integer, minimum: 0, maximum: 100, description: Requested speed limited by performance.maximum}
+        frame: {type: integer, description: Orders speed changes within a command revision}
+        blocked: {type: string, description: Reason control cannot be taken}
+        units:
+          type: array
+          description: Ordered simulated locomotive outputs for a consist
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              trim: {type: integer, minimum: -20, maximum: 20}
+              reversed: {type: boolean, description: Faces the rear}
+              reverse: {type: boolean, description: Current direction}
+              speed: {type: integer}
+              target: {type: integer}
+        performance: {$ref: '#/components/schemas/ThrottlePerformance'}
+        profile: {$ref: '#/components/schemas/FunctionProfile'}
+        active:
+          type: array
+          description: Simulated function states in profile order
+          minItems: 8
+          maxItems: 8
+          items: {type: boolean}
+        revision: {type: integer}
+        owner: {type: string}
+        mine: {type: boolean}
+        pending: {type: boolean, description: A transfer request is pending}
+        requested: {type: boolean, description: This controller is the pending requester}
+        requester: {type: string, description: Pending username visible to the driver only}
+        outcome: {type: string, enum: [declined, expired, ended], description: Last unsuccessful outcome for the requesting tab}
+        connected: {type: boolean}
+        emergency: {type: boolean}
+        speed: {type: integer, minimum: 0, maximum: 100}
+        reverse: {type: boolean}
+        light: {type: boolean}
+        bell: {type: boolean}
+        whistle: {type: boolean}
+        aux: {type: boolean}
+        label: {type: string}
+    Identity:
+      type: object
+      required: [username, role, disabled]
+      properties:
+        username: {type: string}
+        role: {type: string, enum: [admin, operator, viewer]}
+        disabled: {type: boolean}
+    AccountInput:
+      type: object
+      required: [username, role]
+      properties:
+        username: {type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_-]{2,31}$'}
+        role: {type: string, enum: [operator, viewer]}
+        disabled: {type: boolean, default: false}
+        password: {type: string, format: password, writeOnly: true, description: 16–512 bytes. Omit or leave empty on update to keep the current password.}
     CarCapacity:
       type: object
       required: [carId, commodityId]
@@ -633,6 +1197,8 @@ components:
     FreightOrder:
       type: object
       properties:
+        claimId: {type: integer, format: int64, description: Zero if unclaimed}
+        owner: {type: string, description: Claimant username or empty if unclaimed}
         id: {type: integer, format: int64}
         carId: {type: string, format: uuid}
         cargo: {type: string}
@@ -642,14 +1208,166 @@ components:
         dropoff: {type: string, format: uuid}
         stage: {type: string, enum: [assigned, loading, loaded, unloading]}
         remaining: {type: integer, description: Simulated minutes until the next action}
+    PlanPoint:
+      type: object
+      required: [x, y]
+      properties:
+        x: {type: number}
+        y: {type: number}
+    DetectorState:
+      type: string
+      enum: [unknown, clear, occupied]
+    DetectionResponse:
+      type: object
+      required: [revision, version, blocks, positions, routes, interlocking, lockedTurnouts, trains]
+      properties:
+        trains:
+          type: array
+          description: Active trains in plan route order. One per locked route. Distances use drawing inches.
+          items:
+            type: object
+            required: [route, speed, length, distance, total, paused]
+            properties:
+              route: {type: string}
+              cab: {type: string, description: Cab ID for throttle-driven movement only}
+              reverse: {type: boolean, default: false}
+              speed: {type: number, minimum: 0, maximum: 48}
+              length: {type: number, minimum: 1, maximum: 240}
+              distance: {type: number, description: Front distance from route entrance}
+              total: {type: number, description: Track length without the train length}
+              paused: {type: boolean}
+        lockedTurnouts:
+          type: object
+          description: Locking route name keyed by turnout name
+          additionalProperties: {type: string}
+        interlocking:
+          type: object
+          description: Current lock and reason preventing lock or release by route name
+          additionalProperties:
+            type: object
+            required: [locked]
+            properties:
+              locked: {type: boolean}
+              progress:
+                type: object
+                description: Automatic release during the current lock or the most recent automatic completion
+                required: [entered, cleared, total, released]
+                properties:
+                  entered: {type: integer, minimum: 0}
+                  cleared: {type: integer, minimum: 0}
+                  total: {type: integer, minimum: 2}
+                  released: {type: boolean}
+                  fault: {type: string, description: Automatic release disabled until manual release}
+              reason: {type: string}
+        routes:
+          type: object
+          description: Required turnout positions keyed by route name then turnout name
+          additionalProperties:
+            type: object
+            additionalProperties: {type: string, enum: [normal, reverse]}
+        positions:
+          type: object
+          description: Current simulated positions keyed by turnout name
+          additionalProperties: {type: string, enum: [normal, reverse]}
+        revision: {type: integer, format: int64}
+        version: {type: integer, format: int64}
+        blocks:
+          type: array
+          items:
+            type: object
+            required: [name, state, uncovered, sections]
+            properties:
+              name: {type: string}
+              state: {$ref: '#/components/schemas/DetectorState'}
+              uncovered: {type: integer, minimum: 0, description: Number of segments without a section}
+              sections:
+                type: object
+                additionalProperties: {$ref: '#/components/schemas/DetectorState'}
+    PhysicalPlan:
+      type: object
+      required: [revision, drawing, image]
+      properties:
+        revision: {type: integer, format: int64}
+        image: {type: string, format: byte, nullable: true, description: Base64 JPEG or PNG up to 5 MiB and 16 megapixels. Null removes the image.}
+        drawing:
+          type: object
+          required: [width, height, grid, opacity, scale, offset, pins, segments]
+          description: Dimensions and coordinates are in inches from the upper left.
+          properties:
+            width: {type: number, minimum: 1, maximum: 5000}
+            height: {type: number, minimum: 1, maximum: 5000}
+            grid: {type: number, minimum: 0.25, maximum: 5000}
+            opacity: {type: integer, minimum: 0, maximum: 100}
+            scale: {type: integer, minimum: 1, maximum: 1000}
+            offset: {$ref: '#/components/schemas/PlanPoint'}
+            pins:
+              type: object
+              maxProperties: 10000
+              additionalProperties: {$ref: '#/components/schemas/PlanPoint'}
+            routes:
+              type: array
+              maxItems: 256
+              items:
+                type: object
+                required: [name, entries]
+                properties:
+                  group: {type: string, maxLength: 48, description: Optional case-insensitive conflict group}
+                  releaseMode:
+                    type: string
+                    enum: [sequence, overlap]
+                    description: Omit for manual release. Automatic release requires full coverage and at least two distinct ordered sections.
+                  allowUnassigned: {type: boolean, default: false, description: Permit track without a block. Assigned blocks must be clear.}
+                  name: {type: string, maxLength: 48, minLength: 1}
+                  entries:
+                    type: array
+                    description: Ordered segment entry ports traversing at least one turnout without repeating track
+                    minItems: 2
+                    items: {type: integer, minimum: 0}
+            signals:
+              type: array
+              maxItems: 5000
+              description: Simulated indications only. A turnout and its required position must be set together.
+              items:
+                type: object
+                required: [name, at, block]
+                properties:
+                  name: {type: string, minLength: 1, maxLength: 48}
+                  at: {$ref: '#/components/schemas/PlanPoint'}
+                  block: {type: string, description: Protected block name}
+                  next: {type: string, description: Distinct following block enabling Approach}
+                  turnout: {type: string}
+                  position: {type: string, enum: [normal, reverse]}
+            turnouts:
+              type: array
+              description: Three distinct ports at one shared endpoint. For zero-based segment i the ports are 2i and 2i+1.
+              items:
+                type: object
+                required: [name, common, through, branch, position]
+                properties:
+                  name: {type: string, maxLength: 48}
+                  common: {type: integer, minimum: 0}
+                  through: {type: integer, minimum: 0}
+                  branch: {type: integer, minimum: 0}
+                  position: {type: string, enum: [normal, reverse]}
+            segments:
+              type: array
+              maxItems: 5000
+              items:
+                type: object
+                required: [kind, a, b]
+                properties:
+                  block: {type: string, maxLength: 48}
+                  section: {type: string, maxLength: 48, description: Requires a block and is scoped to it}
+                  kind: {type: string, enum: [straight, arc, flex]}
+                  a: {$ref: '#/components/schemas/PlanPoint'}
+                  b: {$ref: '#/components/schemas/PlanPoint'}
+                  control: {$ref: '#/components/schemas/PlanPoint'}
     Location:
       type: object
       required:
       - id
       - name
       - kind
-      - x
-      - y
       properties:
         id:
           type: string
@@ -663,11 +1381,11 @@ components:
           maxLength: 40
         x:
           type: integer
-          minimum: 1
+          minimum: 0
           maximum: 100
         y:
           type: integer
-          minimum: 1
+          minimum: 0
           maximum: 100
     Track:
       type: object
@@ -690,6 +1408,18 @@ components:
         b:
           type: string
           format: uuid
+        color:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+          description: Rail color. Defaults to '#384452' on creation. Omit on update to preserve.
+        bend:
+          type: integer
+          minimum: -100
+          maximum: 100
+          description: Signed visual curve adjustment. Zero retains automatic parallel spacing.
+        showLabel:
+          type: boolean
+          description: Draw the track name on the schematic. Defaults to false on creation.
     Position:
       type: object
       required:
@@ -757,6 +1487,14 @@ components:
       properties:
         id: {type: string, format: uuid, readOnly: true}
         name: {type: string, maxLength: 80}
+        drive:
+          type: object
+          description: Optional adjustments keyed by member UUID
+          additionalProperties:
+            type: object
+            properties:
+              reversed: {type: boolean, default: false}
+              trim: {type: integer, minimum: -20, maximum: 20, default: 0}
         members:
           type: array
           minItems: 1
@@ -775,6 +1513,7 @@ components:
       - source
       - note
       - recordedAt
+      - recordedBy
       properties:
         batchId: {type: string, description: Shared UUID for a consist move or empty for individual moves}
         consistName: {type: string, description: Name at movement time or empty}
@@ -795,10 +1534,42 @@ components:
         note:
           type: string
           maxLength: 500
+        recordedBy: {type: string, description: Session username or empty for historic moves}
         recordedAt:
           type: string
           format: date-time
+    OperatingSession:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        started: {type: string, format: date-time}
+        startedBy: {type: string}
+        ended: {type: string, format: date-time, nullable: true}
+        endedBy: {type: string}
+        seconds: {type: integer, format: int64, description: Elapsed wall time}
+        minutes: {type: integer, format: int64, description: Elapsed simulation time}
+        moves: {type: integer, format: int64}
+        deliveries: {type: integer, format: int64}
+    SessionEvent:
+      type: object
+      properties:
+        action: {type: string}
+        label: {type: string}
+        origin: {type: string}
+        destination: {type: string}
+        actor: {type: string}
+    ServiceState:
+      type: object
+      required: [serviceRevision, outOfService, inspectionDays, nextInspection]
+      properties:
+        serviceRevision: {type: integer, format: int64, minimum: 0}
+        outOfService: {type: boolean}
+        inspectionDays: {type: integer, minimum: 0, maximum: 3650}
+        nextInspection: {type: string, description: Calendar date in YYYY-MM-DD format or empty when unscheduled}
     Equipment:
+      allOf:
+        - {$ref: '#/components/schemas/ServiceState'}
       type: object
       required: [id, kind, roadNumber]
       properties:

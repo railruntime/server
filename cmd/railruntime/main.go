@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 package main
 
 import (
 	"context"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -48,12 +51,15 @@ func run() error {
 	}
 	worker, cancelWorker := context.WithCancel(ctx)
 	defer cancelWorker()
-	go sim.Run(worker)
+	app := httpapi.New(roster.Store{DB: db}, web.Assets(), password)
+	go app.RunThrottle(worker)
+	go app.RunTestTrain(worker)
+	go sim.Run(worker, app.SimulationChanged)
 	addr := os.Getenv("LISTEN_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8080"
 	}
-	srv := http.Server{Addr: addr, Handler: httpapi.New(roster.Store{DB: db}, web.Assets(), password), ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+	srv := http.Server{Addr: addr, Handler: app, BaseContext: func(net.Listener) context.Context { return ctx }, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
 	done := make(chan error, 1)
 	go func() { done <- srv.ListenAndServe() }()
 	log.Print("Listening on ", addr)

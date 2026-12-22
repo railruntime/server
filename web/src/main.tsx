@@ -1,8 +1,25 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { LiveOperations } from "./liveOperations";
+import { Throttle } from "./throttle";
+import { useChanges, useConnection } from "./live";
+import { Button, PageHeading } from "./ui";
+import {
+  Maintenance,
+  ServiceSummary,
+  due,
+  type ServiceState,
+} from "./maintenance";
+import { Activity } from "./activity";
+import { Dispatcher } from "./dispatcher";
+import { Sessions } from "./sessions";
+import { Overview } from "./overview";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowRight,
   Plus,
+  Wrench,
   Pencil,
   Trash2,
   TrainFront,
@@ -15,14 +32,18 @@ import "./style.css";
 import { request } from "./request";
 import { LayoutEditor, type Layout } from "./layout";
 import "./layout.css";
-import { Freight } from "./freight";
+import { Freight, type WorkFilter } from "./freight";
 import { Economy } from "./economy";
 import { Industries } from "./industries";
 import { Consists } from "./consists";
 import { Movements } from "./movements";
 
-type Railroad = { id: string; name: string };
-export type Equipment = {
+import { Settings, type Railroad } from "./settings";
+import { Accounts, type Identity } from "./accounts";
+import { Navigation, usePage, navigate, canVisit } from "./navigation";
+import "./theme.css";
+
+export type Equipment = ServiceState & {
   photoVersion: string;
   id: string;
   kind: string;
@@ -32,7 +53,7 @@ export type Equipment = {
   classification: string;
   notes: string;
 };
-type Roster = { railroad: Railroad | null; equipment: Equipment[] };
+export type Roster = { railroad: Railroad | null; equipment: Equipment[] };
 
 const kinds = [
   "Locomotive",
@@ -72,6 +93,7 @@ function EquipmentFields({ item }: { item?: Equipment }) {
       <label>
         Equipment type
         <select
+          autoFocus
           name="kind"
           value={kind}
           onChange={(e) => setKind(e.target.value)}
@@ -158,7 +180,17 @@ function EquipmentFields({ item }: { item?: Equipment }) {
 }
 function App() {
   const [selected, select] = useState("");
-  const [page, setPage] = useState("Roster");
+  const [identity, setIdentity] = useState<Identity>();
+  const [focusOrder, setFocusOrder] = useState<number>();
+  const route = usePage();
+  const page = identity && canVisit(identity.role, route) ? route : "Overview";
+  useEffect(() => {
+    if (identity && route !== page) navigate(page);
+  }, [identity, page, route]);
+  useEffect(() => {
+    if (page !== "Movements") select("");
+    if (page !== "Freight") setFocusOrder(undefined);
+  }, [page]);
   const [layout, setLayout] = useState<Layout>();
   const [layoutError, setLayoutError] = useState("");
   const layoutRequest = useRef(0);
@@ -180,14 +212,39 @@ function App() {
   const [data, setData] = useState<Roster>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [addKey, setAddKey] = useState(0);
-  const [editing, setEditing] = useState<Equipment>();
+  const [editor, setEditor] = useState<"new" | Equipment>();
+  const editing = editor === "new" ? undefined : editor;
+  const [workFilter, setWorkFilter] = useState<WorkFilter>("all");
+  const [serviceID, setServiceID] = useState("");
+  const [serviceFilter, setServiceFilter] = useState("");
+  const serviceItem = data?.equipment.find((e) => e.id === serviceID);
+  useEffect(() => {
+    if (page !== "Roster") setServiceID("");
+  }, [page]);
+  const [filterKind, setFilterKind] = useState("");
+  const opener = useRef<HTMLButtonElement | null>(null);
+  function openEditor(button: HTMLButtonElement, item: "new" | Equipment) {
+    opener.current = button;
+    setError("");
+    setEditor(item);
+  }
+  function closeEditor() {
+    setEditor(undefined);
+    setError("");
+    requestAnimationFrame(() => opener.current?.focus());
+  }
   const [search, setSearch] = useState("");
   const [login, setLogin] = useState(false);
   useEffect(() => {
     function reset() {
       setData(undefined);
       setLogin(true);
+      setWorkFilter("all");
+      setServiceID("");
+      setIdentity(undefined);
+      setEditor(undefined);
+      setFilterKind("");
+      setServiceFilter("");
       setError("");
       setSearch("");
     }
@@ -196,6 +253,7 @@ function App() {
   }, []);
   async function signIn(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    ++rosterRead.current;
     setSaving(true);
     setError("");
     try {
@@ -214,11 +272,15 @@ function App() {
       await request("session", {}, "DELETE");
       location.reload();
     } catch {
-      setError("Could not sign out. Please retry.");
+      window.alert("Could not sign out. Please retry.");
     }
   }
   useEffect(() => {
-    request<Roster>("roster")
+    request<Identity>("session")
+      .then((user) => {
+        setIdentity(user);
+        return request<Roster>("roster");
+      })
       .then(setData)
       .catch((e) => {
         if (e.message !== "Sign in required.")
@@ -228,8 +290,35 @@ function App() {
       });
   }, []);
   const railroad = data?.railroad;
+  const needsLayout =
+    page !== "Overview" &&
+    page !== "Settings" &&
+    page !== "Activity" &&
+    page !== "Sessions" &&
+    page !== "Dispatcher";
+  const connection = useConnection(!!data);
+  const rosterRead = useRef(0);
+  const [stale, setStale] = useState(false);
+  useChanges(
+    ["railroad"],
+    () => {
+      if (!data) return;
+      const seq = ++rosterRead.current;
+      request<Roster>("roster")
+        .then((next) => {
+          if (seq !== rosterRead.current) return;
+          setStale(false);
+          setData((prev) => (prev ? next : prev));
+        })
+        .catch(() => {
+          if (seq === rosterRead.current) setStale(true);
+        });
+      if (railroad && needsLayout) void refreshLayout();
+    },
+    saving,
+  );
   useEffect(() => {
-    if (railroad) void refreshLayout();
+    if (railroad && needsLayout) void refreshLayout();
   }, [railroad?.id, page, data?.equipment.length]);
   const names = new Map(layout?.locations.map((l) => [l.id, l.name]));
   const places = new Map(
@@ -244,20 +333,24 @@ function App() {
     ),
   );
   const rows =
-    data?.equipment.filter((e) =>
-      [
-        e.kind,
-        e.reportingMark,
-        e.roadNumber,
-        e.manufacturer,
-        e.classification,
-        e.notes,
-        places.get(e.id),
-        membership.get(e.id),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
+    data?.equipment.filter(
+      (e) =>
+        (!filterKind || e.kind === filterKind) &&
+        (!serviceFilter ||
+          (serviceFilter === "due" ? due(e) : e.outOfService)) &&
+        [
+          e.kind,
+          e.reportingMark,
+          e.roadNumber,
+          e.manufacturer,
+          e.classification,
+          e.notes,
+          places.get(e.id),
+          membership.get(e.id),
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
     ) ?? [];
   async function remove(item: Equipment) {
     if (
@@ -268,10 +361,11 @@ function App() {
           [item.kind, item.reportingMark].filter(Boolean).join(" ") +
           " " +
           item.roadNumber +
-          " from the roster? Movement history will remain. This cannot be undone.",
+          " from the roster? Movement and maintenance history will remain. This cannot be undone.",
       )
     )
       return;
+    ++rosterRead.current;
     setSaving(true);
     setError("");
     try {
@@ -280,7 +374,12 @@ function App() {
         ...data,
         equipment: data.equipment.filter((e) => e.id !== item.id),
       });
-      if (editing?.id === item.id) setEditing(undefined);
+
+      if (
+        !data.equipment.some((e) => e.id !== item.id && e.kind === filterKind)
+      )
+        setFilterKind("");
+      setServiceFilter("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not delete equipment.");
     } finally {
@@ -292,6 +391,7 @@ function App() {
     if (!data || saving) return;
     const form = event.currentTarget;
     const body = Object.fromEntries(new FormData(form));
+    ++rosterRead.current;
     setSaving(true);
     setError("");
     try {
@@ -314,13 +414,17 @@ function App() {
           ...data,
           equipment: data.equipment.map((e) => (e.id === item.id ? item : e)),
         });
-        setEditing(undefined);
+        closeEditor();
+        setFilterKind("");
+        setServiceFilter("");
         setSearch("");
       } else if (railroad) {
         const item = await request<Equipment>("equipment", body);
         setData({ ...data, equipment: [item, ...data.equipment] });
         setSearch("");
-        setAddKey((k) => k + 1);
+        closeEditor();
+        setFilterKind("");
+        setServiceFilter("");
       } else {
         const created = await request<Railroad>("railroad", body);
         setData({ ...data, railroad: created });
@@ -332,24 +436,41 @@ function App() {
     }
   }
   return (
-    <>
-      <header>
-        <div className="bar">
-          <img src="/mark.svg" width="36" alt="" />
-          <strong>
-            Rail<span>Runtime</span>
-          </strong>
-          <small>
-            <Database size={15} /> Local server
-          </small>
-          {data && (
-            <button className="logout" disabled={saving} onClick={signOut}>
-              Sign out
-            </button>
-          )}
-        </div>
-      </header>
-      <main>
+    <div
+      className={
+        railroad
+          ? "shell lg:grid lg:grid-cols-[232px_minmax(0,1fr)]"
+          : undefined
+      }
+    >
+      {railroad ? (
+        <Navigation
+          identity={identity!}
+          connection={connection}
+          page={page}
+          railroad={railroad.name}
+          signOut={signOut}
+          saving={saving}
+        />
+      ) : (
+        <header>
+          <div className="bar">
+            <img src="/mark.svg" width="36" alt="" />
+            <strong>
+              Rail<span>Runtime</span>
+            </strong>
+            <small>
+              <Database size={15} /> Local server
+            </small>
+            {data && (
+              <button className="logout" disabled={saving} onClick={signOut}>
+                Sign out
+              </button>
+            )}
+          </div>
+        </header>
+      )}
+      <main id="workspace" tabIndex={-1}>
         {login ? (
           <section className="welcome">
             <div className="scene" aria-hidden="true" />
@@ -358,7 +479,16 @@ function App() {
               <h1>Sign in to RailRuntime</h1>
               <form onSubmit={signIn}>
                 <label>
-                  Operator password
+                  Username
+                  <input
+                    name="username"
+                    autoComplete="username"
+                    required
+                    defaultValue="admin"
+                  />
+                </label>
+                <label>
+                  Password
                   <input
                     type="password"
                     name="password"
@@ -367,9 +497,9 @@ function App() {
                   />
                 </label>
                 {error && <p role="alert">{error}</p>}
-                <button disabled={saving}>
+                <Button type="submit" variant="primary" disabled={saving}>
                   Sign in <ArrowRight size={18} />
-                </button>
+                </Button>
               </form>
             </div>
           </section>
@@ -378,12 +508,14 @@ function App() {
             {error ? (
               <>
                 <p role="alert">{error}</p>
-                <button onClick={() => location.reload()}>Retry</button>
+                <Button onClick={() => location.reload()}>Retry</Button>
               </>
             ) : (
               "Loading roster…"
             )}
           </section>
+        ) : !railroad && identity?.role !== "admin" ? (
+          <section>Ask the administrator to create the railroad first.</section>
         ) : !railroad ? (
           <section className="welcome">
             <div className="scene" aria-hidden="true" />
@@ -405,45 +537,69 @@ function App() {
                   />
                 </label>
                 {error && <p role="alert">{error}</p>}
-                <button disabled={saving}>
+                <Button type="submit" variant="primary" disabled={saving}>
                   Create railroad <ArrowRight size={18} />
-                </button>
+                </Button>
               </form>
             </div>
           </section>
         ) : (
           <>
-            <div className="identity">
-              <MapPin size={16} />
-              {railroad.name}
-            </div>
-            <nav className="views">
-              {[
-                "Roster",
-                "Track layout",
-                "Consists",
-                "Movements",
-                "Industries",
-                "Economy",
-                "Freight",
-              ].map((name) => (
-                <button
-                  key={name}
-                  disabled={saving}
-                  aria-pressed={page === name}
-                  onClick={() => {
-                    if (name === "Movements" && page !== "Movements")
-                      select("");
-                    setPage(name);
-                  }}
-                >
-                  {name}
-                </button>
-              ))}
-            </nav>
-            {layoutError && <p role="alert">{layoutError}</p>}
-            {!layout && !layoutError && page !== "Roster" && (
+            {stale && (
+              <p role="alert">
+                Roster refresh failed. Reload before making changes.
+              </p>
+            )}
+            {needsLayout && layoutError && <p role="alert">{layoutError}</p>}
+            {needsLayout && !layout && !layoutError && page !== "Roster" && (
               <section>Loading layout…</section>
+            )}
+            {page === "Live operations" && layout && (
+              <LiveOperations
+                equipment={data.equipment}
+                consists={layout.consists}
+                connection={connection}
+              />
+            )}
+            {page === "Throttle" && identity && (
+              <Throttle
+                layout={layout}
+                equipment={data.equipment}
+                viewer={identity.role === "viewer"}
+              />
+            )}
+            {page === "Dispatcher" && identity && (
+              <Dispatcher
+                identity={identity}
+                openOrder={(id) => {
+                  setWorkFilter("all");
+                  setFocusOrder(id);
+                  navigate("Freight");
+                }}
+              />
+            )}
+            {page === "Overview" && (
+              <Overview viewer={identity?.role === "viewer"} go={navigate} />
+            )}
+            {page === "Sessions" && identity && (
+              <Sessions identity={identity} equipment={data.equipment} />
+            )}
+            {page === "Activity" && <Activity />}
+            {page === "Settings" && (
+              <>
+                {" "}
+                <Settings
+                  railroad={railroad}
+                  saved={(next) =>
+                    setData((current) =>
+                      current?.railroad?.id === next.id
+                        ? { ...current, railroad: next }
+                        : current,
+                    )
+                  }
+                />
+                <Accounts />
+              </>
             )}
             {page === "Track layout" && layout && (
               <LayoutEditor
@@ -452,30 +608,36 @@ function App() {
                 equipment={data.equipment}
               />
             )}
-            {page === "Freight" && layout && (
+            {page === "Freight" && layout && identity && (
               <Freight
+                focusOrder={focusOrder}
+                identity={identity}
+                filter={workFilter}
+                setFilter={setWorkFilter}
+                defaults={railroad}
                 equipment={data.equipment}
                 layout={layout}
                 refresh={refreshLayout}
                 move={(id) => {
                   select(id);
-                  setPage(membership.has(id) ? "Consists" : "Movements");
-                  window.scrollTo(0, 0);
+                  navigate(membership.has(id) ? "Consists" : "Movements");
                 }}
                 clock={() => {
-                  setPage("Economy");
-                  window.scrollTo(0, 0);
+                  navigate("Economy");
                 }}
               />
             )}
             {page === "Economy" && (
-              <Economy showIndustries={() => setPage("Industries")} />
+              <Economy
+                advanceMinutes={railroad.advanceMinutes}
+                showIndustries={() => navigate("Industries")}
+              />
             )}
             {page === "Industries" && layout && (
               <Industries
                 layout={layout}
                 refresh={refreshLayout}
-                showLayout={() => setPage("Track layout")}
+                showLayout={() => navigate("Track layout")}
               />
             )}
             {page === "Consists" && layout && (
@@ -487,49 +649,98 @@ function App() {
             )}
             {page === "Movements" && layout && (
               <Movements
+                viewer={identity?.role === "viewer"}
                 layout={layout}
                 equipment={data.equipment}
                 selected={selected}
                 select={select}
                 refresh={refreshLayout}
-                showLayout={() => setPage("Track layout")}
+                showLayout={() => navigate("Track layout")}
+              />
+            )}
+            {page === "Roster" && serviceItem && (
+              <Maintenance
+                key={serviceItem.id}
+                item={serviceItem}
+                close={() => setServiceID("")}
+                saved={(state) => {
+                  ++rosterRead.current;
+                  setData(
+                    (prev) =>
+                      prev && {
+                        ...prev,
+                        equipment: prev.equipment.map((e) =>
+                          e.id === serviceItem.id &&
+                          e.serviceRevision <= state.serviceRevision
+                            ? { ...e, ...state }
+                            : e,
+                        ),
+                      },
+                  );
+                }}
               />
             )}
             <div hidden={page !== "Roster"}>
-              <h1>Equipment roster</h1>
-              <section className="entry">
-                <h2>{editing ? "Edit equipment" : "Add equipment"}</h2>
-                <form key={editing?.id ?? addKey} onSubmit={submit}>
-                  <EquipmentFields item={editing} />{" "}
-                  <button disabled={saving}>
-                    {editing ? (
-                      "Save changes"
-                    ) : (
-                      <>
-                        <Plus size={18} /> Add equipment
-                      </>
-                    )}
-                  </button>
-                </form>
-                {editing && (
-                  <button
-                    className="cancel"
-                    disabled={saving}
-                    onClick={() => {
-                      setEditing(undefined);
-                      setError("");
-                    }}
-                  >
-                    Cancel
-                  </button>
-                )}
-                {error && <p role="alert">{error}</p>}
-              </section>
+              <PageHeading title="Equipment roster">
+                <Button
+                  hidden={!!editor}
+                  variant="primary"
+                  disabled={saving}
+                  onClick={(e) => openEditor(e.currentTarget, "new")}
+                >
+                  <Plus size={17} />
+                  Add equipment
+                </Button>
+              </PageHeading>
+              {editor && (
+                <section className="entry">
+                  <h2>{editing ? "Edit equipment" : "Add equipment"}</h2>
+                  <form onSubmit={submit}>
+                    <EquipmentFields item={editing} />
+                    <div className="actions wide">
+                      <Button type="submit" variant="primary" disabled={saving}>
+                        {editing ? "Save changes" : "Save equipment"}
+                      </Button>
+                      <Button disabled={saving} onClick={closeEditor}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                </section>
+              )}
+              {error && <p role="alert">{error}</p>}
               <section className="list">
-                <div className="tools">
-                  <h2>
-                    Roster <em>{data.equipment.length}</em>
-                  </h2>
+                <div className="tools rosterTools">
+                  <div
+                    aria-live="polite"
+                    className="text-sm font-semibold text-rail"
+                  >
+                    {rows.length === data.equipment.length
+                      ? rows.length
+                      : rows.length + " of " + data.equipment.length}{" "}
+                    {data.equipment.length === 1 ? "item" : "items"}
+                  </div>
+                  <select
+                    aria-label="Filter by equipment type"
+                    value={filterKind}
+                    onChange={(e) => setFilterKind(e.target.value)}
+                  >
+                    <option value="">All equipment types</option>
+                    {Array.from(new Set(data.equipment.map((e) => e.kind)))
+                      .sort()
+                      .map((kind) => (
+                        <option key={kind}>{kind}</option>
+                      ))}
+                  </select>
+                  <select
+                    aria-label="Filter by maintenance"
+                    value={serviceFilter}
+                    onChange={(e) => setServiceFilter(e.target.value)}
+                  >
+                    <option value="">All service statuses</option>
+                    <option value="out">Out of service</option>
+                    <option value="due">Inspection due</option>
+                  </select>
                   <label className="search">
                     <Search size={17} />
                     <input
@@ -540,9 +751,20 @@ function App() {
                       onChange={(e) => setSearch(e.target.value)}
                     />
                   </label>
+                  {(filterKind || serviceFilter || search) && (
+                    <Button
+                      onClick={() => {
+                        setSearch("");
+                        setFilterKind("");
+                        setServiceFilter("");
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  )}
                 </div>
                 {rows.length ? (
-                  <table>
+                  <table className="rosterTable">
                     <thead>
                       <tr>
                         <th>Equipment type</th>
@@ -583,6 +805,7 @@ function App() {
                                 .filter(Boolean)
                                 .join(" · ")}
                             </div>
+                            <ServiceSummary item={e} />
                             {e.notes && (
                               <details className="notes">
                                 <summary>Notes</summary>
@@ -596,62 +819,77 @@ function App() {
                               .join(" ")}
                           </td>
                           <td>
-                            <button
-                              type="button"
-                              className="position"
-                              aria-label={"Move " + e.kind + " " + e.roadNumber}
-                              disabled={saving || !layout}
-                              onClick={() => {
-                                select(e.id);
-                                setPage("Movements");
-                                window.scrollTo(0, 0);
-                              }}
-                            >
-                              <MapPin size={14} />
-                              {places.get(e.id) ?? "Unknown"}
-                            </button>
-                            {membership.has(e.id) && (
-                              <button
-                                className="position"
-                                onClick={() => {
-                                  setPage("Consists");
-                                  window.scrollTo(0, 0);
-                                }}
-                              >
-                                {membership.get(e.id)}
-                              </button>
-                            )}
-                            <div className="actions">
-                              <button
-                                disabled={saving}
-                                aria-label={
-                                  "Edit " + e.kind + " " + e.roadNumber
-                                }
-                                onClick={() => {
-                                  setEditing(e);
-                                  setError("");
-                                  document
-                                    .querySelector(".entry")
-                                    ?.scrollIntoView({ block: "center" });
-                                }}
-                              >
-                                <Pencil size={17} />
-                              </button>
-                              <button
-                                className="delete"
-                                title={
-                                  membership.has(e.id)
-                                    ? "Detach from consist first"
-                                    : "Delete equipment"
-                                }
-                                disabled={saving || membership.has(e.id)}
-                                aria-label={
-                                  "Delete " + e.kind + " " + e.roadNumber
-                                }
-                                onClick={() => remove(e)}
-                              >
-                                <Trash2 size={17} />
-                              </button>
+                            <div className="flex flex-wrap items-center justify-between gap-x-2">
+                              <div className="min-w-0">
+                                <button
+                                  type="button"
+                                  className="position"
+                                  aria-label={
+                                    "Move " + e.kind + " " + e.roadNumber
+                                  }
+                                  disabled={saving || !layout}
+                                  onClick={() => {
+                                    select(e.id);
+                                    navigate("Movements");
+                                  }}
+                                >
+                                  <MapPin size={14} />
+                                  {places.get(e.id) ?? "Unknown"}
+                                </button>
+                                {membership.has(e.id) && (
+                                  <button
+                                    className="position"
+                                    onClick={() => {
+                                      navigate("Consists");
+                                    }}
+                                  >
+                                    {membership.get(e.id)}
+                                  </button>
+                                )}
+                              </div>
+                              <div className="actions">
+                                <Button
+                                  title="Maintenance"
+                                  aria-label={
+                                    "Maintenance for " +
+                                    e.kind +
+                                    " " +
+                                    e.roadNumber
+                                  }
+                                  disabled={saving || !!editor}
+                                  onClick={() => setServiceID(e.id)}
+                                >
+                                  <Wrench size={17} />
+                                </Button>
+                                <Button
+                                  disabled={saving || !!editor}
+                                  aria-label={
+                                    "Edit " + e.kind + " " + e.roadNumber
+                                  }
+                                  onClick={(event) =>
+                                    openEditor(event.currentTarget, e)
+                                  }
+                                >
+                                  <Pencil size={17} />
+                                </Button>
+                                <Button
+                                  variant="danger"
+                                  title={
+                                    membership.has(e.id)
+                                      ? "Detach from consist first"
+                                      : "Delete equipment"
+                                  }
+                                  disabled={
+                                    saving || !!editor || membership.has(e.id)
+                                  }
+                                  aria-label={
+                                    "Delete " + e.kind + " " + e.roadNumber
+                                  }
+                                  onClick={() => remove(e)}
+                                >
+                                  <Trash2 size={17} />
+                                </Button>
+                              </div>
                             </div>
                           </td>
                         </tr>
@@ -661,8 +899,8 @@ function App() {
                 ) : (
                   <p className="empty">
                     {data.equipment.length
-                      ? "No equipment matches your search."
-                      : "Your roster is empty. Add your first locomotive or car above."}
+                      ? "No equipment matches these filters."
+                      : "Use Add equipment to register your first locomotive or car."}
                   </p>
                 )}
               </section>
@@ -670,7 +908,7 @@ function App() {
           </>
         )}
       </main>
-    </>
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

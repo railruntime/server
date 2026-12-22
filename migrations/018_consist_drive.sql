@@ -1,0 +1,1 @@
+ALTER TABLE consist ADD COLUMN IF NOT EXISTS drive jsonb NOT NULL DEFAULT '{}';

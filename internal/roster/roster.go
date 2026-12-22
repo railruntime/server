@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/railruntime/server/internal/activity"
 	"strings"
 	"unicode/utf8"
 
@@ -13,11 +14,42 @@ import (
 )
 
 type Store struct{ DB *pgxpool.Pool }
+
+var ErrChanged = errors.New("Railroad settings changed. Reload before saving again.")
+
 type Railroad struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	Revision int64  `json:"revision"`
+	Advance  int    `json:"advanceMinutes"`
+	Load     int    `json:"loadMinutes"`
+	Unload   int    `json:"unloadMinutes"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
 }
+
+const railroadColumns = "id,name,revision,advance_minutes,load_minutes,unload_minutes"
+
+func (r *Railroad) scan(row pgx.Row) error {
+	return row.Scan(&r.ID, &r.Name, &r.Revision, &r.Advance, &r.Load, &r.Unload)
+}
+
+func (s Store) UpdateRailroad(ctx context.Context, r Railroad) (Railroad, error) {
+	r.Name = strings.TrimSpace(r.Name)
+	if !valid(r.Name, 100) {
+		return r, Invalid("Enter a railroad name of 1–100 characters.")
+	}
+	if r.Advance < 1 || r.Advance > 525600 || r.Load < 0 || r.Load > 525600 || r.Unload < 0 || r.Unload > 525600 {
+		return r, Invalid("Use 1–525600 minutes for advances and 0–525600 for handling.")
+	}
+	err := r.scan(activity.Row(ctx, s.DB, `UPDATE railroad SET name=$1,advance_minutes=$2,load_minutes=$3,unload_minutes=$4,revision=revision+1
+ WHERE revision=$5 AND id::text=$6 RETURNING `+railroadColumns, r.Name, r.Advance, r.Load, r.Unload, r.Revision, r.ID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return r, ErrChanged
+	}
+	return r, err
+}
+
 type Equipment struct {
+	ServiceState
 	PhotoVersion string `json:"photoVersion"`
 	ID           string `json:"id"`
 	Fields
@@ -48,7 +80,7 @@ func valid(s string, max int) bool {
 func (s Store) Read(ctx context.Context) (Roster, error) {
 	out := Roster{Equipment: []Equipment{}}
 	var r Railroad
-	err := s.DB.QueryRow(ctx, "SELECT id,name FROM railroad").Scan(&r.ID, &r.Name)
+	err := r.scan(s.DB.QueryRow(ctx, "SELECT "+railroadColumns+" FROM railroad"))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, nil
 	}
@@ -56,14 +88,14 @@ func (s Store) Read(ctx context.Context) (Roster, error) {
 		return out, err
 	}
 	out.Railroad = &r
-	rows, err := s.DB.Query(ctx, "SELECT id,kind,road_number,reporting_mark,manufacturer,classification,notes,coalesce(photo_version::text,'') FROM equipment WHERE railroad_id=$1 ORDER BY created_at DESC,id", r.ID)
+	rows, err := s.DB.Query(ctx, "SELECT id,kind,road_number,reporting_mark,manufacturer,classification,notes,coalesce(photo_version::text,''),out_of_service,inspection_days,coalesce(to_char(next_inspection,'YYYY-MM-DD'),''),service_revision FROM equipment WHERE railroad_id=$1 ORDER BY created_at DESC,id", r.ID)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var e Equipment
-		if err := rows.Scan(&e.ID, &e.Kind, &e.Number, &e.ReportingMark, &e.Manufacturer, &e.Classification, &e.Notes, &e.PhotoVersion); err != nil {
+		if err := rows.Scan(&e.ID, &e.Kind, &e.Number, &e.ReportingMark, &e.Manufacturer, &e.Classification, &e.Notes, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision); err != nil {
 			return out, err
 		}
 		out.Equipment = append(out.Equipment, e)
@@ -75,7 +107,7 @@ func (s Store) Create(ctx context.Context, name string) (Railroad, error) {
 	if !valid(r.Name, 100) {
 		return r, Invalid("Enter a railroad name of 1–100 characters.")
 	}
-	err := s.DB.QueryRow(ctx, "INSERT INTO railroad(name) VALUES ($1) ON CONFLICT(singleton) DO NOTHING RETURNING id", r.Name).Scan(&r.ID)
+	err := r.scan(activity.Row(ctx, s.DB, "INSERT INTO railroad(name) VALUES ($1) ON CONFLICT(singleton) DO NOTHING RETURNING "+railroadColumns, r.Name))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, ErrExists
 	}
@@ -111,12 +143,12 @@ func (s Store) Add(ctx context.Context, in Input) (Equipment, error) {
 	if err != nil {
 		return e, err
 	}
-	err = s.DB.QueryRow(ctx, `
+	err = activity.Row(ctx, s.DB, `
  INSERT INTO equipment(railroad_id,kind,road_number,reporting_mark,manufacturer,classification,notes,photo,photo_version)
  SELECT id,$1,$2,$3,$4,$5,$6,NULLIF($7::bytea,''::bytea),
         CASE WHEN octet_length($7::bytea)>0 THEN gen_random_uuid() END
- FROM railroad RETURNING id,coalesce(photo_version::text,'')`,
-		e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, in.Photo).Scan(&e.ID, &e.PhotoVersion)
+ FROM railroad RETURNING id,coalesce(photo_version::text,''),out_of_service,inspection_days,coalesce(to_char(next_inspection,'YYYY-MM-DD'),''),service_revision`,
+		e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, in.Photo).Scan(&e.ID, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return e, ErrMissing
 	}
@@ -139,12 +171,12 @@ func (s Store) Update(ctx context.Context, id string, in Input) (Equipment, erro
 			return e, ErrFreight
 		}
 	}
-	err = s.DB.QueryRow(ctx, `
+	err = activity.Row(ctx, s.DB, `
  UPDATE equipment SET kind=$2,road_number=$3, reporting_mark=$4,manufacturer=$5,classification=$6,notes=$7,
  photo=CASE WHEN $8::bytea IS NULL THEN photo ELSE NULLIF($8::bytea,''::bytea) END,
  photo_version=CASE WHEN $8::bytea IS NULL THEN photo_version WHEN octet_length($8::bytea)>0 THEN gen_random_uuid() END
- WHERE id::text=$1 RETURNING id,coalesce(photo_version::text,'')`,
-		id, e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, in.Photo).Scan(&e.ID, &e.PhotoVersion)
+ WHERE id::text=$1 RETURNING id,coalesce(photo_version::text,''),out_of_service,inspection_days,coalesce(to_char(next_inspection,'YYYY-MM-DD'),''),service_revision`,
+		id, e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, in.Photo).Scan(&e.ID, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return e, ErrNotFound
 	}
@@ -155,7 +187,7 @@ var ErrFreight = errors.New("Complete or cancel this equipment’s freight assig
 var ErrMember = errors.New("Detach this equipment from its consist before deleting it.")
 
 func (s Store) Delete(ctx context.Context, id string) error {
-	tag, err := s.DB.Exec(ctx, "DELETE FROM equipment WHERE id::text=$1", id)
+	tag, err := activity.Exec(ctx, s.DB, "DELETE FROM equipment WHERE id::text=$1", id)
 	var db *pgconn.PgError
 	if errors.As(err, &db) && db.Code == "23503" {
 		if strings.HasPrefix(db.ConstraintName, "freight_") {

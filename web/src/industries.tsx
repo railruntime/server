@@ -1,3 +1,4 @@
+import { Button, PageHeading } from "./ui";
 import { useState } from "react";
 import { Pencil, Trash2, ArrowRight } from "lucide-react";
 import {
@@ -60,6 +61,7 @@ function FreightPairs({ layout }: { layout: Layout }) {
 
 export function Industries({ layout, refresh, showLayout }: Props) {
   const { industries, commodities, locations } = layout;
+  const [formKeys, setFormKeys] = useState({ commodities: 0, industries: 0 });
   const [commodity, setCommodity] = useState<Commodity>();
   const [industry, setIndustry] = useState<Industry>();
   const [busy, setBusy] = useState(false);
@@ -89,6 +91,8 @@ export function Industries({ layout, refresh, showLayout }: Props) {
         body ? { ...body, revision: entry?.revision } : {},
         body ? (entry ? "PUT" : "POST") : "DELETE",
       );
+      if (body)
+        setFormKeys((old) => ({ ...old, [resource]: old[resource] + 1 }));
       if (resource === "commodities") setCommodity(undefined);
       else setIndustry(undefined);
       await refresh();
@@ -103,7 +107,7 @@ export function Industries({ layout, refresh, showLayout }: Props) {
     const resource = "locationId" in entry ? "industries" : "commodities";
     return (
       <div className="actions">
-        <button
+        <Button
           disabled={busy}
           aria-label={"Edit " + entry.name}
           onClick={() => {
@@ -116,25 +120,24 @@ export function Industries({ layout, refresh, showLayout }: Props) {
           }}
         >
           <Pencil size={16} />
-        </button>
-        <button
+        </Button>
+        <Button
           disabled={busy}
-          className="delete"
+          variant="danger"
           aria-label={"Delete " + entry.name}
           onClick={() => write(resource, entry)}
         >
           <Trash2 size={16} />
-        </button>
+        </Button>
       </div>
     );
   }
   return (
     <>
-      <h1>Industries &amp; commodities</h1>
-      <p>
-        Define what your railroad carries and which businesses send or receive
-        it.
-      </p>
+      <PageHeading
+        title="Industries &amp; commodities"
+        description="Define what your railroad carries and which businesses send or receive it."
+      />
       {error && <p role="alert">{error}</p>}
       <div className="panels">
         <section id="commodities">
@@ -143,7 +146,7 @@ export function Industries({ layout, refresh, showLayout }: Props) {
           </h2>
           <form
             className="stack"
-            key={commodity?.id ?? commodities.length}
+            key={commodity?.id ?? formKeys.commodities}
             onSubmit={(e) => {
               e.preventDefault();
               void write("commodities", commodity, {
@@ -173,13 +176,11 @@ export function Industries({ layout, refresh, showLayout }: Props) {
               />
             </label>
             <div className="actions">
-              <button className="primary" disabled={busy}>
+              <Button type="submit" variant="primary" disabled={busy}>
                 {commodity ? "Save commodity" : "Add commodity"}
-              </button>
+              </Button>
               {commodity && (
-                <button type="button" onClick={() => setCommodity(undefined)}>
-                  Cancel
-                </button>
+                <Button onClick={() => setCommodity(undefined)}>Cancel</Button>
               )}
             </div>
           </form>
@@ -205,14 +206,14 @@ export function Industries({ layout, refresh, showLayout }: Props) {
           {!locations.length ? (
             <>
               <p>Add a service point such as a yard or siding.</p>
-              <button onClick={showLayout}>Open track layout</button>
+              <Button onClick={showLayout}>Open track layout</Button>
             </>
           ) : !commodities.length ? (
             <p>Add a commodity first.</p>
           ) : (
             <form
               className="stack"
-              key={industry?.id ?? industries.length}
+              key={industry?.id ?? formKeys.industries}
               onSubmit={(e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);
@@ -281,13 +282,11 @@ export function Industries({ layout, refresh, showLayout }: Props) {
                 ))}
               </div>
               <div className="actions">
-                <button className="primary" disabled={busy}>
+                <Button type="submit" variant="primary" disabled={busy}>
                   {industry ? "Save industry" : "Add industry"}
-                </button>
+                </Button>
                 {industry && (
-                  <button type="button" onClick={() => setIndustry(undefined)}>
-                    Cancel
-                  </button>
+                  <Button onClick={() => setIndustry(undefined)}>Cancel</Button>
                 )}
               </div>
             </form>

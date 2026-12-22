@@ -1,0 +1,4 @@
+ALTER TABLE track
+    ADD COLUMN IF NOT EXISTS color text NOT NULL DEFAULT '#384452' CHECK (color ~ '^#[0-9a-fA-F]{6}$'),
+    ADD COLUMN IF NOT EXISTS bend smallint NOT NULL DEFAULT 0 CHECK (bend BETWEEN -100 AND 100),
+    ADD COLUMN IF NOT EXISTS show_label boolean NOT NULL DEFAULT false;

@@ -2,16 +2,22 @@
 
 The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0002-local-server.md) is accepted. The roster is the first implementation. Docker Compose deployment remains to be verified.
 
+See the [proposed device boundary](docs/device-boundary.md) before connecting a controller or designing a device protocol.
+
 ## Runtime
 
     Browser — React and TypeScript
-        │ Same origin, static assets and REST
+        │ Same origin, static assets, REST and WebSocket
         ▼
     Go server — HTTP handlers → roster operations → PostgreSQL
                                                      │
                                                Persistent volume
 
-Vite builds the browser assets. Go embeds and serves them locally, including styles and fonts. Docker Compose starts the server and PostgreSQL. Keep the database internal to the Compose network. Keep the server on loopback. One operator signs in with an environment-provided password. The Go process holds revocable session tokens in memory. No session survives a restart.
+The UI uses React, TypeScript and Lucide icons. Tailwind CSS 4 runs at build time through Vite. The navigation and shared controls use its theme and utilities alongside feature CSS. Preflight is omitted to preserve native controls and existing form styles. Keep screen names and fragment links together in `web/src/navigation.tsx`. Hash routes work with the embedded file server without server-side URL rewriting.
+
+Shared React controls live in `web/src/ui.tsx`. Use `PageHeading` for the screen title and optional actions, `Button` for primary, secondary and destructive actions, and `RefreshButton` for reloads. Buttons default to `type="button"`. Set `type="submit"` explicitly for form submissions. `MinutesField` shares the simulated-minute limits across the clock, freight and settings forms. Enable zero only for handling times. Keep domain-specific interactions such as schematic nodes in their feature modules.
+
+Vite builds the browser assets. Go embeds and serves them locally, including styles and fonts. Docker Compose starts the server and PostgreSQL. Keep the database internal to the Compose network. Keep the server on loopback. The built-in admin signs in with the environment password. The Go process holds revocable session tokens in memory. No session survives a restart.
 
 ## One request through the application
 
@@ -39,7 +45,85 @@ Start with a required type such as locomotive or hopper. Allow the road number t
 
 The demo uses Go’s standard HTTP library, pgx and an embedded idempotent SQL schema. Each write is a single atomic SQL statement. Apply numbered, idempotent SQL scripts in order on startup. Existing records keep their UUIDs. Keep the handler layer thin so future device events can reuse operations without calling the web API.
 
-## Future live operation
+## Local authorization
+
+Migration 011 stores named accounts with a random 16-byte salt and PBKDF2-HMAC-SHA256 verifier per password (600,000 iterations). The reserved admin identity stays outside PostgreSQL. Older password-only requests select admin. Role and username come from the server session. The API permits only admin to manage accounts or write the railroad resource. Operators can write the remaining railroad data. Viewers can read operational data. These roles confer no hardware authority.
+
+Credential checks and account edits serialize within one process. An edit invalidates that account's sessions and WebSockets. Requests already admitted can finish. Usernames cannot be renamed or reused through the API. Each manual movement stores the username in the same transaction as its position change. All members of a consist move receive the same attribution. A blank value preserves unattributed history. See Activity for the wider change history.
+
+## Dispatcher
+
+Dispatcher and Overview share the browser snapshot reader in `web/src/snapshot.ts`. The freight board returns session participants with the orders in one repeatable-read transaction. Its crew list reflects participation, including operators without active claims. The roster, layout, simulation and movement reads can represent slightly different moments. A failed refresh preserves the last complete snapshot. Simulation and freight notifications refresh only the economy and board unless a full retry is pending.
+
+The dispatcher reuses the saved layout renderer and zoom controls. The step index is shared with Freight so handling deadlines and recorded positions drive the same next step. Order pins identify endpoints and recorded car positions. Freight endpoints do not infer routes or operate the simulated interlocking. The operator link opens the current freight record by order ID and the server still checks ownership on every action.
+
+## Operating sessions
+
+Migration 014 adds one shared active session and a history of closed sessions. The operating session ID is independent of each browser login. Operators and admins can start, join, include equipment and end sessions. Commands after start must target the current ID. Viewers have read access.
+
+Session commands lock simulation for a consistent elapsed-minute reading, then lock the operating state row exclusively. Movement and delivery inserts acquire a shared lock on operating state through a trigger. The event, crew membership and equipment label snapshot commit together. A boundary waits for pending events, so a consist batch stays in one session. The session tables preserve equipment UUIDs and labels after roster deletion. Renaming an item leaves its first participation label intact.
+
+The summary reads a repeatable snapshot. Distinct consist batch IDs count as single moves. Simulated duration uses the cumulative minute counter so calendar edits cannot rewrite elapsed time. Wall time includes downtime and depends on the host clock. Restoring a backup with an active session restores its original start time. Starting and ending sessions send the existing railroad notification. Clock, movement and freight updates refresh open summaries.
+
+## Equipment maintenance
+
+Migration 013 adds a separate service revision and current inspection schedule to equipment. Each service write locks the simulation row before the equipment row to serialize changes against freight generation. The current state, immutable service snapshot and admin activity entry commit together. Movement revisions and simulated time remain independent. A stale service revision returns 409. Dates use calendar arithmetic without timestamp conversion.
+
+New consist members must be in service. Assembly locks equipment before checking membership, allowing out-of-service members to remain in an existing consist or be removed. Freight generation excludes unavailable cars for both manual and automatic planning. Recording existing operations remains possible. No hardware commands are involved.
+
+## Activity
+
+Migration 012 adds an admin-only activity feed. The Go activity package sets a transaction-local actor before a write, so pooled connections cannot pass the previous username to another request. Background processing uses the reserved `@system` label. Database triggers copy specific display fields on inserts, updates and deletes. Manual clock commands add an explicit entry in their transaction. If recording fails, the change rolls back. This includes worker-generated freight assignments.
+
+Movement inserts cover position changes. Equipment updates limited to position and revision skip the roster trigger. Routine stock accrual and handling transfers skip the quantity-only inventory update path in the log. Freight stages capture handling instead. Account changes notify admin subscribers only. Other changes use the existing WebSocket topics.
+
+Entries sort by descending sequence with an exclusive cursor. Concurrent transactions may commit out of sequence. Refresh the first page to see newly committed changes. This is a local change history, with no tamper protection against database administrators. Direct SQL outside application transactions is outside its scope. Retention remains open.
+
+## Browser updates
+
+One signed-in tab opens one read-only WebSocket at `/api/updates`. The Go process signals successful API mutations and committed simulation ticks to its own subscribers. Other server processes and direct database writes do not publish to this channel. Each subscriber has one pending message. Different topics coalesce into `all`. The messages carry no records, commands or occupancy guarantees. HTTP reads and revision checks remain authoritative.
+
+The first message requests a full refresh. Visible tabs merge notifications over 100 ms, refetch on return to the tab and reconcile every minute. During an outage they poll every ten seconds and retry the connection with a delay growing from one to thirty seconds. No event log or replay is required.
+
+The handshake compares Origin with the scheme and Host received by Go. A proxy must support WebSocket upgrades and preserve the host and scheme. TLS termination with plain HTTP upstream fails this check and uses polling. Session expiry and logout close the subscription.
+
+## Browser throttle simulator
+
+The Go server keeps one virtual cab per selected locomotive in memory. PostgreSQL supplies roster eligibility and an optional eight-slot JSONB profile on the equipment row. A null profile loads the original four buttons plus four disabled slots. Slot order is part of the browser API and does not assign decoder outputs. Active bits and independent pulse deadlines stay in memory. Commands and renewals check locomotive type and service status. A failed eligibility check releases the cab. Database outages prevent renewal. Emergency stop on an existing cab bypasses the roster query. There is no hardware transport, physical feedback, position update or persisted throttle history.
+
+A driver is identified by a signed-in session and a random ID generated each time the browser mounts a cab. The ID separates tabs sharing a cookie. Authorization still comes from the session. The simulator serializes changes under a mutex and checks the last observed revision. Driver heartbeats, requester check-ins, a driver’s stop and an operator’s emergency stop can bypass revision checks. Open release makes a stopped cab available to any eligible operator.
+
+A directed handoff reserves a single pending request per cab for up to 30 seconds. A visible requester sends `wait` every two seconds. Six seconds without a check-in or a revoked session expires the request. Check-ins never extend the driver lease. Requests and cancellations tolerate unrelated speed or function changes within the same handoff revision. Approval and decline require the current cab revision, so an old approval cannot accept a replacement request.
+
+Approval checks the current driver, the requesting session and tab, both speeds, link status and emergency state under the simulator mutex. It clears function outputs and switches the driver and lease without detaching consist members. Only the driver sees the requester name. The requesting tab can see the last outcome until another decision or claim replaces it. Requests are process-local and never appear in the public monitor feed.
+
+Only a stopped driver with the emergency latch cleared can save a validated profile. The server reserves the cab during the write, dropping the simulator mutex so other cabs, emergency stops and lease expiry continue. A successful save clears all active bits and publishes a throttle notification. The single server process owns the live profile after first use. Direct database edits require a restart.
+
+The optional equipment column `throttle_performance` stores a percentage ceiling and separate linear acceleration and braking rates in percentage points per second. Momentum is opt-in. Without a saved profile the maximum is 100, acceleration 10 and braking 20. The Go simulator advances whole speed points from elapsed real time on reads, commands and the 200 ms timer. A target change in the same ramp direction preserves fractional progress. A normal stop targets zero. Emergency stop, loss of control and link failure clear both readings immediately. These numbers do not model physical speed or stopping distances.
+
+Command revisions stay stable during a ramp. A separate increasing frame counter orders speed snapshots within one revision so an older HTTP response cannot rewind the display. Only the current driver can configure performance while actual and requested speeds are both zero. Saving either profile writes both settings together. Live targets and speed are never restored on startup.
+
+A visible driver renews every two seconds. A six-second wall-clock lease expires independently of the economy clock. The server checks deadlines and session revocation on access and every 200 ms. Loss clears speed, functions and ownership. A latched emergency survives release and link restoration within this process. WebSocket notifications prompt fresh reads. Observers also refresh every five seconds. No commands are replayed on reconnect.
+
+Cab Mode is a modal view within the existing throttle component. Selection, controller ID, lease renewal, draft target and command handling stay in the parent. The browser can decline native fullscreen without disabling the viewport-sized dialog. The dial displays server snapshots and never runs a separate speed simulation.
+
+## Live operations
+
+A signed-in GET to `/api/throttle/live` copies one frame under the simulator mutex. It never creates a cab, renews control or queries the database. The server timer advances motion and expires leases. Active groups include projected members in roster order. Idle groups appear only for faults. The browser matches these process-local readings to the current roster and consist list, ignoring deleted IDs and suppressing duplicate member rows. Roster and simulator updates are separate reads.
+
+Throttle and railroad notifications trigger refreshes. A visible monitor also reconciles every five seconds. Concurrent requests coalesce to one pending refresh, and failed reads retain the last successful frame with a warning. Browser connectivity is separate from simulated link status.
+
+## Simulated consist control
+
+The consist record keeps facing and trim keyed by equipment UUID. Unspecified members face front with zero trim. The throttle reads ordered locomotive members from PostgreSQL, skipping cars. It checks availability and claims every member under the simulator mutex. Each member points to the group cab while claimed. Individual reads project the group state, and individual drive commands are rejected. Emergency stop from a member reaches the group without a database lookup. Group functions use only the first locomotive's profile.
+
+A single speed ramp keeps the group together. Each unit scales the group percentage by (100 + trim) / 100, rounded to the nearest percentage point with a minimum moving output of one. Its direction combines group direction and facing. The group limit is the largest setting up to 100 that respects every unit's ceiling. The slowest adjusted acceleration and braking among momentum-enabled units govern the shared ramp. This is a simulator convention, with no claim of physical speed matching.
+
+A successful consist edit or disband invalidates the group lease. Normal commands and renewals recheck locomotive eligibility and composition. Release, simulated link loss and timeout clear all member outputs. Emergency state transfers to members on detach. A disconnected group must reconnect before another claim. Throttle activity never changes recorded positions or sends hardware packets. Only an explicitly placed cab generates simulated detector transitions.
+
+## Future device operation
+
+Browser and handheld control of the same physical engine remains proposed. Agree on command authority, explicit handoff, acknowledgement and loss behavior with the protocol, hub and decoder projects before introducing a device adapter. A standalone handheld must work without the server. Embedded emergency stopping and link-loss protection must remain independent of this simulator.
 
 Give device sessions their own lifecycle. Bound telemetry queues and define how overload is reported before accepting live traffic. A browser disconnect should only remove its subscription.
 
@@ -55,7 +139,37 @@ The equipment write accepts an optional base64 image and saves it in the same st
 
 ## Layout and recorded movements
 
-The single railroad has a graph of locations and undirected track links. Grid coordinates control the drawing only. A named parallel track can share endpoints. Crossings have no connectivity unless they share a location. Locations with links or assigned equipment cannot be deleted.
+Migration 019 stores one explicit physical drawing per railroad as JSONB, a separate raster background as bytea and a revision counter. GET and PUT at `/api/layout/plan` exchange the full drawing and base64 image. Saving validates image data, bounds, segment shapes and referenced locations, then compares the revision in the same update. A conflict keeps the local draft. The `plan` topic refreshes read-only maps. An open editor loads changes explicitly to protect drafts.
+
+The physical coordinate system uses inches from the upper left. Equal endpoints define shared drawing joints. Straight lines, circular arcs through three points and quadratic Bézier curves use the same geometry module and SVG renderer on every screen. Flex length uses 64 chords. Pin positions are keyed by operational location UUID. Removing a pin or drawing segment never moves equipment. The renderer ignores deleted location IDs and the editor removes their pins on the next save.
+
+Operational locations no longer require grid coordinates. Legacy grid fields and track-link endpoints remain in the API, independent of the physical drawing. There is no automatic conversion from old diagrams. The physical drawing supports a simulated path trace only. It cannot establish electrical connectivity, occupancy, route clearance or turnout authority.
+
+Turnouts live inside the revisioned physical plan. Within one drawing, segment index i has endpoints 2i and 2i+1. The UI shows one-based track numbers with A and B suffixes. The editor remaps endpoint references when splitting or deleting segments. Port numbers are local to the drawing and unsuitable as hardware identifiers.
+
+A named route stores ordered entry ports in the physical drawing. The editor remaps these ports on split and removes affected routes on confirmed track deletion. The server validates consecutive exit and entry ports against direct connections and configured common-to-leg connections. It rejects repeated segments, invalid junctions and paths without a turnout. GET /api/layout/detection includes derived route settings. PUT /api/layout/route checks the revision and shared simulation version before applying the whole set under one lock. Alignment is derived from the current positions. The same operation locks the route even when the required positions already match. A release request retains those positions.
+
+The in-memory interlocking derives route conflicts from shared segments, assigned blocks, turnouts and optional case-insensitive conflict groups. Crossings by geometry alone do not conflict. Acquisition and release both require clear assigned blocks. Unassigned track is rejected unless the route explicitly allows it. Detector updates remain possible while locked. Direct commands cannot move a locked turnout. Plan saves share the simulation mutex and reject active locks. After a save the revision advances before the mutex is released, invalidating pending requests against the previous drawing. Locks belong to the simulated railroad, survive browser disconnects and end on manual release, configured automatic release or process restart.
+
+Automatic release uses the route's directed entry ports to derive an ordered list of (block, section) pairs. Adjacent repeats collapse. The server rejects noncontiguous repeats, incomplete coverage on the path and fewer than two sections. Each lock starts independent entry and clearance counters. Only changed detector readings advance them. Overlap mode additionally requires the next entry before a nonfinal clearance. Unexpected transitions or unknown readings within a protected block latch a fault until guarded manual release. Other blocks are ignored. The final clear event checks every protected block and drops the lock under the same mutex and snapshot version as the detector update. Positions are retained. No timer, RFID observation or equipment record advances the sequence.
+
+POST /api/throttle/place binds a layout train to a stopped, owned forward cab on a clear locked route. Placement checks the controller tab and session without extending its lease. The layout worker samples the signed actual speed of the cab or consist, scaled by the configured inches per second at 100%. Member trims affect individual simulated outputs. Movement follows the group speed. Emergency, disconnected, expired and unowned cabs yield zero. The placement stays with the cab ID across driver changes.
+
+Reverse travel unwinds the ordered detector events and faults automatic release. The backward boundary retains the first section and the forward boundary removes the train once its tail exits. Both boundaries zero the throttle speed and target. The layout mutex may call into the throttle simulator, but throttle commands release their mutex before acquiring the layout mutex. The controller heartbeat and emergency endpoint never wait on layout I/O.
+
+The server indexes active trains by route name within a plan revision. The detector snapshot exposes a trains array ordered by the saved routes, replacing the singular train field. Automatic runs and cab placements share the same interlocking. Each placement reserves its cab ID and locomotive IDs until removal or completion, including when its control lease lapses. A changed consist membership or order stops movement of the original placement. One simulation mutex protects the shared version, detector transitions, locks and all train commands. Each tick advances every train independently. Pause, resume and removal address one route. There is no general collision detection for arbitrary geometry.
+
+The worker shares one cached drawing across active runs and measures straight chords, circular arc lengths and quadratic flex lengths using the same 64 subdivisions as the editor. The leading end starts at the route entrance. Each detector entry is scheduled at its distance along the path and each clearance at its exit distance plus the train length. A dedicated 100 ms worker processes all crossed boundaries in distance order under the simulation mutex. These transitions use the same detector and release logic as manual changes. Pausing retains occupancy. Removing a train invalidates its occupied readings.
+
+The detection snapshot carries distance to the front and total track length in inches. Detector transitions and commands increment the version. While moving, position updates also invalidate the snapshot roughly once per second without changing its command version. Browsers interpolate the directed SVG path between updates and use discrete positions for reduced motion. The visual car divisions are schematic. The independent test train runs at constant speed. Neither mode enforces signals or drives hardware.
+
+The physical plan stores signal coordinates and references to named blocks and turnouts. The server rejects dangling references when saving. Reassign signals after renaming or deleting dependencies. Operators choose the protected and following blocks explicitly. Neither drawing proximity nor path tracing establishes a signal route. Shared maps and the Blocks panel derive aspects from matching-revision readings and live simulated positions. Other editor tools and path tracing preview the drawing's starting positions.
+
+PUT /api/layout/turnout changes one named simulated position. It shares the detection snapshot's lock, version and invalidation topic, so a concurrent stale turnout or section write returns 409. The simulation initializes positions from the saved drawing at startup or on a plan revision change. Switching does not write PostgreSQL or reset readings. No aspect is persisted or sent to a device. Signal indications are independent of route locks and grant no movement authority.
+
+Each segment in the PostgreSQL plan can reference one named block and one optional section within that block. Names group segments independently of connectivity, location pins and turnout positions. GET /api/layout/detection returns a snapshot. Operator PUT requests must match both plan revision and snapshot version. A mutex protects the single server's in-memory readings. Plan revision changes and restarts invalidate the readings. Clients refresh on detection events. An occupied section takes precedence over gaps. Clear requires complete coverage and every section clear. Equipment records and RFID observations never supply detector state.
+
+The server groups endpoints by exact coordinate equality. Two ports connect directly. At three ports a named turnout pairs common with through (normal) or branch (reverse), blocking the other leg in both directions. Larger or unassigned junctions stop the trace. Crossings between endpoints create no joint. POST `/api/layout/trace` checks a draft drawing without its background image, walks directed ports until a stop or repeat and returns segment indices and the reason. This preview makes no database changes or live notifications. The simulator throttle and recorded equipment positions remain independent.
 
 Each manual move locks the equipment row, checks its position revision, increments it and appends an observation in one PostgreSQL transaction. The empty location ID means unknown. The log keeps a snapshot of equipment and location names even after deletion. Corrections are new observations. Manual transfers can cross disconnected tracks. Neither the layout nor the journal proves occupancy, grants routes or sends hardware commands.
 
@@ -82,3 +196,15 @@ Each industry input or output may have a separate inventory. Stock is kept in si
 A capacity represents compatibility between a specific car and commodity. The planner uses enabled flows at distinct service points. Each pass reserves one available car, bounded by capacity, unreserved supply and outstanding demand. Cars already spotted at the source take priority. Rechecking balances after each allocation prevents overbooking. This greedy policy makes no route or schedule guarantees.
 
 Generation and transfers serialize on the simulation row. Automatic planning defaults off. A monotonically increasing count of simulated minutes drives handling deadlines independently of calendar edits. The operator starts loading, confirms the load to debit the supplier, records movement, starts unloading and confirms delivery to credit the customer. Transactions couple each balance update to its stage change. Delivery archives a receipt and releases the car. A handling car blocks recorded moves for its entire consist. No freight action commands hardware.
+
+## Crew switching assignments
+
+Migration 015 keeps a separate claim history with a partial unique index for one active claim per order. Each claim snapshots the operator, car and industry names. The session report retains these after orders close or equipment is removed. The server derives the claimant from the authenticated request and checks the current operating session ID. Advancing, cancelling or releasing claimed work requires its claim ID, so a stale browser cannot act on a replacement claim.
+
+Claim changes serialize on the simulation row with freight transfers and operating session boundaries. Confirming delivery or cancelling closes the claim in the same transaction. Ending a session marks open claims unfinished without changing the orders. Released orders keep their stage and deadlines. A claim provides no physical movement authority. The six switching steps are derived from the existing freight stage and recorded position.
+
+## Backup and recovery
+
+A host-side Bash command runs PostgreSQL tools inside the Compose database container or against a native cluster. Database creation and archive execution stay outside the HTTP service. PostgreSQL custom archives capture a consistent online snapshot including schema, data, identity sequences and triggers. This avoids maintaining a second serialization format for each domain.
+
+Backup publishes a SHA-256 checksum after reading the archive back. Restore checks that checksum and decodes the archive before creating a fresh database from template0. The import runs in one transaction. A separate transaction pauses the simulation and reports record counts before the operator explicitly selects the copy. The stored simulation date and elapsed minutes preserve remaining handling times. Neither command changes the active server configuration. Regular recovery drills remain necessary.

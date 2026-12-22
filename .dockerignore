@@ -3,3 +3,8 @@
 web/node_modules
 web/dist
 /railruntime
+
+backups
+*.dump
+tests/browser/node_modules/
+.env.*

@@ -1,0 +1,133 @@
+.overview {
+  font-size: 14px;
+  color: #485a5f;
+  overflow-wrap: anywhere;
+}
+.overview h1 {
+  margin: 0 auto 0 0;
+  color: #192d32;
+}
+.overview h2 button {
+  background: transparent;
+  color: #192d32;
+  padding: 0;
+  font-size: inherit;
+}
+.overview h2 button:hover {
+  text-decoration: underline;
+}
+.shell .overview h2 button {
+  width: 100%;
+  justify-content: space-between;
+  font-size: 17px;
+  letter-spacing: -0.3px;
+}
+.overview h2 svg {
+  color: #526769;
+}
+.overview section {
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+}
+.overview .readouts {
+  background: var(--color-rail);
+  border-radius: 4px;
+}
+.overview .readouts button {
+  background: transparent;
+  color: #d4e1e3;
+  text-align: left;
+  display: block;
+  padding: 16px 20px;
+  height: auto;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 0;
+  border-right: 1px solid #ffffff25;
+}
+.overview .readouts button:disabled,
+.overview .node:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.readouts button:enabled:hover {
+  background: #ffffff14;
+}
+.readouts strong {
+  display: block;
+  margin-top: 6px;
+  font:
+    600 22px ui-monospace,
+    monospace;
+  color: white;
+}
+.readouts button:first-child strong {
+  color: var(--color-signal);
+}
+.overview .schematic {
+  padding-bottom: 10px;
+}
+.overview .mapWindow {
+  max-height: 260px;
+  border: 1px solid #c3cbca;
+}
+.overviewGrid section {
+  border-top: 2px solid #29464b;
+  padding-bottom: 8px;
+}
+.overviewGrid section > div {
+  border-top: 1px solid #d4dad7;
+  padding: 9px 0;
+  line-height: 1.55;
+}
+.overviewGrid strong,
+.overviewGrid b {
+  display: block;
+}
+.overviewGrid strong {
+  color: #192d32;
+  font-size: 15px;
+}
+.overviewGrid time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  display: block;
+}
+.overviewGrid b {
+  color: #90420c;
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 13px;
+}
+.overviewGrid b::first-letter {
+  text-transform: uppercase;
+}
+.overview progress {
+  display: block;
+  width: 100%;
+  accent-color: #207565;
+  margin: 6px 0;
+}
+@media (max-width: 1150px) {
+  .overview .readouts button {
+    padding: 12px;
+  }
+  .readouts strong {
+    font-size: 18px;
+  }
+}
+@media (max-width: 639px) {
+  .overview h1 {
+    width: 100%;
+  }
+  .overview .readouts button {
+    padding: 10px 8px;
+    font-size: 12px;
+  }
+  .readouts button:first-child {
+    border-bottom: 1px solid #ffffff24;
+  }
+}

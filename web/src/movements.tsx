@@ -1,8 +1,10 @@
+import { useChanges } from "./live";
+import { Button, RefreshButton, PageHeading } from "./ui";
 import { useEffect, useState } from "react";
 import type { Equipment } from "./main";
 import { label, locationName, type Layout } from "./layout";
 import { request } from "./request";
-type Movement = {
+export type Movement = {
   seq: number;
   consistName: string;
   equipmentId: string;
@@ -12,6 +14,7 @@ type Movement = {
   source: string;
   note: string;
   recordedAt: string;
+  recordedBy: string;
 };
 
 function Journal({ filter }: { filter: string }) {
@@ -19,23 +22,36 @@ function Journal({ filter }: { filter: string }) {
   const [more, setMore] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  async function load() {
+  const [retryLatest, setRetryLatest] = useState(false);
+  async function load(latest = false) {
     const params = new URLSearchParams();
     if (filter) params.set("equipmentId", filter);
-    if (events.length)
+    if (!latest && events.length)
       params.set("before", String(events[events.length - 1].seq));
     setLoading(true);
     setError("");
     try {
       const chunk = await request<Movement[]>("movements?" + params);
-      setEvents([...events, ...chunk]);
-      setMore(chunk.length === 50);
+      // Preserve expanded history if the newest page overlaps it.
+      const overlap =
+        latest && events.length
+          ? chunk.findIndex((row) => row.seq === events[0].seq)
+          : -1;
+      if (overlap >= 0) {
+        setEvents([...chunk.slice(0, overlap), ...events]);
+      } else {
+        setEvents(latest ? chunk : [...events, ...chunk]);
+        setMore(chunk.length === 50);
+      }
+      setRetryLatest(false);
     } catch (e) {
+      setRetryLatest(latest);
       setError((e as Error).message);
     } finally {
       setLoading(false);
     }
   }
+  useChanges(["railroad"], () => void load(true), loading);
   useEffect(() => {
     void load();
   }, []);
@@ -50,6 +66,7 @@ function Journal({ filter }: { filter: string }) {
             </strong>
             <time dateTime={event.recordedAt}>
               {new Date(event.recordedAt).toLocaleString()}
+              {event.recordedBy && " · " + event.recordedBy}
             </time>
           </div>
           <div className="route">
@@ -65,14 +82,17 @@ function Journal({ filter }: { filter: string }) {
       {loading ? (
         <p>Loading history…</p>
       ) : (
-        more && (
-          <button onClick={load}>{error ? "Retry" : "Older movements"}</button>
+        (more || error) && (
+          <Button onClick={() => void load(retryLatest)}>
+            {error ? "Retry" : "Older movements"}
+          </Button>
         )
       )}
     </>
   );
 }
 type Props = {
+  viewer?: boolean;
   layout: Layout;
   equipment: Equipment[];
   selected: string;
@@ -81,6 +101,7 @@ type Props = {
   showLayout: () => void;
 };
 export function Movements({
+  viewer,
   layout,
   equipment,
   selected,
@@ -92,6 +113,7 @@ export function Movements({
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
+
   const [all, setAll] = useState(!selected);
   const item = equipment.find((e) => e.id === selected);
   const train = layout.consists.find((c) => c.members.includes(selected));
@@ -130,22 +152,34 @@ export function Movements({
       setBusy(false);
     }
   }
+  if (viewer)
+    return (
+      <>
+        <PageHeading
+          title="Movements"
+          description="Recorded positions do not establish track occupancy."
+        />
+        <section className="movements">
+          <h2>Movement history</h2>
+          <Journal filter="" />
+        </section>
+      </>
+    );
   return (
     <>
-      <h1>Movements</h1>
-      <p>
-        Record where you placed equipment. Manual entries do not indicate live
-        track occupancy or control trains.
-      </p>
-      <div className="panels">
+      <PageHeading
+        title="Movements"
+        description="Record where you placed equipment. Manual entries do not indicate live track occupancy or control trains."
+      />
+      <div className="panels movements">
         <section>
           <h2>Record a move</h2>
           {!equipment.length ? (
-            <p>Add equipment to the roster first.</p>
+            <a href="#/roster">Add equipment to the roster first</a>
           ) : !layout.locations.length ? (
             <>
               <p>Define a location before recording your first move.</p>
-              <button onClick={showLayout}>Open track layout</button>
+              <Button onClick={showLayout}>Open track layout</Button>
             </>
           ) : (
             <form className="stack" onSubmit={record}>
@@ -218,7 +252,13 @@ export function Movements({
                   placeholder="Optional switching or correction details"
                 />
               </label>
-              <button disabled={!!train || !pos || busy}>Record move</button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!!train || !pos || busy}
+              >
+                Record move
+              </Button>
             </form>
           )}
           {saved && <p role="status">{saved}</p>}
@@ -237,18 +277,15 @@ export function Movements({
                 {item && <option value="selected">{label(item)}</option>}
               </select>
             </label>
-            <button
+            <RefreshButton
               disabled={busy}
-              className="cancel"
               onClick={() => {
                 void refresh();
                 setVersion((v) => v + 1);
                 setError("");
                 setSaved("");
               }}
-            >
-              Refresh
-            </button>
+            />
           </div>
           <Journal key={filter + "-" + version} filter={filter} />
         </section>

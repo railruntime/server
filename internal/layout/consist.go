@@ -3,17 +3,23 @@ package layout
 import (
 	"context"
 	"errors"
+	"github.com/railruntime/server/internal/activity"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+type Drive struct {
+	Reversed bool `json:"reversed"`
+	Trim     int  `json:"trim"`
+}
 type Consist struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	Members  []string `json:"members"`
-	Revision int64    `json:"revision"`
+	ID       string           `json:"id"`
+	Name     string           `json:"name"`
+	Members  []string         `json:"members"`
+	Revision int64            `json:"revision"`
+	Drive    map[string]Drive `json:"drive,omitempty"`
 }
 
 type TrainMove struct {
@@ -36,33 +42,49 @@ func (s Store) SaveConsist(ctx context.Context, id string, c Consist) (Consist, 
 		}
 		seen[member] = true
 	}
-	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	for key, d := range c.Drive {
+		if !seen[key] || d.Trim < -20 || d.Trim > 20 {
+			return c, Invalid("Select a member and a speed trim from −20 to +20 percent.")
+		}
+	}
+	if c.Drive == nil {
+		c.Drive = map[string]Drive{}
+	}
+	err := activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		if id == "" {
-			err := tx.QueryRow(ctx, "INSERT INTO consist(railroad_id,name) SELECT id,$1 FROM railroad RETURNING id,revision", c.Name).Scan(&c.ID, &c.Revision)
+			err := tx.QueryRow(ctx, "INSERT INTO consist(railroad_id,name,drive) SELECT id,$1,$2 FROM railroad RETURNING id,revision", c.Name, c.Drive).Scan(&c.ID, &c.Revision)
 			if err != nil {
 				return err
 			}
 		} else {
-			err := tx.QueryRow(ctx, "UPDATE consist SET name=$2,revision=revision+1 WHERE id::text=$1 AND revision=$3 RETURNING id,revision", id, c.Name, c.Revision).Scan(&c.ID, &c.Revision)
+			err := tx.QueryRow(ctx, "UPDATE consist SET name=$2,drive=$4,revision=revision+1 WHERE id::text=$1 AND revision=$3 RETURNING id,revision", id, c.Name, c.Revision, c.Drive).Scan(&c.ID, &c.Revision)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return stale
 			}
 			if err != nil {
 				return err
 			}
-			if _, err = tx.Exec(ctx, "DELETE FROM consist_member WHERE consist_id=$1", id); err != nil {
-				return err
-			}
+
 		}
 		// Lock in a stable order before checking positions. Assembly never relocates equipment.
 		var count, places int
-		err := tx.QueryRow(ctx, `SELECT count(*),count(DISTINCT coalesce(location_id::text,''))
- FROM (SELECT location_id FROM equipment WHERE id::text=ANY($1::text[]) ORDER BY id FOR UPDATE) locked`, c.Members).Scan(&count, &places)
+		var unavailable bool
+		err := tx.QueryRow(ctx, `SELECT count(*),count(DISTINCT coalesce(location_id::text,'')),
+ coalesce(bool_or(out_of_service AND NOT EXISTS(SELECT FROM consist_member m WHERE m.equipment_id=locked.id AND m.consist_id=$2)),false)
+ FROM (SELECT id,location_id,out_of_service FROM equipment WHERE id::text=ANY($1::text[]) ORDER BY id FOR UPDATE) locked`, c.Members, c.ID).Scan(&count, &places, &unavailable)
 		if err != nil {
 			return err
 		}
 		if count != len(c.Members) {
 			return Missing
+		}
+		if unavailable {
+			return Conflict("Out-of-service equipment cannot join a consist.")
+		}
+		if id != "" {
+			if _, err = tx.Exec(ctx, "DELETE FROM consist_member WHERE consist_id=$1", id); err != nil {
+				return err
+			}
 		}
 		if places != 1 {
 			return Conflict("Members must share a recorded location. Update individual positions first.")
@@ -79,7 +101,7 @@ func (s Store) SaveConsist(ctx context.Context, id string, c Consist) (Consist, 
 }
 
 func (s Store) Disband(ctx context.Context, id string, revision int64) error {
-	tag, err := s.DB.Exec(ctx, "DELETE FROM consist WHERE id::text=$1 AND revision=$2", id, revision)
+	tag, err := activity.Exec(ctx, s.DB, "DELETE FROM consist WHERE id::text=$1 AND revision=$2", id, revision)
 	if err != nil {
 		return err
 	}
@@ -89,12 +111,12 @@ func (s Store) Disband(ctx context.Context, id string, revision int64) error {
 	return nil
 }
 
-func (s Store) MoveConsist(ctx context.Context, id string, in TrainMove) error {
+func (s Store) MoveConsist(ctx context.Context, id string, in TrainMove, actor string) error {
 	in.Note = strings.TrimSpace(in.Note)
 	if in.Destination == nil || !valid(in.Note, 500) {
 		return Invalid("Select a destination and keep notes within 500 characters.")
 	}
-	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	return activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		var name string
 		err := tx.QueryRow(ctx, `UPDATE consist SET revision=revision+1 WHERE id::text=$1 AND revision=$2 RETURNING name`, id, in.Revision).Scan(&name)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -121,8 +143,8 @@ func (s Store) MoveConsist(ctx context.Context, id string, in TrainMove) error {
  WHERE e.id=p.id AND NOT EXISTS(SELECT FROM previous WHERE current=$2)
  RETURNING p.label,p.origin,e.id
  ), batch AS MATERIALIZED (SELECT gen_random_uuid() AS id)
- INSERT INTO movement(equipment_id,label,origin,destination,note,consist_name,batch_id,recorded_at)
- SELECT moved.id,label,origin,$3,$4,$5,batch.id,statement_timestamp() FROM moved CROSS JOIN batch`, id, *in.Destination, dest, in.Note, name)
+ INSERT INTO movement(equipment_id,label,origin,destination,note,consist_name,batch_id,recorded_at,recorded_by)
+ SELECT moved.id,label,origin,$3,$4,$5,batch.id,statement_timestamp(),$6 FROM moved CROSS JOIN batch`, id, *in.Destination, dest, in.Note, name, actor)
 		if err != nil {
 			return check(err)
 		}

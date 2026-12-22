@@ -1,3 +1,4 @@
+import { Button, RefreshButton, PageHeading } from "./ui";
 import { useState } from "react";
 import { ArrowUp, ArrowDown, X } from "lucide-react";
 import type { Equipment } from "./main";
@@ -21,19 +22,30 @@ export function Consists({ layout, equipment, refresh }: Props) {
   const place = (id: string) => locationName(layout, positions.get(id) ?? "");
   const describe = (id: string) => {
     const item = items.get(id);
-    return item ? label(item) : "Missing equipment";
+    return item
+      ? label(item) + (item.outOfService ? " · Out of service" : "")
+      : "Missing equipment";
   };
   const assigned = new Set(
     layout.consists.filter((c) => c.id !== draft?.id).flatMap((c) => c.members),
   );
   const available = equipment.filter(
-    (e) => !assigned.has(e.id) && !draft?.members.includes(e.id),
+    (e) =>
+      !e.outOfService && !assigned.has(e.id) && !draft?.members.includes(e.id),
   );
   function edit(train?: Consist) {
     setDraft(train);
     setMessage("");
     setError("");
     window.scrollTo(0, 0);
+  }
+  function tune(id: string, changes: { trim?: number; reversed?: boolean }) {
+    if (!draft) return;
+    const current = draft.drive?.[id] ?? { trim: 0, reversed: false };
+    setDraft({
+      ...draft,
+      drive: { ...draft.drive, [id]: { ...current, ...changes } },
+    });
   }
   function reorder(index: number, offset: number) {
     if (!draft) return;
@@ -66,11 +78,10 @@ export function Consists({ layout, equipment, refresh }: Props) {
   }
   return (
     <>
-      <h1>Consists</h1>
-      <p>
-        Group equipment in order from front to rear. A move records the same
-        location for every member without sending commands to trains.
-      </p>
+      <PageHeading
+        title="Consists"
+        description="Group equipment in order from front to rear. A move records the same location for every member without sending commands to trains."
+      />
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       {draft ? (
@@ -86,6 +97,13 @@ export function Consists({ layout, equipment, refresh }: Props) {
                 {
                   name: draft.name,
                   members: draft.members,
+                  drive: Object.fromEntries(
+                    Object.entries(draft.drive ?? {}).filter(
+                      ([id]) =>
+                        draft.members.includes(id) &&
+                        items.get(id)?.kind === "Locomotive",
+                    ),
+                  ),
                   revision: draft.revision,
                 },
                 "Saved " + draft.name + ".",
@@ -136,6 +154,11 @@ export function Consists({ layout, equipment, refresh }: Props) {
               Members must share the same recorded location. Use Movements to
               update individual locations first.
             </div>
+            <p className="text-sm">
+              The first locomotive runs the function buttons. Set each engine’s
+              facing and speed adjustment for the simulated throttle. Trim
+              scales speed by up to 20% in either direction.
+            </p>
             <ol className="trainList">
               {draft.members.map((id, i) => (
                 <li className="item" key={id}>
@@ -144,75 +167,110 @@ export function Consists({ layout, equipment, refresh }: Props) {
                     <div className="meta">
                       {place(id)} · {id.slice(0, 6)}
                     </div>
+                    {items.get(id)?.kind === "Locomotive" && (
+                      <div className="flex flex-wrap gap-3 mt-2">
+                        <label>
+                          Facing
+                          <select
+                            aria-label={"Facing " + describe(id)}
+                            value={
+                              draft.drive?.[id]?.reversed ? "rear" : "front"
+                            }
+                            onChange={(e) =>
+                              tune(id, { reversed: e.target.value === "rear" })
+                            }
+                          >
+                            <option value="front">Front</option>
+                            <option value="rear">Rear</option>
+                          </select>
+                        </label>
+                        <label>
+                          Trim (%)
+                          <input
+                            aria-label={"Trim " + describe(id)}
+                            style={{ width: "6rem" }}
+                            type="number"
+                            min={-20}
+                            max={20}
+                            step={1}
+                            required
+                            value={
+                              Number.isNaN(draft.drive?.[id]?.trim)
+                                ? ""
+                                : (draft.drive?.[id]?.trim ?? 0)
+                            }
+                            onChange={(e) =>
+                              tune(id, { trim: e.target.valueAsNumber })
+                            }
+                          />
+                        </label>
+                      </div>
+                    )}
                   </div>
                   <div className="actions">
-                    <button
-                      type="button"
+                    <Button
                       aria-label={"Move " + describe(id) + " forward"}
                       disabled={i === 0}
                       onClick={() => reorder(i, -1)}
                     >
                       <ArrowUp size={16} />
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
                       aria-label={"Move " + describe(id) + " back"}
                       disabled={i === draft.members.length - 1}
                       onClick={() => reorder(i, 1)}
                     >
                       <ArrowDown size={16} />
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
                       aria-label={"Detach " + describe(id)}
                       onClick={() => reorder(i, 0)}
                     >
                       <X size={16} />
-                    </button>
+                    </Button>
                   </div>
                 </li>
               ))}
             </ol>
             <div className="actions">
-              <button
-                className="primary"
+              <Button
+                type="submit"
+                variant="primary"
                 disabled={busy || !draft.members.length}
               >
                 Save consist
-              </button>
-              <button disabled={busy} type="button" onClick={() => edit()}>
+              </Button>
+              <Button disabled={busy} onClick={() => edit()}>
                 Cancel
-              </button>
+              </Button>
             </div>
           </form>
         </section>
       ) : (
         <>
           <div className="actions trainTools">
-            <button
-              className="primary"
+            <Button
+              variant="primary"
               disabled={busy || !available.length}
               onClick={() =>
                 edit({ id: "", members: [], name: "", revision: 0 })
               }
             >
               New consist
-            </button>
-            <button
+            </Button>
+            <RefreshButton
               disabled={busy}
               onClick={() => {
                 setError("");
                 setMessage("");
                 void refresh();
               }}
-            >
-              Refresh
-            </button>
+            />
           </div>
           {!available.length && (
             <p>
               {equipment.length
-                ? "All equipment is assigned. Detach a member to start another consist."
+                ? "No unassigned equipment is in service."
                 : "Add equipment to the roster to create your first consist."}
             </p>
           )}
@@ -223,12 +281,12 @@ export function Consists({ layout, equipment, refresh }: Props) {
                 <div className="tools">
                   <h2>{train.name}</h2>
                   <div className="actions">
-                    <button disabled={busy} onClick={() => edit(train)}>
+                    <Button disabled={busy} onClick={() => edit(train)}>
                       Edit consist
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       disabled={busy}
-                      className="delete"
+                      variant="danger"
                       onClick={() => {
                         if (
                           confirm(
@@ -246,7 +304,7 @@ export function Consists({ layout, equipment, refresh }: Props) {
                       }}
                     >
                       Disband
-                    </button>
+                    </Button>
                   </div>
                 </div>
                 <div className="meta">
@@ -313,7 +371,9 @@ export function Consists({ layout, equipment, refresh }: Props) {
                         placeholder="Optional"
                       />
                     </label>
-                    <button disabled={busy}>Record consist move</button>
+                    <Button type="submit" variant="primary" disabled={busy}>
+                      Record consist move
+                    </Button>
                   </form>
                 ) : (
                   <p>Add a location in Track layout to record a move.</p>
