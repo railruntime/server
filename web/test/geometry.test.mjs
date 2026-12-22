@@ -72,3 +72,13 @@ test("signals require alignment and clear protected track",async()=>{
    assert.equal(aspect({block:"Main"},switches,readings),"Stop")
  }
 })
+
+test("named paths retain travel direction across splits and deletion",async()=>{
+ const {splitSegment,removeSegment}=await import("../src/geometry.ts")
+ const routes=[{name:"Out",entries:[0,2]},{name:"Back",entries:[3,1]}]
+ const d={width:100,height:100,segments:[{kind:"straight",a,b},{kind:"straight",a:b,b:{x:50,y:10}}],routes}
+ const split=splitSegment(d,0,.5)
+ assert.deepEqual(split.routes.map(r=>r.entries),[[0,2,4],[5,3,1]])
+ assert.deepEqual(removeSegment(split,1).routes,[])
+ assert.deepEqual(removeSegment({...split,routes:[{name:"Other",entries:[4]}]},0).routes[0].entries,[2])
+})

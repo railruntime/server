@@ -7,7 +7,9 @@ export type Segment = {
   b: Point;
   control?: Point;
 };
+export type NamedRoute = { name: string; entries: number[] };
 export type Drawing = {
+  routes?: NamedRoute[];
   signals?: Signal[];
   turnouts?: Turnout[];
   width: number;
@@ -168,6 +170,12 @@ function remap(t: Turnout, map: (p: number) => number): Turnout {
 export function removeSegment(d: Drawing, index: number) {
   return {
     ...d,
+    routes: d.routes
+      ?.filter((r) => !r.entries.some((p) => Math.floor(p / 2) === index))
+      .map((r) => ({
+        ...r,
+        entries: r.entries.map((p) => (p > 2 * index ? p - 2 : p)),
+      })),
     segments: d.segments.filter((_, i) => i !== index),
     turnouts: (d.turnouts ?? [])
       .filter((t) => !ports(t).some((p) => Math.floor(p / 2) === index))
@@ -235,6 +243,13 @@ export function splitSegment(d: Drawing, index: number, t: number) {
   return {
     ...d,
     segments,
+    routes: d.routes?.map((r) => ({
+      ...r,
+      entries: r.entries.flatMap((p) => {
+        if (Math.floor(p / 2) !== index) return [p > 2 * index ? p + 2 : p];
+        return p % 2 ? [p + 2, p] : [p, p + 2];
+      }),
+    })),
     turnouts: (d.turnouts ?? []).map((sw) =>
       remap(sw, (p) => (p > index * 2 ? p + 2 : p)),
     ),

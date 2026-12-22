@@ -151,6 +151,16 @@ export function BoardMap({
       ? plan?.revision
       : undefined,
   );
+  const [routeName, setRoute] = useState("");
+  const route = dispatch
+    ? d?.routes?.find((r) => r.name === routeName)
+    : undefined;
+  const settings = route && monitor.routes?.[route.name];
+  const aligned =
+    !!settings &&
+    Object.entries(settings).every(
+      ([key, value]) => monitor.positions?.[key] === value,
+    );
   const [picked, pick] = useState("");
   const turnout =
     d?.turnouts?.find((t) => t.name === picked) ?? d?.turnouts?.[0];
@@ -160,6 +170,46 @@ export function BoardMap({
 
   return (
     <>
+      {dispatch && !!d?.routes?.length && (
+        <div className="switchBar">
+          <label>
+            Route
+            <select
+              aria-label="Simulated route"
+              value={route?.name ?? ""}
+              onChange={(e) => setRoute(e.target.value)}
+            >
+              <option value="">Choose a route</option>
+              {d.routes.map((r) => (
+                <option key={r.name}>{r.name}</option>
+              ))}
+            </select>
+          </label>
+          {route && (
+            <>
+              <strong role="status">
+                {!settings ? "Unavailable" : aligned ? "Aligned" : "Preview"}
+              </strong>
+              {dispatch === "operate" && (
+                <Button
+                  disabled={monitor.busy || !settings || aligned}
+                  onClick={() => void monitor.align(route.name)}
+                >
+                  Align route
+                </Button>
+              )}
+              {settings && (
+                <div className="routeSettings">
+                  {Object.entries(settings)
+                    .map(([key, value]) => key + " · " + value)
+                    .join(" / ")}{" "}
+                  · Simulation only, no clearance check
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
       {dispatch && turnout && (
         <div className="switchBar">
           <label>
@@ -282,6 +332,8 @@ export function BoardMap({
                   livePositions={monitor.positions ?? null}
                   chooseTurnout={dispatch ? pick : undefined}
                   activeTurnout={dispatch ? name : undefined}
+                  route={route}
+                  aligned={aligned}
                   signalReadings={monitor.readings}
                   plan={plan}
                   blockLayer={

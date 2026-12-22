@@ -40,6 +40,7 @@ import { Dimensions, Locations, Radius } from "./planPanels";
 import type { Layout } from "./layoutModel";
 import { TurnoutPanel, TraceResult, type Trace } from "./turnouts";
 import { BlockPanel, useDetection } from "./blocks";
+import { RouteBuilder, SavedRoutes } from "./routes";
 import { SignalPanel } from "./signals";
 import "./physical.css";
 export * from "./layoutModel";
@@ -109,11 +110,13 @@ function Editor({
     "Plan" | "Image" | "Locations" | "Turnouts" | "Blocks" | "Signals"
   >("Plan");
   const [focus, focusJoint] = useState(0);
+  const [count, trim] = useState(Infinity);
   const [trace, setTrace] = useState<Trace>();
   const [fraction, setFraction] = useState(50);
   const ticket = useRef(0);
   function clearTrace() {
     ticket.current++;
+    trim(Infinity);
     setTrace(undefined);
   }
   async function follow(start: number) {
@@ -617,7 +620,7 @@ function Editor({
                 tab === "Blocks" ? { readings: monitor.readings } : undefined
               }
               selection={selection}
-              trace={trace?.segments}
+              trace={trace?.segments.slice(0, count)}
               focus={tab === "Turnouts" ? focus : undefined}
               editing
               location={tab === "Locations" ? pin : ""}
@@ -820,6 +823,15 @@ function Editor({
                   {trace && (
                     <>
                       <TraceResult trace={trace} />
+                      <RouteBuilder
+                        drawing={d}
+                        trace={trace}
+                        count={count}
+                        trim={trim}
+                        add={(route) =>
+                          patch({ routes: [...(d.routes ?? []), route] })
+                        }
+                      />
                       <Button onClick={clearTrace}>Clear trace</Button>
                     </>
                   )}
@@ -879,11 +891,16 @@ function Editor({
                     variant="danger"
                     onClick={() => {
                       if (
-                        d.turnouts?.some((t) =>
-                          ports(t).some((p) => Math.floor(p / 2) === selected),
-                        ) &&
+                        (d.routes?.some((r) =>
+                          r.entries.some((p) => Math.floor(p / 2) === selected),
+                        ) ||
+                          d.turnouts?.some((t) =>
+                            ports(t).some(
+                              (p) => Math.floor(p / 2) === selected,
+                            ),
+                          )) &&
                         !confirm(
-                          "Removing this segment also removes its turnout assignments. Continue?",
+                          "Removing this segment also removes its turnout assignments and routes using this track. Continue?",
                         )
                       )
                         return;
@@ -896,6 +913,10 @@ function Editor({
                   </Button>
                 </div>
               )}
+              <SavedRoutes
+                items={d.routes ?? []}
+                update={(routes) => patch({ routes })}
+              />
               <Dimensions
                 key={[d.width, d.height, d.grid].join()}
                 d={d}

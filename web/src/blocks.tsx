@@ -13,6 +13,7 @@ type Block = {
   uncovered: number;
 };
 type Detection = {
+  routes: Record<string, Record<string, Turnout["position"]>>;
   positions: Record<string, Turnout["position"]>;
   revision: number;
   version: number;
@@ -94,6 +95,9 @@ export function useDetection(revision?: number) {
       !failed && !stale && revision !== undefined ? data?.positions : undefined,
     simulate: (block: string, section: string, state: Indication) =>
       write("layout/detection", { block, section, state }),
+    routes:
+      !failed && !stale && revision !== undefined ? data?.routes : undefined,
+    align: (name: string) => write("layout/route", { name }),
     throwSwitch: (name: string, position: Turnout["position"]) =>
       write("layout/turnout", { name, position }),
     busy,

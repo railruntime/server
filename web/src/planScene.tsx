@@ -2,10 +2,18 @@ import { SignalLayer } from "./signals";
 import { colors, type Layer } from "./blocks";
 import { useId, useMemo } from "react";
 import type { Layout } from "./layoutModel";
-import { divide, geometry, junctions, type Plan } from "./geometry";
+import {
+  divide,
+  geometry,
+  junctions,
+  type Plan,
+  type NamedRoute,
+} from "./geometry";
 
 export function PlanScene({
   plan,
+  route,
+  aligned,
   livePositions,
   chooseTurnout,
   activeTurnout,
@@ -25,6 +33,8 @@ export function PlanScene({
   editing = false,
 }: {
   plan: Plan;
+  route?: NamedRoute;
+  aligned?: boolean;
   livePositions?: Record<string, "normal" | "reverse"> | null;
   chooseTurnout?: (name: string) => void;
   activeTurnout?: string;
@@ -71,6 +81,7 @@ export function PlanScene({
   const stroke = unit * 10;
   const size = Math.max(d.grid, Math.ceil((unit * 6) / zoom / d.grid) * d.grid);
   const chosen = new Set(selection);
+  const pathSegments = new Set(route?.entries.map((p) => Math.floor(p / 2)));
   const highlighted = new Set(trace);
   const joints = useMemo(() => junctions(d), [d]);
   const routes = new Set<number>();
@@ -128,6 +139,19 @@ export function PlanScene({
         const path = geometry(s).path;
         return (
           <g key={i} fill="none" strokeLinejoin="round">
+            {pathSegments.has(i) && (
+              <path
+                data-route={route?.name}
+                data-aligned={aligned}
+                d={path}
+                stroke="#2469c5"
+                strokeWidth={stroke + unit * 22}
+                strokeDasharray={
+                  aligned ? undefined : unit * 14 + " " + unit * 9
+                }
+                pointerEvents="none"
+              />
+            )}
             {blockLayer &&
               s.block &&
               (!blockLayer.name || s.block === blockLayer.name) && (

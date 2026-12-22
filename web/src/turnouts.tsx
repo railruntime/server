@@ -3,6 +3,7 @@ import { junctions, type Drawing, type Turnout } from "./geometry";
 import { Button } from "./ui";
 
 export type Trace = {
+  entries: number[];
   segments: number[];
   end: number;
   reason: "end" | "junction" | "blocked" | "loop";

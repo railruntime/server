@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Name traced paths and align multiple simulated turnouts from Dispatcher.
 - [x] Throw simulated turnouts in Dispatcher without editing the plan or resetting block readings.
 - [x] Place simulated two- and three-aspect signals with block and turnout rules.
 - [x] Assign track blocks and detection sections and display simulated coverage on shared maps.

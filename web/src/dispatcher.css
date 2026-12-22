@@ -263,3 +263,9 @@ body:has(.deskExpanded) {
   color: white;
   opacity: 1;
 }
+.switchBar .routeSettings {
+  width: 100%;
+  color: #364e53;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}

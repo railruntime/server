@@ -447,6 +447,29 @@ paths:
               schema: {type: string, format: binary}
         '404': {description: No photo available}
         default: {$ref: '#/components/responses/Error'}
+  /api/layout/route:
+    put:
+      summary: Align all turnouts in a saved simulated route as an operator or admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, version, name]
+              properties:
+                revision: {type: integer, format: int64}
+                version: {type: integer, format: int64}
+                name: {type: string}
+      responses:
+        '200':
+          description: Updated simulation snapshot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+        '400': {description: Unknown route}
+        '403': {description: Viewer cannot change positions}
+        '409': {description: Plan or simulated state changed}
   /api/layout/turnout:
     put:
       summary: Set one simulated turnout as an operator or admin
@@ -523,8 +546,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [segments, end, reason]
+                required: [segments, entries, end, reason]
                 properties:
+                  entries: {type: array, items: {type: integer, minimum: 0}, description: Directed entry ports in travel order}
                   segments: {type: array, items: {type: integer, minimum: 0}}
                   end: {type: integer, minimum: 0}
                   reason: {type: string, enum: [end, loop, junction, blocked]}
@@ -1134,8 +1158,14 @@ components:
       enum: [unknown, clear, occupied]
     DetectionResponse:
       type: object
-      required: [revision, version, blocks, positions]
+      required: [revision, version, blocks, positions, routes]
       properties:
+        routes:
+          type: object
+          description: Required turnout positions keyed by route name then turnout name
+          additionalProperties:
+            type: object
+            additionalProperties: {type: string, enum: [normal, reverse]}
         positions:
           type: object
           description: Current simulated positions keyed by turnout name
@@ -1175,6 +1205,19 @@ components:
               type: object
               maxProperties: 10000
               additionalProperties: {$ref: '#/components/schemas/PlanPoint'}
+            routes:
+              type: array
+              maxItems: 256
+              items:
+                type: object
+                required: [name, entries]
+                properties:
+                  name: {type: string, maxLength: 48, minLength: 1}
+                  entries:
+                    type: array
+                    description: Ordered segment entry ports traversing at least one turnout without repeating track
+                    minItems: 2
+                    items: {type: integer, minimum: 0}
             signals:
               type: array
               maxItems: 5000

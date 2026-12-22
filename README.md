@@ -215,6 +215,14 @@ Use separate three-way joints for complex ladders. Removing a turnout leaves a d
 
 These simulated readings grant no movement authority. Verify actual occupancy and clearance on the railroad.
 
+### Named routes
+
+1. In **Track layout → Turnouts**, set the positions you want to trace. Select the first segment and choose **Trace A → B** or **Trace B → A**. The path must cross at least one configured turnout.
+2. Enter a route name, choose **End route at**, then **Add route**. You can restore the starting positions before **Save plan**. The path keeps its original direction and track choices. Rename or remove routes in the Plan panel.
+3. In **Dispatcher**, select a route to preview the path and required positions. A dashed blue outline shows the requested path. Operators and admins can choose **Align route** to change all required switches together. A solid blue outline means the switches match. Moving a switch away from the route returns it to preview.
+
+Alignment does not check occupancy, reserve track or grant movement authority. The selected preview is local to each browser. Switch positions are shared.
+
 ### Simulated signals
 
 In **Track layout → Signals**, tap beside the track to place a signal. Choose its protected block, an optional following block and an optional turnout position. Select **New signal** to place another. Tap an existing signal to edit it, then tap empty space to move it. Save the plan and use **Blocks** to set simulated readings.
