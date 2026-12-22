@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Run from the repository root. Never use an existing application database.
+set -euo pipefail
+export RAILRUNTIME_PORT=19329
+export RAILRUNTIME_PASSWORD=$(openssl rand -hex 24)
+base=http://127.0.0.1:$RAILRUNTIME_PORT
+if curl -s --max-time 2 "$base" >/dev/null; then echo "Test port already occupied" >&2; exit 1; fi
+work=$(mktemp -d)
+pid=
+stop_native() {
+  if [[ -n $pid ]]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" || true
+    pid=
+  fi
+}
+cleanup() {
+  if [[ $mode == native ]]; then
+    stop_native
+    dropdb --maintenance-db=postgres "$PGDATABASE"
+  else
+    docker compose down --volumes
+  fi
+  rm -rf -- "$work"
+}
+start_native() {
+  "$work/server" &
+  pid=$!
+}
+ready() {
+  for _ in {1..100}; do
+    if [[ -n $pid ]]; then kill -0 "$pid"; fi
+    if curl --max-time 2 -fs "$base/api/health" >/dev/null; then return; fi
+    sleep .3
+  done
+  echo 'Server did not become ready' >&2
+  return 1
+}
+mode=${1:-}
+client=()
+case "$mode" in
+  native)
+    [[ ${RAILRUNTIME_TEST_CLUSTER:-} == yes ]] || { echo 'Requires a disposable test cluster' >&2; exit 1; }
+    CGO_ENABLED=0 go build -buildvcs=false -o "$work/server" ./cmd/railruntime
+    export PGDATABASE=rr_install_$(openssl rand -hex 8)
+    export DATABASE_URL="dbname=$PGDATABASE sslmode=disable" LISTEN_ADDR="127.0.0.1:$RAILRUNTIME_PORT"
+    createdb --maintenance-db=postgres --template=template0 "$PGDATABASE"
+    trap cleanup EXIT
+    client=(--native)
+    # Exercise startup over the initial schema, then reapply on restart.
+    psql -Xq -v ON_ERROR_STOP=1 -f migrations/001_roster.sql
+    start_native
+    ;;
+  compose)
+    export COMPOSE_PROJECT_NAME=rr-smoke-$(openssl rand -hex 8)
+    export COMPOSE_FILE="$PWD/compose.yaml" COMPOSE_DISABLE_ENV_FILE=1 RAILRUNTIME_DB=railruntime
+    export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+    unset COMPOSE_ENV_FILES
+    trap cleanup EXIT
+    docker compose up --build -d
+    ;;
+  *) echo 'Usage: scripts/test-install native|compose' >&2; exit 1 ;;
+esac
+ready
+scripts/railroad "${client[@]}" demo
+if scripts/railroad "${client[@]}" demo; then echo "Duplicate demo accepted" >&2; exit 1; fi
+node tests/browser/smoke.mjs drive
+if [[ $mode == native ]]; then
+  stop_native
+  start_native
+else
+  docker compose up -d --force-recreate db server
+fi
+ready
+node tests/browser/smoke.mjs restart
+echo "Passed $mode installation and restart"

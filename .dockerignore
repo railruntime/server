@@ -6,3 +6,5 @@ web/dist
 
 backups
 *.dump
+tests/browser/node_modules/
+.env.*
