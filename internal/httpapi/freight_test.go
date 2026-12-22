@@ -106,7 +106,11 @@ func TestFreight(t *testing.T) {
 	if a1 != economy.ClaimConflict || a2 != nil {
 		t.Fatal(a1, a2)
 	}
-	owned := board().Orders[0]
+	activeBoard := board()
+	owned := activeBoard.Orders[0]
+	if len(activeBoard.Crew) != 2 || activeBoard.Crew[1] != owned.Owner {
+		t.Fatal(activeBoard.Crew, owned)
+	}
 	if owned.Owner == "" || owned.ClaimID == 0 {
 		t.Fatal(owned)
 	}

@@ -42,21 +42,6 @@ function Board({
   const { locations, positions, tracks } = layout;
   const [id, setId] = useState("");
   const current = locations.find((l) => l.id === id);
-  const area = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(1);
-  const [scale, setScale] = useState<number>();
-  const box = trackBounds(locations, tracks);
-  const zoom = scale ?? fit;
-  useLayoutEffect(() => {
-    const el = area.current!;
-    const observer = new ResizeObserver(() => {
-      setFit(
-        Math.min(2, el.clientWidth / box.width, el.clientHeight / box.height),
-      );
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [box.width, box.height]);
   const located = positions.filter(
     (p) => p.locationId && (!id || p.locationId === id),
   );
@@ -71,64 +56,7 @@ function Board({
           Close
         </Button>
       </div>
-      <div className="boardMap">
-        <div className="boardZoom">
-          <Button
-            aria-label="Zoom out"
-            disabled={zoom <= 0.015}
-            onClick={() => setScale(Math.max(0.015, zoom / 1.25))}
-          >
-            <Minus size={15} />
-          </Button>
-          <Button aria-label="Reset zoom" onClick={() => setScale(1)}>
-            {Math.round(zoom * 100)}%
-          </Button>
-          <Button
-            aria-label="Zoom in"
-            disabled={zoom >= 2}
-            onClick={() => setScale(Math.min(2, zoom * 1.25))}
-          >
-            <Plus size={15} />
-          </Button>
-          <Button onClick={() => setScale(undefined)}>
-            <Scan size={16} />
-            Fit
-          </Button>
-        </div>
-        <div
-          ref={area}
-          className="boardScroll"
-          tabIndex={0}
-          role="region"
-          aria-label="Saved schematic"
-        >
-          <div
-            style={{
-              width: box.width * zoom,
-              height: box.height * zoom,
-              margin: "auto",
-              flexShrink: 0,
-              overflow: "clip",
-            }}
-          >
-            <div
-              style={{
-                width: box.width,
-                transform: "scale(" + zoom + ")",
-                transformOrigin: "top left",
-              }}
-            >
-              <Layer
-                equipment={equipment}
-                layout={layout}
-                {...box}
-                select={(p) => setId(p.id === id ? "" : p.id)}
-                highlight={[id]}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
+      <BoardMap layout={layout} equipment={equipment} id={id} select={setId} />
       <div className="boardDetails">
         <label>
           Recorded equipment
@@ -168,6 +96,111 @@ function Board({
               </div>
             </div>
           ))}
+      </div>
+    </div>
+  );
+}
+
+export function BoardMap({
+  layout,
+  equipment,
+  id,
+  select,
+  pins,
+}: BoardProps & {
+  id: string;
+  select: (id: string) => void;
+  pins?: Record<string, string>;
+}) {
+  const { locations, tracks } = layout;
+  const area = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(1);
+  const [scale, setScale] = useState<number>();
+  const box = trackBounds(locations, tracks);
+  const zoom = scale ?? fit;
+  useLayoutEffect(() => {
+    const el = area.current!;
+    const observer = new ResizeObserver(() => {
+      setFit(
+        Math.min(2, el.clientWidth / box.width, el.clientHeight / box.height),
+      );
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [box.width, box.height]);
+
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!id || !el) return;
+    const node = Array.from(
+      el.querySelectorAll<HTMLElement>("[data-location]"),
+    ).find((n) => n.dataset.location === id);
+    if (!node) return;
+    const outer = el.getBoundingClientRect(),
+      inner = node.getBoundingClientRect();
+    el.scrollBy(
+      inner.left + inner.width / 2 - outer.left - outer.width / 2,
+      inner.top + inner.height / 2 - outer.top - outer.height / 2,
+    );
+  }, [id, zoom]);
+  return (
+    <div className="boardMap">
+      <div className="boardZoom">
+        <Button
+          aria-label="Zoom out"
+          disabled={zoom <= 0.015}
+          onClick={() => setScale(Math.max(0.015, zoom / 1.25))}
+        >
+          <Minus size={15} />
+        </Button>
+        <Button aria-label="Reset zoom" onClick={() => setScale(1)}>
+          {Math.round(zoom * 100)}%
+        </Button>
+        <Button
+          aria-label="Zoom in"
+          disabled={zoom >= 2}
+          onClick={() => setScale(Math.min(2, zoom * 1.25))}
+        >
+          <Plus size={15} />
+        </Button>
+        <Button onClick={() => setScale(undefined)}>
+          <Scan size={16} />
+          Fit
+        </Button>
+      </div>
+      <div
+        ref={area}
+        className="boardScroll"
+        tabIndex={0}
+        role="region"
+        aria-label="Saved schematic"
+      >
+        <div
+          style={{
+            width: box.width * zoom,
+            height: box.height * zoom,
+            margin: "auto",
+            flexShrink: 0,
+            overflow: "clip",
+          }}
+        >
+          <div
+            style={{
+              width: box.width,
+              transform: "scale(" + zoom + ")",
+              transformOrigin: "top left",
+            }}
+          >
+            <Layer
+              equipment={equipment}
+              layout={layout}
+              {...box}
+              select={(p) => select(p.id === id ? "" : p.id)}
+              pins={pins}
+              highlight={[id]}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );

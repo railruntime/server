@@ -1,28 +1,12 @@
-import { useChanges, type Change } from "./live";
+import { useSnapshot } from "./snapshot";
 import { Button, RefreshButton, PageHeading } from "./ui";
 import type { Page } from "./navigation";
-import { useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { request } from "./request";
 import { BoardButton } from "./board";
 import { Diagram } from "./schematic";
-import { label, type Layout } from "./layout";
-import { format, type Snapshot } from "./economy";
-import type { Board } from "./freight";
-import type { Movement } from "./movements";
-import type { Roster } from "./main";
+import { label } from "./layout";
+import { format } from "./economy";
 import "./overview.css";
-
-async function readOverview() {
-  const [layout, roster, economy, board, moves] = await Promise.all([
-    request<Layout>("layout"),
-    request<Roster>("roster"),
-    request<Snapshot>("economy"),
-    request<Board>("freight"),
-    request<Movement[]>("movements"),
-  ]);
-  return { layout, roster, economy, board, moves, updated: new Date() };
-}
 
 export function Overview({
   go,
@@ -31,44 +15,7 @@ export function Overview({
   viewer?: boolean;
   go: (page: Page) => void;
 }) {
-  const [data, setData] = useState<Awaited<ReturnType<typeof readOverview>>>();
-  const [failed, setFailed] = useState(false);
-  const loading = useRef(false);
-  const pending = useRef(false);
-  async function update(change: Change = "all") {
-    if (loading.current) {
-      pending.current = true;
-      return;
-    }
-    loading.current = true;
-    try {
-      // Clock ticks and freight transfers leave the map and journal intact.
-      if (
-        data &&
-        !failed &&
-        (change === "simulation" || change === "freight")
-      ) {
-        const [economy, board] = await Promise.all([
-          request<Snapshot>("economy"),
-          request<Board>("freight"),
-        ]);
-        setData({ ...data, economy, board, updated: new Date() });
-      } else setData(await readOverview());
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    } finally {
-      loading.current = false;
-      if (pending.current) {
-        pending.current = false;
-        void update();
-      }
-    }
-  }
-  useChanges(["railroad", "simulation", "freight"], update);
-  useEffect(() => {
-    void update();
-  }, []);
+  const { data, failed, update } = useSnapshot();
   const retry = <RefreshButton onClick={() => void update()} />;
   if (!data)
     return (

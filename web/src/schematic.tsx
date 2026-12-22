@@ -78,6 +78,7 @@ export function Layer({
   left = 0,
   top = 0,
   highlight = [],
+  pins,
   activeTrack,
 }: DiagramProps & {
   width: number;
@@ -85,6 +86,7 @@ export function Layer({
   left?: number;
   top?: number;
   highlight?: string[];
+  pins?: Record<string, string>;
   activeTrack?: string;
 }) {
   const { locations, tracks } = layout;
@@ -162,12 +164,14 @@ export function Layer({
             key={l.id}
             className="node"
             data-location={l.id}
+            aria-pressed={select ? highlight.includes(l.id) : undefined}
             data-selected={highlight.includes(l.id) || undefined}
             style={{ left: c.x, top: c.y }}
             title={[l.name + " · " + l.x + ", " + l.y, ...listed].join("\n")}
             disabled={!select}
             onClick={() => select?.(l)}
           >
+            {pins?.[l.id] && <span className="dispatchPin">{pins[l.id]}</span>}
             <strong>{l.name}</strong>
             <span className="nodeInfo">
               <Symbol size={14} aria-hidden />

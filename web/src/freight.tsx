@@ -14,7 +14,7 @@ type Capacity = {
   loadMinutes: number;
   unloadMinutes: number;
 };
-type Order = {
+export type Order = {
   owner: string;
   claimId: number;
   id: number;
@@ -36,6 +36,7 @@ type Receipt = {
   date: string;
 };
 export type Board = {
+  crew: string[];
   sessionId: number;
   sessionName: string;
   auto: boolean;

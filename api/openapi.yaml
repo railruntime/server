@@ -793,6 +793,7 @@ paths:
                   auto: {type: boolean}
                   sessionId: {type: integer, format: int64, description: Active operating session or zero}
                   sessionName: {type: string}
+                  crew: {type: array, items: {type: string}, description: Active session participants in username order}
                   capacities: {type: array, items: {$ref: '#/components/schemas/CarCapacity'}}
                   orders: {type: array, items: {$ref: '#/components/schemas/FreightOrder'}}
                   receipts:

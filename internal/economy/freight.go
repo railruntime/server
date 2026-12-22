@@ -39,6 +39,7 @@ type Receipt struct {
 	Date        string `json:"date"`
 }
 type Board struct {
+	Crew        []string   `json:"crew"`
 	SessionID   int64      `json:"sessionId"`
 	SessionName string     `json:"sessionName"`
 	Auto        bool       `json:"auto"`
@@ -63,7 +64,9 @@ func list[T any](ctx context.Context, tx pgx.Tx, query string) ([]T, error) {
 
 func (s Store) Freight(ctx context.Context) (out Board, err error) {
 	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		if e := tx.QueryRow(ctx, `SELECT auto_freight,coalesce(active_id,0),coalesce(o.name,'') FROM simulation CROSS JOIN operating_state s LEFT JOIN operating_session o ON o.id=s.active_id`).Scan(&out.Auto, &out.SessionID, &out.SessionName); e != nil {
+		if e := tx.QueryRow(ctx, `SELECT auto_freight,coalesce(active_id,0),coalesce(o.name,''),
+ ARRAY(SELECT username FROM operating_crew WHERE session_id=s.active_id ORDER BY username)
+ FROM simulation CROSS JOIN operating_state s LEFT JOIN operating_session o ON o.id=s.active_id`).Scan(&out.Auto, &out.SessionID, &out.SessionName, &out.Crew); e != nil {
 			return e
 		}
 		var e error
