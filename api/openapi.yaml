@@ -49,6 +49,7 @@ paths:
                       label: {type: string, minLength: 1, maxLength: 24}
                       enabled: {type: boolean}
                       pulse: {type: boolean}
+                      output: {type: integer, minimum: 0, maximum: 8, description: "Simulated output 1–8. Zero or omitted follows the slot. Enabled slots must use distinct outputs."}
                       pulseMs: {type: integer, minimum: 100, maximum: 5000, default: 1000}
       responses:
         '200':

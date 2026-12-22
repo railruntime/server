@@ -17,13 +17,14 @@ import (
 
 // Control is present only when a signed host simulation opts into web commands.
 type Control struct {
-	ProfileID *string `json:"profileId,omitempty"`
-	Revision  uint64  `json:"revision"`
-	Owner     string  `json:"owner"`
-	Actor     string  `json:"actor,omitempty"`
-	Offered   string  `json:"offered"`
-	State     string  `json:"state"`
-	Demand    int     `json:"demand"`
+	OutputMapping bool    `json:"outputMapping,omitempty"`
+	ProfileID     *string `json:"profileId,omitempty"`
+	Revision      uint64  `json:"revision"`
+	Owner         string  `json:"owner"`
+	Actor         string  `json:"actor,omitempty"`
+	Offered       string  `json:"offered"`
+	State         string  `json:"state"`
+	Demand        int     `json:"demand"`
 }
 type Request struct {
 	Slot        *int   `json:"slot,omitempty"`

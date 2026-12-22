@@ -102,7 +102,7 @@ func TestFunctions(t *testing.T) {
 	apply(Command{Action: "take"}, true)
 	apply(Command{Action: "smoke"}, false)
 	p := DefaultProfile()
-	p[4] = Function{"Bell", true, true, 0}
+	p[4] = Function{0, "Bell", true, true, 0}
 	saves := 0
 	config := Command{Action: "configure", Profile: p, Save: func(Profile, Performance) error { saves++; return nil }}
 	apply(config, false)
@@ -121,6 +121,31 @@ func TestFunctions(t *testing.T) {
 	sim.cabs["a"].until[4] = time.Now()
 	if !sim.Tick() || sim.cabs["a"].Active[4] || !sim.cabs["a"].Active[1] {
 		t.Fatal("independent pulse")
+	}
+}
+
+func TestOutputMapping(t *testing.T) {
+	p := DefaultProfile()
+	if p[0].Channel(0) != 1 || p[7].Channel(7) != 8 {
+		t.Fatal("legacy routing")
+	}
+	for _, bad := range []int{-1, 2, 9} {
+		p[0].Output = bad
+		if p.Validate() == nil {
+			t.Fatalf("accepted channel %d", bad)
+		}
+	}
+	p[0].Output = 8
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	p[7].Enabled = true
+	if p.Validate() == nil {
+		t.Fatal("re-enabled duplicate channel")
+	}
+	p[7].Output = 1
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }
 

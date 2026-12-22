@@ -9,6 +9,7 @@ import (
 )
 
 type Function struct {
+	Output  int    `json:"output,omitempty"` // Zero preserves the original slot assignment.
 	Label   string `json:"label"`
 	Enabled bool   `json:"enabled"`
 	Pulse   bool   `json:"pulse"`
@@ -20,15 +21,33 @@ var actions = [...]string{"light", "bell", "whistle", "aux", "smoke", "sound", "
 
 func DefaultProfile() Profile {
 	return Profile{
-		{"Headlight", true, false, 0}, {"Bell", true, false, 0}, {"Whistle", true, true, 1000}, {"Cab light", true, false, 0},
-		{"Smoke", false, false, 0}, {"Engine sound", false, false, 0}, {"Accessory 1", false, false, 0}, {"Accessory 2", false, false, 0},
+		{0, "Headlight", true, false, 0}, {0, "Bell", true, false, 0}, {0, "Whistle", true, true, 1000}, {0, "Cab light", true, false, 0},
+		{0, "Smoke", false, false, 0}, {0, "Engine sound", false, false, 0}, {0, "Accessory 1", false, false, 0}, {0, "Accessory 2", false, false, 0},
 	}
 }
+func (f Function) Channel(slot int) int {
+	if f.Output == 0 {
+		return slot + 1
+	}
+	return f.Output
+}
+
 func (p Profile) Validate() error {
 	if len(p) != len(actions) {
 		return errors.New("Expected eight function slots")
 	}
+	var used [9]bool
 	for i, f := range p {
+		channel := f.Channel(i)
+		if channel < 1 || channel > 8 {
+			return errors.New("Choose an output from 1 to 8")
+		}
+		if f.Enabled {
+			if used[channel] {
+				return errors.New("Give each enabled function a different output")
+			}
+			used[channel] = true
+		}
 		if f.PulseMs != 0 && (f.PulseMs < 100 || f.PulseMs > 5000) {
 			return errors.New("Pulse duration must be 100–5000 milliseconds")
 		}

@@ -6,6 +6,7 @@ export type FunctionSetting = {
   enabled: boolean;
   pulse: boolean;
   pulseMs?: number;
+  output?: number;
 };
 const slotLabels = [
   "Headlight",
@@ -34,20 +35,30 @@ export function ProfileEditor({
       draft.map((item, i) => (i === index ? { ...item, ...changes } : item)),
     );
   }
+  const channels = draft.map((f, i) => f.output || i + 1);
+  const conflicts = channels.map(
+    (channel, i) =>
+      draft[i].enabled &&
+      channels.some(
+        (other, j) => i !== j && draft[j].enabled && other === channel,
+      ),
+  );
+  const invalid = conflicts.some(Boolean);
   const dirty = JSON.stringify(draft) !== JSON.stringify(profile);
   return (
     <form
-      className="my-4"
+      className="my-4 functionEditor"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!disabled && dirty) fail(!(await save(draft)));
+        if (!disabled && !invalid && dirty) fail(!(await save(draft)));
       }}
     >
       <h3>Function profile</h3>
       <p className="text-sm">
         Choose the buttons for this locomotive. Toggle stays on until switched
         off. Pulse runs for 100–5000 ms. The layout, browser and handheld share
-        these settings. Applying the profile clears function outputs.
+        these settings. Assign each enabled button a separate simulated output.
+        Applying the profile clears function outputs.
       </p>
       {draft.map((f, i) => {
         const name = slotLabels[i];
@@ -76,6 +87,18 @@ export function ProfileEditor({
               <option value="toggle">Toggle</option>
               <option value="pulse">Pulse</option>
             </select>
+            <select
+              aria-label={name + " output"}
+              aria-invalid={conflicts[i]}
+              value={channels[i]}
+              onChange={(e) => update(i, { output: Number(e.target.value) })}
+            >
+              {slotLabels.map((_, n) => (
+                <option key={n} value={n + 1}>
+                  OUT {n + 1}
+                </option>
+              ))}
+            </select>
             {f.pulse && (
               <label className="duration">
                 Pulse (ms)
@@ -96,7 +119,11 @@ export function ProfileEditor({
         );
       })}
       <div className="flex flex-wrap items-center gap-2 mt-4">
-        <Button type="submit" variant="primary" disabled={!dirty || disabled}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={!dirty || disabled || invalid}
+        >
           Save profile
         </Button>
         <Button
@@ -109,13 +136,18 @@ export function ProfileEditor({
           Discard edits
         </Button>
         <span role="status" className="text-sm">
-          {failed
-            ? "Save failed. Check the message above."
-            : dirty
-              ? disabled
-                ? "Stop and clear any emergency before saving."
-                : "Unsaved changes"
-              : "Current profile"}
+          {invalid
+            ? "Choose a different output for each enabled function. Conflicts on " +
+              [...new Set(channels.filter((_, i) => conflicts[i]))]
+                .map((n) => "OUT " + n)
+                .join(", ")
+            : failed
+              ? "Save failed. Check the message above."
+              : dirty
+                ? disabled
+                  ? "Stop and clear any emergency before saving."
+                  : "Unsaved changes"
+                : "Current profile"}
         </span>
       </div>
     </form>

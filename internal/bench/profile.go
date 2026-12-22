@@ -42,6 +42,14 @@ func (m *Monitor) syncProfile(ctx context.Context, db *pgxpool.Pool, o *Observat
 	if p.Validate() != nil {
 		return
 	}
+	// Older launchers ignore unknown fields and could acknowledge the wrong routes.
+	if !o.Control.OutputMapping {
+		for i, f := range p {
+			if f.Channel(i) != i+1 {
+				return
+			}
+		}
+	}
 	key := ProfileID(id, p)
 	if *o.Control.ProfileID == key {
 		return

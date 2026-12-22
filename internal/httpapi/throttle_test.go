@@ -43,7 +43,7 @@ func TestProfileRestart(t *testing.T) {
 	}
 	a, b := create("1"), create("2")
 	p := throttle.DefaultProfile()
-	p[4] = throttle.Function{Label: "Steam", Enabled: true, Pulse: true, PulseMs: 2200}
+	p[4] = throttle.Function{Label: "Steam", Output: 8, Enabled: true, Pulse: true, PulseMs: 2200}
 	body, err := json.Marshal(throttle.Command{Action: "configure", Profile: p, Revision: 1})
 	if err != nil {
 		t.Fatal(err)

@@ -19,6 +19,7 @@ type Cab = {
   control: null | {
     revision: number;
     profileId?: string;
+    outputMapping?: boolean;
     owner: string;
     offered: string;
     state: string;
@@ -320,13 +321,19 @@ function Controls({
                     void send("function", { slot, on: f.pulse || !on })
                   }
                 >
-                  {f.label} · {mask == null ? "—" : on ? "On" : "Off"}
+                  {f.label}
+                  <span className="w-full whitespace-nowrap text-xs font-normal">
+                    OUT {f.output || slot + 1} ·{" "}
+                    {mask == null ? "—" : on ? "On" : "Off"}
+                  </span>
                 </Button>
               );
             })}
           </div>
           <p className="meta">
-            {c.profileId == null
+            {c.profileId == null ||
+            (!c.outputMapping &&
+              cab.profile?.some((f, i) => f.output && f.output !== i + 1))
               ? "Update the simulator for profile support."
               : !synced
                 ? "Waiting for profile sync. Stop the decoder and clear any fault."
