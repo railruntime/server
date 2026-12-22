@@ -7,7 +7,12 @@ export type Segment = {
   b: Point;
   control?: Point;
 };
-export type NamedRoute = { name: string; entries: number[] };
+export type NamedRoute = {
+  name: string;
+  entries: number[];
+  group?: string;
+  allowUnassigned?: boolean;
+};
 export type Drawing = {
   routes?: NamedRoute[];
   signals?: Signal[];

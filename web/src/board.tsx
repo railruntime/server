@@ -156,6 +156,10 @@ export function BoardMap({
     ? d?.routes?.find((r) => r.name === routeName)
     : undefined;
   const settings = route && monitor.routes?.[route.name];
+  const status = route && monitor.interlocking?.[route.name];
+  const locks = Object.entries(monitor.interlocking ?? {})
+    .filter(([, s]) => s.locked)
+    .map(([name]) => name);
   const aligned =
     !!settings &&
     Object.entries(settings).every(
@@ -166,6 +170,7 @@ export function BoardMap({
     d?.turnouts?.find((t) => t.name === picked) ?? d?.turnouts?.[0];
   const name = turnout?.name ?? "";
   const position = monitor.positions?.[name];
+  const owner = monitor.lockedTurnouts.get(name);
   const active = names.includes(filter) || filter === " " ? filter : "";
 
   return (
@@ -181,21 +186,39 @@ export function BoardMap({
             >
               <option value="">Choose a route</option>
               {d.routes.map((r) => (
-                <option key={r.name}>{r.name}</option>
+                <option key={r.name} value={r.name}>
+                  {r.name}
+                  {monitor.interlocking?.[r.name]?.locked ? " · Locked" : ""}
+                </option>
               ))}
             </select>
           </label>
+          {!route && locks.length > 0 && (
+            <strong className="routeSettings">
+              Locked · {locks.join(", ")}
+            </strong>
+          )}
           {route && (
             <>
               <strong role="status">
-                {!settings ? "Unavailable" : aligned ? "Aligned" : "Preview"}
+                {!status
+                  ? "Unavailable"
+                  : status.locked
+                    ? "Locked"
+                    : status.reason
+                      ? "Blocked"
+                      : aligned
+                        ? "Aligned"
+                        : "Preview"}
               </strong>
               {dispatch === "operate" && (
                 <Button
-                  disabled={monitor.busy || !settings || aligned}
-                  onClick={() => void monitor.align(route.name)}
+                  disabled={monitor.busy || !status || !!status.reason}
+                  onClick={() =>
+                    status && void monitor.setLock(route.name, status.locked)
+                  }
                 >
-                  Align route
+                  {status?.locked ? "Release route" : "Align and lock"}
                 </Button>
               )}
               {settings && (
@@ -203,7 +226,16 @@ export function BoardMap({
                   {Object.entries(settings)
                     .map(([key, value]) => key + " · " + value)
                     .join(" / ")}{" "}
-                  · Simulation only, no clearance check
+                  ·{" "}
+                  {route.allowUnassigned
+                    ? "Unassigned track allowed"
+                    : "Full coverage required"}
+                  {route.group && " · Group " + route.group}
+                  {status?.reason && (
+                    <strong className="block" role="status">
+                      {status.reason}
+                    </strong>
+                  )}
                 </div>
               )}
             </>
@@ -230,7 +262,9 @@ export function BoardMap({
                 <Button
                   key={pos}
                   aria-pressed={position === pos}
-                  disabled={monitor.busy || !position || position === pos}
+                  disabled={
+                    monitor.busy || !!owner || !position || position === pos
+                  }
                   onClick={() => void monitor.throwSwitch(name, pos)}
                 >
                   {pos === "normal" ? "Normal" : "Reverse"}
@@ -239,6 +273,9 @@ export function BoardMap({
             </div>
           ) : (
             <strong>{position ?? "Unavailable"}</strong>
+          )}
+          {owner && (
+            <strong className="routeSettings">Locked by {owner}</strong>
           )}
           {monitor.error && <span role="alert">{monitor.error}</span>}
         </div>

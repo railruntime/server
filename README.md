@@ -219,9 +219,13 @@ These simulated readings grant no movement authority. Verify actual occupancy an
 
 1. In **Track layout → Turnouts**, set the positions you want to trace. Select the first segment and choose **Trace A → B** or **Trace B → A**. The path must cross at least one configured turnout.
 2. Enter a route name, choose **End route at**, then **Add route**. You can restore the starting positions before **Save plan**. The path keeps its original direction and track choices. Rename or remove routes in the Plan panel.
-3. In **Dispatcher**, select a route to preview the path and required positions. A dashed blue outline shows the requested path. Operators and admins can choose **Align route** to change all required switches together. A solid blue outline means the switches match. Moving a switch away from the route returns it to preview.
+3. In **Plan → Named routes**, choose an occupancy rule. Full coverage requires every segment to belong to a clear block. **Allow unassigned track** skips segments without a block. Both rules reject occupied and unknown blocks, including incomplete detector coverage. Save the plan.
+4. In **Dispatcher**, select a route. A dashed blue outline previews the path. A solid outline means the switches match. Only **Locked** reserves those simulated switches. Operators and admins can choose **Align and lock** even when the switches already match.
+5. Use **Release route** after the blocks clear. Release leaves the switches in place. A lock stays active if readings change or the browser closes. Any operator or admin can release it when the rule permits. Release all routes before saving plan changes.
 
-Alignment does not check occupancy, reserve track or grant movement authority. The selected preview is local to each browser. Switch positions are shared.
+Routes sharing a segment, block or turnout conflict automatically. For other conflicts such as a diamond crossing, give both routes the same **Conflict group**. The server does not infer conflicts from crossing lines alone.
+
+Locks are shared during a server run. Restarting the server clears locks and detector readings. Simulated interlocking does not govern throttles, control physical hardware or grant movement authority.
 
 ### Simulated signals
 

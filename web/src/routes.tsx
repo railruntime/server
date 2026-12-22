@@ -76,6 +76,9 @@ export function SavedRoutes({
 }) {
   const [index, pick] = useState(0);
   const r = items[index] ?? items[0];
+  function patch(fields: Partial<NamedRoute>) {
+    update(items.map((v) => (v === r ? { ...v, ...fields } : v)));
+  }
   if (!r)
     return (
       <p>To create a route, select a track and trace through a turnout.</p>
@@ -106,13 +109,35 @@ export function SavedRoutes({
         <input
           value={r.name}
           maxLength={48}
-          onChange={(e) =>
-            update(
-              items.map((v) => (v === r ? { ...v, name: e.target.value } : v)),
-            )
-          }
+          onChange={(e) => patch({ name: e.target.value })}
         />
       </label>
+      <label>
+        Conflict group
+        <input
+          placeholder="Optional"
+          maxLength={48}
+          value={r.group ?? ""}
+          onChange={(e) => patch({ group: e.target.value })}
+        />
+      </label>
+      <p>
+        Routes sharing track, blocks or turnouts conflict automatically. Use the
+        same group for other conflicts such as a crossing.
+      </p>
+      <label>
+        Occupancy rule
+        <select
+          value={r.allowUnassigned ? "unassigned" : "full"}
+          onChange={(e) =>
+            patch({ allowUnassigned: e.target.value === "unassigned" })
+          }
+        >
+          <option value="full">Require full coverage</option>
+          <option value="unassigned">Allow unassigned track</option>
+        </select>
+      </label>
+      <p>All assigned blocks must report clear to lock or release.</p>
       <Button
         variant="danger"
         onClick={() => update(items.filter((v) => v !== r))}

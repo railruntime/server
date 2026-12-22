@@ -13,6 +13,8 @@ type Block = {
   uncovered: number;
 };
 type Detection = {
+  interlocking: Record<string, { locked: boolean; reason?: string }>;
+  lockedTurnouts: Record<string, string>;
   routes: Record<string, Record<string, Turnout["position"]>>;
   positions: Record<string, Turnout["position"]>;
   revision: number;
@@ -61,7 +63,7 @@ export function useDetection(revision?: number) {
     void read();
   }, [revision]);
   useChanges(["detection", "plan"], read);
-  async function write(path: string, fields: Record<string, string>) {
+  async function write(path: string, fields: Record<string, string | boolean>) {
     if (!data || busy || failed || data.revision !== revision) return;
     ++seq.current;
     wait(true);
@@ -85,19 +87,20 @@ export function useDetection(revision?: number) {
     }
   }
   const stale = !!data && data.revision !== revision;
-  const blocks =
-    revision === undefined || failed || stale ? [] : (data?.blocks ?? []);
+  const snapshot = revision === undefined || failed || stale ? undefined : data;
+  const blocks = snapshot?.blocks ?? [];
   const readings = new Map(blocks.map((b) => [b.name, b.state]));
   return {
     blocks,
     readings,
-    positions:
-      !failed && !stale && revision !== undefined ? data?.positions : undefined,
+    positions: snapshot?.positions,
+    interlocking: snapshot?.interlocking,
+    lockedTurnouts: new Map(Object.entries(snapshot?.lockedTurnouts ?? {})),
     simulate: (block: string, section: string, state: Indication) =>
       write("layout/detection", { block, section, state }),
-    routes:
-      !failed && !stale && revision !== undefined ? data?.routes : undefined,
-    align: (name: string) => write("layout/route", { name }),
+    routes: snapshot?.routes,
+    setLock: (name: string, release: boolean) =>
+      write("layout/route", { name, release }),
     throwSwitch: (name: string, position: Turnout["position"]) =>
       write("layout/turnout", { name, position }),
     busy,

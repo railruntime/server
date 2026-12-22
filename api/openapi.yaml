@@ -449,7 +449,7 @@ paths:
         default: {$ref: '#/components/responses/Error'}
   /api/layout/route:
     put:
-      summary: Align all turnouts in a saved simulated route as an operator or admin
+      summary: Align and lock or release a simulated route as an operator or admin
       requestBody:
         required: true
         content:
@@ -458,6 +458,7 @@ paths:
               type: object
               required: [revision, version, name]
               properties:
+                release: {type: boolean, default: false, description: Release without changing positions when true}
                 revision: {type: integer, format: int64}
                 version: {type: integer, format: int64}
                 name: {type: string}
@@ -469,7 +470,7 @@ paths:
               schema: {$ref: '#/components/schemas/DetectionResponse'}
         '400': {description: Unknown route}
         '403': {description: Viewer cannot change positions}
-        '409': {description: Plan or simulated state changed}
+        '409': {description: Plan or simulation changed or interlocking prevents the request}
   /api/layout/turnout:
     put:
       summary: Set one simulated turnout as an operator or admin
@@ -493,7 +494,7 @@ paths:
               schema: {$ref: '#/components/schemas/DetectionResponse'}
         '400': {description: Invalid turnout or position}
         '403': {description: Viewer cannot change positions}
-        '409': {description: Plan or simulated state changed}
+        '409': {description: Plan or simulation changed or interlocking prevents the request}
   /api/layout/detection:
     get:
       summary: Read simulated detection as any signed-in user
@@ -577,7 +578,7 @@ paths:
           content:
             application/json:
               schema: {type: integer, format: int64}
-        '409': {description: Stale plan revision or invalid location reference}
+        '409': {description: Stale plan revision, invalid location reference or active route lock}
         default: {$ref: '#/components/responses/Error'}
   /api/layout:
     get:
@@ -1158,8 +1159,21 @@ components:
       enum: [unknown, clear, occupied]
     DetectionResponse:
       type: object
-      required: [revision, version, blocks, positions, routes]
+      required: [revision, version, blocks, positions, routes, interlocking, lockedTurnouts]
       properties:
+        lockedTurnouts:
+          type: object
+          description: Locking route name keyed by turnout name
+          additionalProperties: {type: string}
+        interlocking:
+          type: object
+          description: Current lock and reason preventing lock or release by route name
+          additionalProperties:
+            type: object
+            required: [locked]
+            properties:
+              locked: {type: boolean}
+              reason: {type: string}
         routes:
           type: object
           description: Required turnout positions keyed by route name then turnout name
@@ -1212,6 +1226,8 @@ components:
                 type: object
                 required: [name, entries]
                 properties:
+                  group: {type: string, maxLength: 48, description: Optional case-insensitive conflict group}
+                  allowUnassigned: {type: boolean, default: false, description: Permit track without a block. Assigned blocks must be clear.}
                   name: {type: string, maxLength: 48, minLength: 1}
                   entries:
                     type: array
