@@ -7,6 +7,7 @@ import (
 	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/operations"
 	"github.com/railruntime/server/internal/roster"
+	"slices"
 	"testing"
 )
 
@@ -108,10 +109,12 @@ func TestFreight(t *testing.T) {
 	}
 	activeBoard := board()
 	owned := activeBoard.Orders[0]
-	if len(activeBoard.Crew) != 2 || activeBoard.Crew[1] != owned.Owner {
+	crew := activeBoard.Crew
+	// PostgreSQL collation determines where @system appears.
+	if len(crew) != 2 || !slices.Contains(crew, "@system") || !slices.Contains(crew, owned.Owner) {
 		t.Fatal(activeBoard.Crew, owned)
 	}
-	if owned.Owner == "" || owned.ClaimID == 0 {
+	if (owned.Owner != "sam" && owned.Owner != "casey") || owned.ClaimID == 0 {
 		t.Fatal(owned)
 	}
 	dispatch("cancel", owned.ID, 409)
