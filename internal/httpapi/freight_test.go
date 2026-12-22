@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/railruntime/server/internal/economy"
 	"github.com/railruntime/server/internal/layout"
+	"github.com/railruntime/server/internal/operations"
 	"github.com/railruntime/server/internal/roster"
 	"testing"
 )
@@ -111,6 +112,7 @@ func TestFreight(t *testing.T) {
 	if state().Stocks[0].Quantity != 30 || board().Orders[0].Stage != "loaded" {
 		t.Fatal(state())
 	}
+	check(t, h, "operating-sessions", `{"action":"start","name":"Dropoff"}`, 200)
 	move(b, 1, 201)
 	dispatch("unload", id, 200)
 	dispatch("deliver", id, 400)
@@ -119,6 +121,11 @@ func TestFreight(t *testing.T) {
 		t.Fatal("credited before confirmation")
 	}
 	dispatch("deliver", id, 200)
+	check(t, h, "operating-sessions", `{"action":"end","id":1}`, 200)
+	report := parse[operations.Report](t, check(t, h, "operating-sessions/1", "", 200))
+	if report.Minutes != 10 || report.Moves != 1 || report.Deliveries != 1 || len(report.Receipts) != 1 || report.Receipts[0].Destination != "Plant" {
+		t.Fatal(report)
+	}
 	dispatch("deliver", id, 400)
 	if len(board().Receipts) != 1 || len(board().Orders) != 0 || state().Stocks[1].Quantity != 90 {
 		t.Fatal(board(), state())

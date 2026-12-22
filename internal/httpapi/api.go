@@ -10,6 +10,7 @@ import (
 
 	"github.com/railruntime/server/internal/economy"
 	"github.com/railruntime/server/internal/layout"
+	"github.com/railruntime/server/internal/operations"
 	"github.com/railruntime/server/internal/roster"
 )
 
@@ -74,6 +75,7 @@ func routes(s roster.Store, assets http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	layoutRoutes(mux, layout.Store{DB: s.DB})
 	maintenanceRoutes(mux, s)
+	operatingRoutes(mux, operations.Store{DB: s.DB})
 	sim := economy.Store{DB: s.DB}
 	mux.HandleFunc("GET /api/freight", func(w http.ResponseWriter, r *http.Request) {
 		board, err := sim.Freight(r.Context())

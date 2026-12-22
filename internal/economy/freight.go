@@ -190,10 +190,10 @@ func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) 
 				return err
 			}
 			_, e = tx.Exec(ctx, `WITH done AS (DELETE FROM freight WHERE id=$1 RETURNING *)
- INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at)
- SELECT f.id,concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,s.simulated_at
+ INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at,equipment_id,recorded_by)
+ SELECT f.id,concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,s.simulated_at,e.id,$2
  FROM done f JOIN equipment e ON e.id=f.car_id JOIN commodity c ON c.id=f.commodity_id
- JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer CROSS JOIN simulation s`, d.ID)
+ JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer CROSS JOIN simulation s`, d.ID, activity.Actor(ctx))
 		default:
 			return Invalid("Check the assignment stage, recorded location and remaining handling time.")
 		}

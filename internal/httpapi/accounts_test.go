@@ -49,6 +49,8 @@ func TestAccounts(t *testing.T) {
 	call(a, "GET", "roster", "", 200)
 	call(a, "GET", "accounts", "", 403)
 	call(a, "GET", "activity", "", 403)
+	call(a, "POST", "operating-sessions", `{"action":"start","name":"Viewer"}`, 403)
+	call(a, "GET", "operating-sessions", "", 200)
 	call(nil, "GET", "activity", "", 401)
 	call(a, "POST", "equipment", "{}", 403)
 	call(a, "PUT", "economy/inventory", "{}", 403)

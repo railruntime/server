@@ -41,4 +41,7 @@ var activity string
 //go:embed 013_maintenance.sql
 var maintenance string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance
+//go:embed 014_operating_sessions.sql
+var sessions string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions
