@@ -1173,6 +1173,16 @@ components:
             required: [locked]
             properties:
               locked: {type: boolean}
+              progress:
+                type: object
+                description: Automatic release during the current lock or the most recent automatic completion
+                required: [entered, cleared, total, released]
+                properties:
+                  entered: {type: integer, minimum: 0}
+                  cleared: {type: integer, minimum: 0}
+                  total: {type: integer, minimum: 2}
+                  released: {type: boolean}
+                  fault: {type: string, description: Automatic release disabled until manual release}
               reason: {type: string}
         routes:
           type: object
@@ -1227,6 +1237,10 @@ components:
                 required: [name, entries]
                 properties:
                   group: {type: string, maxLength: 48, description: Optional case-insensitive conflict group}
+                  releaseMode:
+                    type: string
+                    enum: [sequence, overlap]
+                    description: Omit for manual release. Automatic release requires full coverage and at least two distinct ordered sections.
                   allowUnassigned: {type: boolean, default: false, description: Permit track without a block. Assigned blocks must be clear.}
                   name: {type: string, maxLength: 48, minLength: 1}
                   entries:

@@ -12,7 +12,25 @@ export type NamedRoute = {
   entries: number[];
   group?: string;
   allowUnassigned?: boolean;
+  releaseMode?: "sequence" | "overlap";
 };
+export function routeSequence(route: NamedRoute, segments: Segment[]) {
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  let previous = "";
+  for (const entry of route.entries) {
+    const { block, section } = segments[Math.floor(entry / 2)];
+    if (!block || !section) return [];
+    const key = JSON.stringify([block, section]);
+    if (key === previous) continue;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    labels.push(block + " / " + section);
+    previous = key;
+  }
+  return labels;
+}
+
 export type Drawing = {
   routes?: NamedRoute[];
   signals?: Signal[];

@@ -913,10 +913,7 @@ function Editor({
                   </Button>
                 </div>
               )}
-              <SavedRoutes
-                items={d.routes ?? []}
-                update={(routes) => patch({ routes })}
-              />
+              <SavedRoutes drawing={d} update={(routes) => patch({ routes })} />
               <Dimensions
                 key={[d.width, d.height, d.grid].join()}
                 d={d}

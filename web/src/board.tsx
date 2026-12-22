@@ -3,7 +3,7 @@ import { Maximize2, X, Scan, Minus, Plus } from "lucide-react";
 import { colors, useDetection } from "./blocks";
 import { PlanScene } from "./planScene";
 import { request } from "./request";
-import type { Plan } from "./geometry";
+import { routeSequence, type Plan } from "./geometry";
 import { useChanges } from "./live";
 import "./schematic.css";
 
@@ -160,6 +160,9 @@ export function BoardMap({
   const locks = Object.entries(monitor.interlocking ?? {})
     .filter(([, s]) => s.locked)
     .map(([name]) => name);
+  const progress = status?.progress;
+  const sequence =
+    route?.releaseMode && d ? routeSequence(route, d.segments) : [];
   const aligned =
     !!settings &&
     Object.entries(settings).every(
@@ -231,6 +234,32 @@ export function BoardMap({
                     ? "Unassigned track allowed"
                     : "Full coverage required"}
                   {route.group && " · Group " + route.group}
+                  {route.releaseMode && (
+                    <div role="status">
+                      {progress?.released ? (
+                        "Last lock released automatically."
+                      ) : progress?.fault ? (
+                        <strong>
+                          {progress.fault} Release manually when clear.
+                        </strong>
+                      ) : (
+                        <>
+                          Automatic release ·{" "}
+                          {route.releaseMode === "overlap"
+                            ? "Overlap required"
+                            : "In order"}
+                          {progress && (
+                            <>
+                              {" "}
+                              · Entered {progress.entered}/{progress.total} ·
+                              Cleared {progress.cleared}/{progress.total}
+                            </>
+                          )}
+                          <div>{sequence.join(" → ")}</div>
+                        </>
+                      )}
+                    </div>
+                  )}
                   {status?.reason && (
                     <strong className="block" role="status">
                       {status.reason}

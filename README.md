@@ -221,11 +221,22 @@ These simulated readings grant no movement authority. Verify actual occupancy an
 2. Enter a route name, choose **End route at**, then **Add route**. You can restore the starting positions before **Save plan**. The path keeps its original direction and track choices. Rename or remove routes in the Plan panel.
 3. In **Plan → Named routes**, choose an occupancy rule. Full coverage requires every segment to belong to a clear block. **Allow unassigned track** skips segments without a block. Both rules reject occupied and unknown blocks, including incomplete detector coverage. Save the plan.
 4. In **Dispatcher**, select a route. A dashed blue outline previews the path. A solid outline means the switches match. Only **Locked** reserves those simulated switches. Operators and admins can choose **Align and lock** even when the switches already match.
-5. Use **Release route** after the blocks clear. Release leaves the switches in place. A lock stays active if readings change or the browser closes. Any operator or admin can release it when the rule permits. Release all routes before saving plan changes.
+5. Use **Release route** after the blocks clear. Release leaves the switches in place. Closing the browser leaves the lock active. Any operator or admin can release it when the rule permits. Release all routes before saving plan changes.
 
 Routes sharing a segment, block or turnout conflict automatically. For other conflicts such as a diamond crossing, give both routes the same **Conflict group**. The server does not infer conflicts from crossing lines alone.
 
 Locks are shared during a server run. Restarting the server clears locks and detector readings. Simulated interlocking does not govern throttles, control physical hardware or grant movement authority.
+
+### Automatic route release
+
+Under **Track layout → Plan → Named routes**, choose **Route release** for each saved path. Manual is the default. Automatic modes require full coverage and at least two distinct sections. Assign sections in **Blocks**. The editor lists them in the direction of the trace and combines adjacent segments with the same detector. Returning to an earlier section is ambiguous and prevents automatic release.
+
+- **Automatic · in order** accepts gaps. For example, occupy West, clear West, occupy East, then clear East.
+- **Automatic · overlap** requires the next section to become occupied before the current section clears. Occupy West, occupy East, clear West, then clear East.
+
+After locking the route, change simulated readings in **Blocks** and follow progress in Dispatcher. All sections must enter and clear in order and every route block must be clear. A missing overlap, an unknown reading or an unexpected transition in a route block disables automatic release for that lock cycle. Once clear, use **Release route** manually. Lock again to start a new sequence.
+
+These readings cannot identify a train or prove it traversed the route.
 
 ### Simulated signals
 

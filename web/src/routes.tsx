@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { ports, type Drawing, type NamedRoute } from "./geometry";
+import {
+  routeSequence,
+  ports,
+  type Drawing,
+  type NamedRoute,
+} from "./geometry";
 import { trackName, type Trace } from "./turnouts";
 import { Button } from "./ui";
 
@@ -68,12 +73,13 @@ export function RouteBuilder({
 }
 
 export function SavedRoutes({
-  items,
+  drawing,
   update,
 }: {
-  items: NamedRoute[];
+  drawing: Drawing;
   update: (items: NamedRoute[]) => void;
 }) {
+  const items = drawing.routes ?? [];
   const [index, pick] = useState(0);
   const r = items[index] ?? items[0];
   function patch(fields: Partial<NamedRoute>) {
@@ -83,6 +89,8 @@ export function SavedRoutes({
     return (
       <p>To create a route, select a track and trace through a turnout.</p>
     );
+  const sequence = routeSequence(r, drawing.segments);
+  const eligible = sequence.length >= 2 && !r.allowUnassigned;
   return (
     <>
       <h2>Named routes</h2>
@@ -128,6 +136,7 @@ export function SavedRoutes({
       <label>
         Occupancy rule
         <select
+          disabled={!!r.releaseMode}
           value={r.allowUnassigned ? "unassigned" : "full"}
           onChange={(e) =>
             patch({ allowUnassigned: e.target.value === "unassigned" })
@@ -138,6 +147,49 @@ export function SavedRoutes({
         </select>
       </label>
       <p>All assigned blocks must report clear to lock or release.</p>
+      <label>
+        Route release
+        <select
+          value={r.releaseMode ?? "manual"}
+          onChange={(e) =>
+            patch({
+              releaseMode:
+                e.target.value === "manual"
+                  ? undefined
+                  : e.target.value === "overlap"
+                    ? "overlap"
+                    : "sequence",
+            })
+          }
+        >
+          <option value="manual">Manual</option>
+          <option disabled={!eligible} value="sequence">
+            Automatic · in order
+          </option>
+          <option disabled={!eligible} value="overlap">
+            Automatic · overlap
+          </option>
+        </select>
+      </label>
+      {!eligible ? (
+        <p role={r.releaseMode ? "alert" : undefined}>
+          Automatic release requires full coverage and at least two sections
+          with no return to a previous section.
+        </p>
+      ) : (
+        <>
+          <p className="wrap-anywhere">{sequence.join(" → ")}</p>
+          {r.releaseMode && (
+            <p>
+              Sections must become occupied and clear in order.{" "}
+              {r.releaseMode === "overlap"
+                ? "Each next section must be occupied before the previous one clears."
+                : "Gaps between sections are allowed."}{" "}
+              A fault requires manual release.
+            </p>
+          )}
+        </>
+      )}
       <Button
         variant="danger"
         onClick={() => update(items.filter((v) => v !== r))}

@@ -13,7 +13,20 @@ type Block = {
   uncovered: number;
 };
 type Detection = {
-  interlocking: Record<string, { locked: boolean; reason?: string }>;
+  interlocking: Record<
+    string,
+    {
+      locked: boolean;
+      reason?: string;
+      progress?: {
+        entered: number;
+        cleared: number;
+        total: number;
+        fault?: string;
+        released: boolean;
+      };
+    }
+  >;
   lockedTurnouts: Record<string, string>;
   routes: Record<string, Record<string, Turnout["position"]>>;
   positions: Record<string, Turnout["position"]>;

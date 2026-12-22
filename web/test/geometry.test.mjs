@@ -82,3 +82,12 @@ test("named paths retain travel direction across splits and deletion",async()=>{
  assert.deepEqual(removeSegment(split,1).routes,[])
  assert.deepEqual(removeSegment({...split,routes:[{name:"Other",entries:[4]}]},0).routes[0].entries,[2])
 })
+
+test("route release preview follows travel direction and groups adjacent sections",async()=>{
+ const {routeSequence}=await import("../src/geometry.ts")
+ const segments=[{block:"A",section:"1"},{block:"A",section:"1"},{block:"B",section:"1"},{}]
+ const preview=entries=>routeSequence({entries},segments)
+ assert.deepEqual(preview([5,3,1]),["B / 1","A / 1"])
+ assert.deepEqual(preview([0,4,2]),[])
+ assert.deepEqual(preview([0,4,6]),[])
+})
