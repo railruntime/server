@@ -3,16 +3,18 @@ export async function request<T>(
   body?: object,
   method = "POST",
   headers?: Record<string, string>,
+  signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch(
     "/api/" + path,
     body
       ? {
           method,
+          signal,
           headers: { ...headers, "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }
-      : { headers },
+      : { headers, signal },
   );
   if (response.status === 401 && (path !== "session" || !body))
     window.dispatchEvent(new Event("signed-out"));

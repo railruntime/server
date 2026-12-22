@@ -101,6 +101,12 @@ A visible driver renews every two seconds. A six-second wall-clock lease expires
 
 Cab Mode is a modal view within the existing throttle component. Selection, controller ID, lease renewal, draft target and command handling stay in the parent. The browser can decline native fullscreen without disabling the viewport-sized dialog. The dial displays server snapshots and never runs a separate speed simulation.
 
+## Live operations
+
+A signed-in GET to `/api/throttle/live` copies one frame under the simulator mutex. It never creates a cab, renews control or queries the database. The server timer advances motion and expires leases. Active groups include projected members in roster order. Idle groups appear only for faults. The browser matches these process-local readings to the current roster and consist list, ignoring deleted IDs and suppressing duplicate member rows. Roster and simulator updates are separate reads.
+
+Throttle and railroad notifications trigger refreshes. A visible monitor also reconciles every five seconds. Concurrent requests coalesce to one pending refresh, and failed reads retain the last successful frame with a warning. Browser connectivity is separate from simulated link status.
+
 ## Simulated consist control
 
 The consist record keeps facing and trim keyed by equipment UUID. Unspecified members face front with zero trim. The throttle reads ordered locomotive members from PostgreSQL, skipping cars. It checks availability and claims every member under the simulator mutex. Each member points to the group cab while claimed. Individual reads project the group state, and individual drive commands are rejected. Emergency stop from a member reaches the group without a database lookup. Group functions use only the first locomotive's profile.

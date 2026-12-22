@@ -1,3 +1,4 @@
+import { LiveOperations } from "./liveOperations";
 import { Throttle } from "./throttle";
 import { useChanges, useConnection } from "./live";
 import { Button, PageHeading } from "./ui";
@@ -550,6 +551,13 @@ function App() {
             {needsLayout && layoutError && <p role="alert">{layoutError}</p>}
             {needsLayout && !layout && !layoutError && page !== "Roster" && (
               <section>Loading layout…</section>
+            )}
+            {page === "Live operations" && layout && (
+              <LiveOperations
+                equipment={data.equipment}
+                consists={layout.consists}
+                connection={connection}
+              />
             )}
             {page === "Throttle" && identity && (
               <Throttle

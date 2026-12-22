@@ -1,0 +1,156 @@
+.monitor {
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.monitorCounts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #d9e2e1;
+}
+.monitorCounts > div {
+  font-size: 14px;
+}
+.monitorCounts strong {
+  display: block;
+  font-size: 30px;
+  line-height: 1.25;
+}
+.monitor label {
+  max-width: 100%;
+}
+.monitor input,
+.monitor select {
+  display: block;
+  width: 100%;
+}
+.monitorLine {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.5fr) minmax(0, 1fr) minmax(125px, 1.1fr)
+    95px 108px;
+  gap: 18px;
+  align-items: center;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  padding: 15px 0;
+}
+.monitorHeader {
+  font-size: 12px;
+  color: #506469;
+  font-weight: 600;
+  padding-block: 8px;
+}
+.monitorRow {
+  border-top: 1px solid #d9e2e1;
+}
+.monitorName,
+.monitorDirection,
+.monitorFault span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.monitorName svg {
+  flex: none;
+  color: #64787a;
+}
+.monitorName small {
+  color: #4a6066;
+  display: block;
+  margin-top: 4px;
+}
+.monitorSpeed progress {
+  width: 100%;
+  display: block;
+  margin-top: 6px;
+}
+.monitorSpeed span,
+.monitorOperator,
+.monitorIdle {
+  color: #4a6066;
+}
+.monitorIdle {
+  grid-column: 3/5;
+}
+.monitorLink {
+  font-size: 13px;
+}
+.monitorFault {
+  color: #ad3025;
+  font-weight: 600;
+}
+.monitorUnit {
+  background: #f4f7f6;
+  padding-block: 10px;
+  font-size: 13px;
+}
+.monitorUnit > span:first-child {
+  grid-column: 1/3;
+  padding-left: 25px;
+}
+@container (max-width:730px) {
+  .monitorHeader {
+    display: none;
+  }
+  .monitorLine {
+    grid-template-columns: minmax(0, 1fr) 100px;
+    gap: 10px 16px;
+  }
+  .monitorName,
+  .monitorUnit > span:first-child,
+  .monitorIdle,
+  .monitorOperator {
+    grid-column: 1;
+  }
+  .monitorOperator {
+    font-size: 13px;
+  }
+  .monitorOperator::before {
+    content: "Operator · ";
+  }
+  .monitorLine > .monitorLink,
+  .monitorLine > .monitorFault {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .monitorSpeed {
+    grid-column: 1;
+  }
+  .monitorDirection {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .monitorUnit > span:first-child {
+    grid-column: 1/-1;
+    padding-left: 0;
+    font-weight: 600;
+  }
+  .monitorUnit {
+    padding-inline: 8px;
+  }
+}
+@container (max-width:480px) {
+  .monitorCounts {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .monitorLine {
+    gap: 10px 6px;
+    grid-template-columns: minmax(0, 1fr) 86px;
+  }
+  .monitorSpeed,
+  .monitorDirection {
+    font-size: 12px;
+  }
+  .monitorOperator {
+    grid-column: 1/-1;
+  }
+  .monitorSpeed > div {
+    flex-wrap: wrap;
+  }
+  .monitorName svg {
+    display: none;
+  }
+}

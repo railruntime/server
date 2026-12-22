@@ -39,6 +39,28 @@ paths:
                     subject: {type: string}
         '403': {description: Administrator required}
         default: {$ref: '#/components/responses/Error'}
+  /api/throttle/live:
+    get:
+      summary: Read the latest simulator frame without taking or renewing control
+      responses:
+        '200':
+          description: Map by locomotive UUID or consist-prefixed UUID. Active groups contain member readings. Idle groups appear only for faults.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+                  required: [owner, connected, emergency, speed, target, reverse]
+                  properties:
+                    owner: {type: string, description: Empty when unassigned}
+                    connected: {type: boolean}
+                    emergency: {type: boolean}
+                    speed: {type: integer, minimum: 0, maximum: 100}
+                    target: {type: integer, minimum: 0, maximum: 100}
+                    reverse: {type: boolean}
+                    units: {$ref: '#/components/schemas/Throttle/properties/units'}
+        default: {$ref: '#/components/responses/Error'}
   /api/throttle:
     parameters:
       - {in: query, name: id, required: true, schema: {type: string}, description: "In-service locomotive UUID or consist:<UUID> for a saved consist"}

@@ -43,6 +43,15 @@ Expand **Equipment details & photo** to add optional reporting marks, manufactur
 
 Attach one JPEG or PNG per item (5 MiB and 16 megapixels maximum). Select a thumbnail to see the full image. Edit to replace or remove it. PostgreSQL stores the original file including its metadata. Deleting the equipment also removes its photo.
 
+## Live operations
+
+Open **Operations → Live operations** or bookmark `/#/live-operations`. All signed-in users can monitor simulated throttles. When driving, keep the controlling throttle visible in another window or on another device. A hidden throttle stops renewing its lease. Monitoring never renews a lease.
+
+- **Active** shows throttles held by operators, including those stopped. The totals count each active consist once and each operator username once. Moving counts controlled throttles with nonzero simulated speed.
+- **Faults** shows latched emergency stops and simulated link loss. Reconnect or reset from Throttle. A refresh warning means the browser may be showing older readings.
+- **All** includes idle locomotives. **Not opened** means the server has no simulator reading for that locomotive since startup. Connected refers to the virtual link only.
+- Search by operator, consist or locomotive. A member match shows the entire active consist, including the adjusted speed and direction of each engine.
+
 ## Dispatcher
 
 Open **Operations → Dispatcher** or bookmark `/#/dispatcher`. All signed-in users can inspect the saved schematic, the session crew and open freight work. **Focus mode** hides navigation until you exit or press Escape. Use **Fit** to bring the whole layout back into view.
@@ -80,7 +89,7 @@ Sign in as **admin** using the existing `RAILRUNTIME_PASSWORD`. Create the railr
 
 | Role | Access |
 | --- | --- |
-| Viewer | Read railroad data, including photos, through the API. The browser shows Overview, Dispatcher, the full-screen board, Sessions and movement history. |
+| Viewer | Read railroad data, including photos, through the API. The browser shows Overview, Dispatcher, Live operations, the read-only throttle, the full-screen board, Sessions and movement history. |
 | Operator | Also create, edit and delete equipment, consists, locations and industries, record moves and manage operating sessions, freight, inventory and simulation time. |
 | Admin | Also create the railroad, edit its name and defaults, manage accounts and inspect the activity log. |
 
