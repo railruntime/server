@@ -27,7 +27,7 @@ import "./style.css";
 import { request } from "./request";
 import { LayoutEditor, type Layout } from "./layout";
 import "./layout.css";
-import { Freight } from "./freight";
+import { Freight, type WorkFilter } from "./freight";
 import { Economy } from "./economy";
 import { Industries } from "./industries";
 import { Consists } from "./consists";
@@ -207,6 +207,7 @@ function App() {
   const [saving, setSaving] = useState(false);
   const [editor, setEditor] = useState<"new" | Equipment>();
   const editing = editor === "new" ? undefined : editor;
+  const [workFilter, setWorkFilter] = useState<WorkFilter>("all");
   const [serviceID, setServiceID] = useState("");
   const [serviceFilter, setServiceFilter] = useState("");
   const serviceItem = data?.equipment.find((e) => e.id === serviceID);
@@ -231,6 +232,7 @@ function App() {
     function reset() {
       setData(undefined);
       setLogin(true);
+      setWorkFilter("all");
       setServiceID("");
       setIdentity(undefined);
       setEditor(undefined);
@@ -574,8 +576,11 @@ function App() {
                 equipment={data.equipment}
               />
             )}
-            {page === "Freight" && layout && (
+            {page === "Freight" && layout && identity && (
               <Freight
+                identity={identity}
+                filter={workFilter}
+                setFilter={setWorkFilter}
                 defaults={railroad}
                 equipment={data.equipment}
                 layout={layout}

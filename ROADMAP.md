@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Claim and hand off switching jobs, follow pickup and delivery steps and review crew work by session.
 - [x] Start, join and close a shared operating session and review elapsed time, crew, equipment, moves and deliveries.
 - [x] Record inspections, repairs and service history. Filter due and out-of-service equipment and exclude unavailable stock from new assignments.
 - [x] Search saved changes by actor, action or subject and filter by area from the admin Activity screen.

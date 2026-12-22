@@ -26,6 +26,14 @@ type EventRow = {
   actor: string;
 };
 type Report = Session & {
+  jobs: {
+    orderId: number;
+    car: string;
+    actor: string;
+    origin: string;
+    destination: string;
+    outcome: string;
+  }[];
   crew: string[];
   equipment: { id: string; label: string }[];
   movements: EventRow[];
@@ -127,6 +135,29 @@ function Summary({ report: r, asOf }: { report: Report; asOf: number }) {
           rows={r.receipts}
         />
       </div>
+      {r.jobs.length > 0 && (
+        <div className="mt-4">
+          <h3>Switching assignments</h3>
+          {r.jobs.map((j, i) => (
+            <div
+              key={i}
+              className="flex flex-wrap items-baseline justify-between gap-2 border-0 border-t border-solid border-slate-200 py-3 text-sm"
+            >
+              <div>
+                <strong>
+                  #{j.orderId} · {j.car}
+                </strong>
+                <div>
+                  {j.origin} → {j.destination}
+                </div>
+              </div>
+              <span>
+                {j.actor} · {j.outcome}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -193,7 +224,7 @@ export function Sessions({ identity, equipment }: Props) {
       !window.confirm(
         "End " +
           active?.name +
-          " for everyone? The simulation clock will keep its current setting.",
+          " for everyone? Unfinished claims will be released. Freight progress and clock settings will be kept.",
       )
     )
       return;
@@ -326,8 +357,8 @@ export function Sessions({ identity, equipment }: Props) {
           {!viewer && !report.ended && active?.id === report.id && (
             <>
               <div className="meta mt-4">
-                Moves and confirmed deliveries add their operators and equipment
-                automatically.
+                <a href="#/freight">Open switching list</a> · Claims, moves and
+                deliveries add crew and equipment automatically.
               </div>
               {available.length > 0 && (
                 <form

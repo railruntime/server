@@ -127,6 +127,12 @@ A capacity represents compatibility between a specific car and commodity. The pl
 
 Generation and transfers serialize on the simulation row. Automatic planning defaults off. A monotonically increasing count of simulated minutes drives handling deadlines independently of calendar edits. The operator starts loading, confirms the load to debit the supplier, records movement, starts unloading and confirms delivery to credit the customer. Transactions couple each balance update to its stage change. Delivery archives a receipt and releases the car. A handling car blocks recorded moves for its entire consist. No freight action commands hardware.
 
+## Crew switching assignments
+
+Migration 015 keeps a separate claim history with a partial unique index for one active claim per order. Each claim snapshots the operator, car and industry names. The session report retains these after orders close or equipment is removed. The server derives the claimant from the authenticated request and checks the current operating session ID. Advancing, cancelling or releasing claimed work requires its claim ID, so a stale browser cannot act on a replacement claim.
+
+Claim changes serialize on the simulation row with freight transfers and operating session boundaries. Confirming delivery or cancelling closes the claim in the same transaction. Ending a session marks open claims unfinished without changing the orders. Released orders keep their stage and deadlines. A claim provides no physical movement authority. The six switching steps are derived from the existing freight stage and recorded position.
+
 ## Backup and recovery
 
 A host-side Bash command runs PostgreSQL tools inside the Compose database container or against a native cluster. Database creation and archive execution stay outside the HTTP service. PostgreSQL custom archives capture a consistent online snapshot including schema, data, identity sequences and triggers. This avoids maintaining a second serialization format for each domain.

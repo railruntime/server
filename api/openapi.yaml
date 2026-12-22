@@ -143,6 +143,17 @@ paths:
                   - type: object
                     properties:
                       crew: {type: array, items: {type: string}}
+                      jobs:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            orderId: {type: integer, format: int64}
+                            actor: {type: string}
+                            car: {type: string}
+                            origin: {type: string}
+                            destination: {type: string}
+                            outcome: {type: string, enum: [active, released, delivered, cancelled, unfinished]}
                       equipment:
                         type: array
                         items:
@@ -780,6 +791,8 @@ paths:
                 type: object
                 properties:
                   auto: {type: boolean}
+                  sessionId: {type: integer, format: int64, description: Active operating session or zero}
+                  sessionName: {type: string}
                   capacities: {type: array, items: {$ref: '#/components/schemas/CarCapacity'}}
                   orders: {type: array, items: {$ref: '#/components/schemas/FreightOrder'}}
                   receipts:
@@ -795,7 +808,7 @@ paths:
                         date: {type: string}
         default: {$ref: '#/components/responses/Error'}
     post:
-      summary: Generate assignments, toggle automatic planning or advance an order
+      summary: Generate, claim, release or advance orders and configure planning
       requestBody:
         required: true
         content:
@@ -804,9 +817,12 @@ paths:
               type: object
               required: [action]
               properties:
-                action: {type: string, enum: [generate, enable, disable, load, depart, unload, deliver, cancel]}
+                action: {type: string, enum: [generate, enable, disable, claim, release, load, depart, unload, deliver, cancel]}
                 id: {type: integer, format: int64, description: Order ID for order-specific actions}
+                sessionId: {type: integer, format: int64, description: Current operating session ID required for claim}
+                claimId: {type: integer, format: int64, description: Current claim ID required to release or act on claimed orders}
       responses:
+        '409': {description: Invalid claim or session ownership. Refresh freight before retrying.}
         '200':
           description: Success
           content:
@@ -859,6 +875,8 @@ components:
     FreightOrder:
       type: object
       properties:
+        claimId: {type: integer, format: int64, description: Zero if unclaimed}
+        owner: {type: string, description: Claimant username or empty if unclaimed}
         id: {type: integer, format: int64}
         carId: {type: string, format: uuid}
         cargo: {type: string}

@@ -175,6 +175,7 @@ export function Overview({
               {o.supplier} → {o.customer}
               <b>
                 {o.stage}
+                {o.owner && " · " + o.owner}
                 {o.remaining > 0
                   ? " · " + o.remaining + " simulated min left"
                   : ["loading", "unloading"].includes(o.stage)

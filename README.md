@@ -181,6 +181,14 @@ While running, the clock continues after the browser closes. Pause at the end of
 
 Pause before editing inventory. Leave **Set stock** blank to keep the exact balance. Disable an inventory to preserve its settings without processing it. To remove an industry link or change a commodity's unit, first remove the affected inventories. Removal permanently discards those balances and settings. No simulation setting affects hardware controls.
 
+## Crew switching lists
+
+During an active operating session, open **Freight** and select **Claim job** beside an unclaimed order. Claiming adds you and the car to the session. **My jobs** filters the board to your open claims. **Unclaimed** shows work available for pickup. The highlighted step follows the recorded car location, handling time and order stage. Check the actual track before moving equipment.
+
+Only the claimant can advance or cancel a claimed order. The claimant or admin can **Release job** for a handoff. This preserves the load, handling deadline and reservations. If someone signs out or loses access, admin can release their jobs. Claims coordinate freight work only. Other operators can still record manual car and consist positions.
+
+**Sessions → Switching assignments** shows who claimed each order and whether it is active, released, cancelled, delivered or unfinished. A handoff creates separate entries for each claim. Ending a session releases unfinished claims and keeps the freight orders available. Solo operation can continue without claims or a session.
+
 ## Dispatch a carload
 
 1. Create a hopper and set up the mine and power plant example above at different locations. In **Freight**, select the hopper and Coal. Enter 70 tons, 15 loading minutes and 10 unloading minutes. Each car can have separate capacities for different commodities.
