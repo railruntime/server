@@ -3,10 +3,9 @@ package throttle
 
 import (
 	"errors"
-	"strings"
+
 	"sync"
 	"time"
-	"unicode/utf8"
 )
 
 type Controller struct {
@@ -25,29 +24,35 @@ func (c Controller) active(now time.Time) bool {
 }
 
 type Command struct {
-	Action   string `json:"action"`
-	Revision uint64 `json:"revision"`
-	Speed    *int   `json:"speed,omitempty"`
-	Label    string `json:"label,omitempty"`
+	Profile  Profile             `json:"profile,omitempty"`
+	Save     func(Profile) error `json:"-"`
+	Action   string              `json:"action"`
+	Revision uint64              `json:"revision"`
+	Speed    *int                `json:"speed,omitempty"`
+	Label    string              `json:"label,omitempty"`
 }
 type State struct {
-	Revision  uint64 `json:"revision"`
-	Owner     string `json:"owner"`
-	Mine      bool   `json:"mine"`
-	Connected bool   `json:"connected"`
-	Emergency bool   `json:"emergency"`
-	Speed     int    `json:"speed"`
-	Reverse   bool   `json:"reverse"`
-	Light     bool   `json:"light"`
-	Bell      bool   `json:"bell"`
-	Whistle   bool   `json:"whistle"`
-	Aux       bool   `json:"aux"`
-	Label     string `json:"label"`
+	Profile   Profile            `json:"profile"`
+	Active    [len(actions)]bool `json:"active"`
+	Revision  uint64             `json:"revision"`
+	Owner     string             `json:"owner"`
+	Mine      bool               `json:"mine"`
+	Connected bool               `json:"connected"`
+	Emergency bool               `json:"emergency"`
+	Speed     int                `json:"speed"`
+	Reverse   bool               `json:"reverse"`
+	Light     bool               `json:"light"`
+	Bell      bool               `json:"bell"`
+	Whistle   bool               `json:"whistle"`
+	Aux       bool               `json:"aux"`
+	Label     string             `json:"label"`
 }
 type cab struct {
 	State
-	driver            Controller
-	deadline, silence time.Time
+	driver   Controller
+	deadline time.Time
+	until    [len(actions)]time.Time
+	saving   bool
 }
 type Simulator struct {
 	mu   sync.Mutex
@@ -56,7 +61,8 @@ type Simulator struct {
 
 func (c *cab) stop() {
 	c.Speed = 0
-	c.Light, c.Bell, c.Whistle, c.Aux = false, false, false, false
+	clear(c.Active[:])
+	clear(c.until[:])
 }
 func (c *cab) release() {
 	c.stop()
@@ -67,9 +73,13 @@ func (c *cab) expire(now time.Time) {
 	if c.Owner != "" && (!now.Before(c.deadline) || !c.driver.active(now)) {
 		c.release()
 		c.Revision++
-	} else if c.Whistle && !now.Before(c.silence) {
-		c.Whistle = false
-		c.Revision++
+	}
+	for i, t := range c.until {
+		if !t.IsZero() && !now.Before(t) {
+			c.Active[i] = false
+			c.until[i] = time.Time{}
+			c.Revision++
+		}
 	}
 }
 func (s *Simulator) Tick() bool {
@@ -90,7 +100,7 @@ var denied = errors.New("Control unavailable. Check the link and current operato
 
 // Apply linearizes commands and lease expiry. A nil command reads a snapshot.
 // Emergency stops can reach existing cabs even during a database outage.
-func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bool) (State, bool, error) {
+func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bool, initial Profile) (State, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
@@ -102,7 +112,10 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 		if s.cabs == nil {
 			s.cabs = make(map[string]*cab)
 		}
-		c = &cab{State: State{Connected: true, Label: "Cab light"}}
+		if initial == nil {
+			initial = DefaultProfile()
+		}
+		c = &cab{State: State{Connected: true, Profile: initial}}
 		s.cabs[id] = c
 	}
 	before := c.Revision
@@ -120,13 +133,16 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 		}
 		err = unavailable
 	case cmd != nil:
-		err = c.execute(actor, *cmd, now)
+		err = s.execute(c, actor, *cmd, now)
 	}
 	state := c.State
+	state.Profile = append(Profile(nil), c.Profile...)
+	state.Light, state.Bell, state.Whistle, state.Aux = state.Active[0], state.Active[1], state.Active[2], state.Active[3]
+	state.Label = state.Profile[3].Label
 	state.Mine = c.Owner != "" && actor == c.driver
 	return state, c.Revision != before, err
 }
-func (c *cab) execute(actor Controller, cmd Command, now time.Time) error {
+func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time) error {
 	if !actor.active(now) || actor.Tab == "" || actor.User == "" {
 		return denied
 	}
@@ -140,6 +156,9 @@ func (c *cab) execute(actor Controller, cmd Command, now time.Time) error {
 	}
 	if cmd.Revision != c.Revision && !(mine && cmd.Action == "stop") {
 		return errors.New("Throttle changed. Review the current controls")
+	}
+	if c.saving && cmd.Action != "stop" && cmd.Action != "disconnect" && cmd.Action != "release" {
+		return errors.New("Profile save in progress")
 	}
 	switch cmd.Action {
 	case "take":
@@ -183,24 +202,12 @@ func (c *cab) execute(actor Controller, cmd Command, now time.Time) error {
 				c.Speed = *cmd.Speed
 			case "forward", "reverse":
 				c.Reverse = cmd.Action == "reverse"
-			case "light":
-				c.Light = !c.Light
-			case "bell":
-				c.Bell = !c.Bell
-			case "whistle":
-				c.Whistle = true
-				c.silence = now.Add(time.Second)
-			case "aux":
-				c.Aux = !c.Aux
 			case "configure":
-				name := strings.TrimSpace(cmd.Label)
-				if name == "" || utf8.RuneCountInString(name) > 24 {
-					return errors.New("Use 1 to 24 characters")
-				}
-				c.Label = name
-				c.Aux = false
+				return s.configure(c, cmd)
 			default:
-				return errors.New("Unknown throttle action")
+				if err := c.trigger(cmd.Action, now); err != nil {
+					return err
+				}
 			}
 		}
 	}

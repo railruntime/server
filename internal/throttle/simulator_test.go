@@ -15,7 +15,7 @@ func TestControl(t *testing.T) {
 	speed := 40
 	act := func(actor Controller, action string, ok bool) {
 		t.Helper()
-		next, _, err := sim.Apply("77", actor, &Command{Action: action, Revision: state.Revision, Speed: &speed}, true)
+		next, _, err := sim.Apply("77", actor, &Command{Action: action, Revision: state.Revision, Speed: &speed}, true, nil)
 		if (err == nil) != ok {
 			t.Fatalf("%s: %v", action, err)
 		}
@@ -38,8 +38,8 @@ func TestControl(t *testing.T) {
 	act(a, "release", true)
 	act(b, "take", true)
 	act(b, "whistle", true)
-	sim.cabs["77"].silence = time.Now()
-	if !sim.Tick() || sim.cabs["77"].Whistle {
+	sim.cabs["77"].until[2] = time.Now()
+	if !sim.Tick() || sim.cabs["77"].Active[2] {
 		t.Fatal("whistle stuck")
 	}
 	act(b, "speed", false) // stale revision
@@ -59,7 +59,7 @@ func TestControl(t *testing.T) {
 			sim.cabs["77"].deadline = time.Now()
 			sim.Tick()
 		case "maintenance":
-			sim.Apply("77", a, nil, false)
+			sim.Apply("77", a, nil, false, nil)
 		case "logout":
 			close(revoked)
 			sim.Tick()
@@ -77,11 +77,49 @@ func TestConcurrentTake(t *testing.T) {
 	for _, tab := range []string{"first", "second"} {
 		go func() {
 			actor := Controller{User: "alex", Tab: tab, Expiry: time.Now().Add(time.Hour)}
-			state, _, err := sim.Apply("77", actor, &Command{Action: "take"}, true)
+			state, _, err := sim.Apply("77", actor, &Command{Action: "take"}, true, nil)
 			wins <- err == nil && state.Mine
 		}()
 	}
 	if <-wins == <-wins {
 		t.Fatal("expected exactly one driver")
+	}
+}
+
+func TestFunctions(t *testing.T) {
+	var sim Simulator
+	driver := Controller{User: "alex", Tab: "tab", Expiry: time.Now().Add(time.Hour)}
+	var state State
+	apply := func(cmd Command, ok bool) {
+		t.Helper()
+		cmd.Revision = state.Revision
+		next, _, err := sim.Apply("a", driver, &cmd, true, nil)
+		if (err == nil) != ok {
+			t.Fatalf("%s: %v", cmd.Action, err)
+		}
+		state = next
+	}
+	apply(Command{Action: "take"}, true)
+	apply(Command{Action: "smoke"}, false)
+	p := DefaultProfile()
+	p[4] = Function{"Bell", true, true}
+	saves := 0
+	config := Command{Action: "configure", Profile: p, Save: func(Profile) error { saves++; return nil }}
+	apply(config, false)
+	p[4].Label = "Steam"
+	speed := 10
+	apply(Command{Action: "speed", Speed: &speed}, true)
+	apply(config, false)
+	apply(Command{Action: "stop"}, true)
+	apply(Command{Action: "light"}, true)
+	apply(config, true)
+	if saves != 1 || state.Active[0] {
+		t.Fatal(state)
+	}
+	apply(Command{Action: "smoke"}, true)
+	apply(Command{Action: "bell"}, true)
+	sim.cabs["a"].until[4] = time.Now()
+	if !sim.Tick() || sim.cabs["a"].Active[4] || !sim.cabs["a"].Active[1] {
+		t.Fatal("independent pulse")
 	}
 }

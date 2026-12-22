@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/railruntime/server/internal/roster"
 	"github.com/railruntime/server/internal/throttle"
 )
@@ -44,15 +46,28 @@ func (s *Server) throttleRequest(db roster.Store, w http.ResponseWriter, r *http
 		send(w, 405, "Use GET or POST")
 		return
 	}
+	var profile throttle.Profile
 	eligible := false
 	if cmd == nil || cmd.Action != "emergency" {
-		err := db.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT FROM equipment WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service)`, id).Scan(&eligible)
-		if err != nil {
-			send(w, 503, "Cannot check locomotive status")
+		err := db.DB.QueryRow(r.Context(), `SELECT throttle_profile FROM equipment WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service`, id).Scan(&profile)
+		eligible = err == nil
+		if (err != nil && !errors.Is(err, pgx.ErrNoRows)) || (profile != nil && profile.Validate() != nil) {
+			send(w, 503, "Cannot load locomotive profile")
 			return
 		}
 	}
-	state, changed, err := s.simulator.Apply(id, throttle.Controller{User: login.identity.Username, Tab: tab, Revoked: login.revoked, Expiry: login.expiry}, cmd, eligible)
+	if cmd != nil && cmd.Action == "configure" {
+		cmd.Save = func(p throttle.Profile) error {
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			defer cancel()
+			result, err := db.DB.Exec(ctx, `UPDATE equipment SET throttle_profile=$2 WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service`, id, p)
+			if err != nil || result.RowsAffected() != 1 {
+				return errors.New("Could not save locomotive profile")
+			}
+			return nil
+		}
+	}
+	state, changed, err := s.simulator.Apply(id, throttle.Controller{User: login.identity.Username, Tab: tab, Revoked: login.revoked, Expiry: login.expiry}, cmd, eligible, profile)
 	if changed {
 		s.publish("throttle")
 	}
