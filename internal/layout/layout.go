@@ -98,7 +98,7 @@ func (s Store) Read(ctx context.Context) (m Map, err error) {
 		if e != nil {
 			return e
 		}
-		m.Consists, e = rows[Consist](ctx, tx, `SELECT c.id,c.name,array_agg(m.equipment_id::text ORDER BY m.ordinal),c.revision
+		m.Consists, e = rows[Consist](ctx, tx, `SELECT c.id,c.name,array_agg(m.equipment_id::text ORDER BY m.ordinal),c.revision,c.drive
  FROM consist c JOIN consist_member m ON c.id=m.consist_id GROUP BY c.id ORDER BY lower(c.name)`)
 		if e != nil {
 			return e

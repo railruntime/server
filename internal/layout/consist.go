@@ -10,11 +10,16 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+type Drive struct {
+	Reversed bool `json:"reversed"`
+	Trim     int  `json:"trim"`
+}
 type Consist struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	Members  []string `json:"members"`
-	Revision int64    `json:"revision"`
+	ID       string           `json:"id"`
+	Name     string           `json:"name"`
+	Members  []string         `json:"members"`
+	Revision int64            `json:"revision"`
+	Drive    map[string]Drive `json:"drive,omitempty"`
 }
 
 type TrainMove struct {
@@ -37,14 +42,22 @@ func (s Store) SaveConsist(ctx context.Context, id string, c Consist) (Consist, 
 		}
 		seen[member] = true
 	}
+	for key, d := range c.Drive {
+		if !seen[key] || d.Trim < -20 || d.Trim > 20 {
+			return c, Invalid("Select a member and a speed trim from −20 to +20 percent.")
+		}
+	}
+	if c.Drive == nil {
+		c.Drive = map[string]Drive{}
+	}
 	err := activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		if id == "" {
-			err := tx.QueryRow(ctx, "INSERT INTO consist(railroad_id,name) SELECT id,$1 FROM railroad RETURNING id,revision", c.Name).Scan(&c.ID, &c.Revision)
+			err := tx.QueryRow(ctx, "INSERT INTO consist(railroad_id,name,drive) SELECT id,$1,$2 FROM railroad RETURNING id,revision", c.Name, c.Drive).Scan(&c.ID, &c.Revision)
 			if err != nil {
 				return err
 			}
 		} else {
-			err := tx.QueryRow(ctx, "UPDATE consist SET name=$2,revision=revision+1 WHERE id::text=$1 AND revision=$3 RETURNING id,revision", id, c.Name, c.Revision).Scan(&c.ID, &c.Revision)
+			err := tx.QueryRow(ctx, "UPDATE consist SET name=$2,drive=$4,revision=revision+1 WHERE id::text=$1 AND revision=$3 RETURNING id,revision", id, c.Name, c.Revision, c.Drive).Scan(&c.ID, &c.Revision)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return stale
 			}

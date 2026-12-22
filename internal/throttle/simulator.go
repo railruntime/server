@@ -23,6 +23,7 @@ func (c Controller) active(now time.Time) bool {
 }
 
 type Settings struct {
+	Members     []Member
 	Profile     Profile
 	Performance *Performance
 }
@@ -36,6 +37,8 @@ type Command struct {
 	Label       string                           `json:"label,omitempty"`
 }
 type State struct {
+	Units       []Unit             `json:"units,omitempty"`
+	Blocked     string             `json:"blocked,omitempty"`
 	Performance Performance        `json:"performance"`
 	Target      int                `json:"target"`
 	Frame       uint64             `json:"frame"`
@@ -55,6 +58,8 @@ type State struct {
 	Label       string             `json:"label"`
 }
 type cab struct {
+	parent     *cab
+	children   []*cab
 	started    time.Time
 	startSpeed int
 	State
@@ -74,6 +79,7 @@ func (c *cab) stop() {
 	clear(c.until[:])
 }
 func (c *cab) release() {
+	c.detach()
 	c.stop()
 	c.driver = Controller{}
 	c.Owner = ""
@@ -119,21 +125,49 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 		if !eligible {
 			return State{}, false, unavailable
 		}
-		if s.cabs == nil {
-			s.cabs = make(map[string]*cab)
+		c = s.initCab(id, initial)
+	}
+	if c.parent != nil {
+		parent := c.parent
+		before, frame := parent.Revision, parent.Frame
+		parent.expire(now)
+		if !eligible && (cmd == nil || cmd.Action != "emergency") {
+			parent.release()
+			parent.Revision++
+			return State{}, true, unavailable
 		}
-		if initial.Profile == nil {
-			initial.Profile = DefaultProfile()
+		if c.parent != nil {
+			if cmd != nil {
+				if cmd.Action != "emergency" {
+					return State{}, false, groupBusy
+				}
+				parent.stop()
+				parent.Emergency = true
+				parent.Revision++
+			}
+			return snapshot(parent.memberView(c, id)), parent.Revision != before || parent.Frame != frame, nil
 		}
-		performance := DefaultPerformance()
-		if initial.Performance != nil {
-			performance = *initial.Performance
-		}
-		c = &cab{State: State{Connected: true, Profile: initial.Profile, Performance: performance}}
-		s.cabs[id] = c
 	}
 	before, frame := c.Revision, c.Frame
 	c.expire(now)
+	if eligible && len(initial.Members) > 0 {
+		if c.Owner != "" {
+			same := len(c.Units) == len(initial.Members)
+			for i, m := range initial.Members {
+				if !same || m.Unit != c.Units[i] {
+					same = false
+					break
+				}
+			}
+			if !same {
+				c.release()
+				c.Revision++
+			}
+		}
+		if c.Owner == "" {
+			s.prepare(c, initial.Members, now)
+		}
+	}
 	var err error
 	switch {
 	case cmd != nil && cmd.Action == "emergency":
@@ -148,13 +182,24 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 		err = unavailable
 	case cmd != nil:
 		err = s.execute(c, actor, *cmd, now)
+		if err == nil && cmd.Action == "take" {
+			s.attach(c)
+		}
+
 	}
 	state := c.State
-	state.Profile = append(Profile(nil), c.Profile...)
+	state.Mine = c.Owner != "" && actor == c.driver
+	return snapshot(state), c.Revision != before || c.Frame != frame, err
+}
+func snapshot(state State) State {
+	state.Units = append([]Unit(nil), state.Units...)
+	for i, m := range state.Units {
+		state.Units[i] = m.project(state)
+	}
+	state.Profile = append(Profile(nil), state.Profile...)
 	state.Light, state.Bell, state.Whistle, state.Aux = state.Active[0], state.Active[1], state.Active[2], state.Active[3]
 	state.Label = state.Profile[3].Label
-	state.Mine = c.Owner != "" && actor == c.driver
-	return state, c.Revision != before || c.Frame != frame, err
+	return state
 }
 func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time) error {
 	if !actor.active(now) || actor.Tab == "" || actor.User == "" {
@@ -176,6 +221,9 @@ func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time
 	}
 	switch cmd.Action {
 	case "take":
+		if c.Blocked != "" {
+			return errors.New(c.Blocked)
+		}
 		if !c.Connected || c.Owner != "" {
 			return denied
 		}
@@ -217,6 +265,9 @@ func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time
 			case "forward", "reverse":
 				c.Reverse = cmd.Action == "reverse"
 			case "configure":
+				if len(c.Units) > 0 {
+					return errors.New("Configure locomotives individually")
+				}
 				return s.configure(c, cmd)
 			default:
 				if err := c.trigger(cmd.Action, now); err != nil {

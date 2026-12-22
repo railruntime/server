@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -61,4 +62,36 @@ func TestProfileRestart(t *testing.T) {
 	if read(b).Performance != throttle.DefaultPerformance() || read(b).Profile[4].Enabled {
 		t.Fatal("profile leaked")
 	}
+	first, second := strings.TrimPrefix(a, "throttle?id="), strings.TrimPrefix(b, "throttle?id=")
+	car := parse[struct{ ID string }](t, call("POST", "equipment", `{"kind":"Hopper","roadNumber":"3"}`, 201).Body.Bytes()).ID
+	createTrain := func(trim int, status int) *httptest.ResponseRecorder {
+		return call("POST", "consists", fmt.Sprintf(`{"name":"Local","members":[%q,%q,%q],"drive":{%q:{"trim":%d,"reversed":true}}}`, first, car, second, second, trim), status)
+	}
+	createTrain(21, 400)
+	train := parse[struct{ ID string }](t, createTrain(-10, 201).Body.Bytes())
+	path := "throttle?id=consist:" + train.ID
+	act := func(path, action string, status int) {
+		call("POST", path, fmt.Sprintf(`{"action":%q,"revision":%d,"speed":50}`, action, read(path).Revision), status)
+	}
+	act(a, "take", 200)
+	act(path, "take", 409)
+	act(b, "take", 200)
+	act(a, "release", 200)
+	act(b, "release", 200)
+	act(path, "take", 200)
+	act(b, "take", 409)
+	act(path, "speed", 200)
+	if s := read(path); len(s.Units) != 2 || s.Units[1].Target != 45 || !s.Units[1].Reverse || s.Performance.Maximum != 65 || !s.Performance.Momentum {
+		t.Fatal(s)
+	}
+	if s := read(b); s.Target != 45 || s.Mine || s.Owner == "" || !s.Reverse {
+		t.Fatal(s)
+	}
+	act(b, "emergency", 200)
+	if s := read(path); !s.Emergency || s.Target != 0 || s.Speed != 0 {
+		t.Fatal(s)
+	}
+	act(path, "reset", 200)
+	act(path, "release", 200)
+	act(b, "take", 200)
 }

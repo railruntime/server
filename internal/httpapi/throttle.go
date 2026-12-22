@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -49,11 +50,21 @@ func (s *Server) throttleRequest(db roster.Store, w http.ResponseWriter, r *http
 	var settings throttle.Settings
 	eligible := false
 	if cmd == nil || cmd.Action != "emergency" {
-		err := db.DB.QueryRow(r.Context(), `SELECT throttle_profile, throttle_performance FROM equipment WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service`, id).Scan(&settings.Profile, &settings.Performance)
-		eligible = err == nil
-		if (err != nil && !errors.Is(err, pgx.ErrNoRows)) || (settings.Profile != nil && settings.Profile.Validate() != nil) || (settings.Performance != nil && settings.Performance.Validate() != nil) {
-			send(w, 503, "Cannot load locomotive profile")
-			return
+		if group, ok := strings.CutPrefix(id, "consist:"); ok {
+			members, err := driveMembers(r.Context(), db, group)
+			if err != nil {
+				send(w, 503, "Cannot load consist")
+				return
+			}
+			eligible = len(members) > 0
+			settings.Members = members
+		} else {
+			err := db.DB.QueryRow(r.Context(), `SELECT throttle_profile, throttle_performance FROM equipment WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service`, id).Scan(&settings.Profile, &settings.Performance)
+			eligible = err == nil
+			if (err != nil && !errors.Is(err, pgx.ErrNoRows)) || (settings.Profile != nil && settings.Profile.Validate() != nil) || (settings.Performance != nil && settings.Performance.Validate() != nil) {
+				send(w, 503, "Cannot load locomotive profile")
+				return
+			}
 		}
 	}
 	if cmd != nil && cmd.Action == "configure" {
@@ -76,4 +87,31 @@ func (s *Server) throttleRequest(db roster.Store, w http.ResponseWriter, r *http
 		return
 	}
 	send(w, 200, state)
+}
+
+func driveMembers(ctx context.Context, db roster.Store, id string) ([]throttle.Member, error) {
+	rows, err := db.DB.Query(ctx, `SELECT e.id::text,
+ coalesce((c.drive->e.id::text->>'reversed')::boolean,false),
+ coalesce((c.drive->e.id::text->>'trim')::int,0),
+ e.throttle_profile,e.throttle_performance,e.out_of_service
+ FROM consist c JOIN consist_member m ON m.consist_id=c.id
+ JOIN equipment e ON e.id=m.equipment_id
+ WHERE c.id::text=$1 AND e.kind='Locomotive' ORDER BY m.ordinal`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var units []throttle.Member
+	for rows.Next() {
+		var m throttle.Member
+		var unavailable bool
+		if err := rows.Scan(&m.ID, &m.Reversed, &m.Trim, &m.Profile, &m.Performance, &unavailable); err != nil {
+			return nil, err
+		}
+		if unavailable || m.Trim < -20 || m.Trim > 20 || (m.Profile != nil && m.Profile.Validate() != nil) || (m.Performance != nil && m.Performance.Validate() != nil) {
+			return nil, nil
+		}
+		units = append(units, m)
+	}
+	return units, rows.Err()
 }

@@ -53,4 +53,7 @@ var profiles string
 //go:embed 017_performance.sql
 var performance string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance
+//go:embed 018_consist_drive.sql
+var drive string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive
