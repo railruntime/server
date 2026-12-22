@@ -2,6 +2,8 @@
 
 The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0002-local-server.md) is accepted. The roster is the first implementation. Docker Compose deployment remains to be verified.
 
+See the [proposed device boundary](docs/device-boundary.md) before connecting a controller or designing a device protocol.
+
 ## Runtime
 
     Browser — React and TypeScript
