@@ -2,12 +2,14 @@ package layout
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"time"
 )
 
 // Cab bindings are supplied by the authenticated throttle handler only.
 type CabBinding struct {
+	Units []string
 	ID    string
 	Ready func() bool
 	Speed func(boundary int) int
@@ -41,7 +43,7 @@ type crossing struct {
 }
 type testTrain struct {
 	TrainState
-	drawing        Drawing
+
 	events         []crossing
 	cursor         int
 	cab            *CabBinding
@@ -86,7 +88,7 @@ func newTrain(d Drawing, r Route, in TrainInput, now time.Time) (*testTrain, err
 	if in.Speed < 0.5 || in.Speed > 48 || in.Length < 1 || in.Length > 240 {
 		return nil, Invalid("Use 0.5–48 inches per second and a length of 1–240 inches.")
 	}
-	t := &testTrain{TrainState: TrainState{Route: r.Name, Speed: in.Speed, Length: in.Length}, drawing: d, blocks: map[string]bool{}, last: now, reported: now}
+	t := &testTrain{TrainState: TrainState{Route: r.Name, Speed: in.Speed, Length: in.Length}, blocks: map[string]bool{}, last: now, reported: now}
 	if in.Cab != nil {
 		t.cab = in.Cab
 		t.Cab = in.Cab.ID
@@ -123,10 +125,25 @@ func newTrain(d Drawing, r Route, in TrainInput, now time.Time) (*testTrain, err
 }
 
 func (sim *Detectors) commandTrain(d Drawing, in TrainInput, guard RouteStatus, now time.Time) error {
-	t := sim.train
+	t := sim.trains[in.Route]
 	if in.Action == "start" {
 		if t != nil {
-			return Conflict("A train is already on the plan.")
+			return Conflict("A train is already on this route.")
+		}
+		if in.Cab != nil {
+			for _, other := range sim.trains {
+				if other.cab == nil {
+					continue
+				}
+				if other.Cab == in.Cab.ID {
+					return Conflict("This cab is already on " + other.Route + ".")
+				}
+				for _, id := range in.Cab.Units {
+					if slices.Contains(other.cab.Units, id) {
+						return Conflict("A locomotive is already on " + other.Route + ".")
+					}
+				}
+			}
 		}
 		if !guard.Locked || guard.Reason != "" {
 			return Conflict("Lock a clear route first.")
@@ -145,13 +162,16 @@ func (sim *Detectors) commandTrain(d Drawing, in TrainInput, guard RouteStatus, 
 			if in.Cab != nil && !in.Cab.Ready() {
 				return Conflict("Take control and stop in Forward before placing this cab.")
 			}
-			sim.train = next
-			sim.crossings()
+			if len(sim.trains) == 0 {
+				sim.trainPlan = d
+			}
+			sim.trains[in.Route] = next
+			sim.crossings(next)
 			return nil
 		}
 		return Invalid("Choose a saved route.")
 	}
-	if t == nil || t.Route != in.Route {
+	if t == nil {
 		return Conflict("The train is no longer on this route.")
 	}
 	if t.cab != nil {
@@ -175,11 +195,18 @@ func (sim *Detectors) commandTrain(d Drawing, in TrainInput, guard RouteStatus, 
 				sim.setReading(d, k, "unknown")
 			}
 		}
-		sim.train = nil
+		sim.dropTrain(t.Route)
 	default:
 		return Invalid("Choose start, pause, resume or remove.")
 	}
 	return nil
+}
+
+func (sim *Detectors) dropTrain(route string) {
+	delete(sim.trains, route)
+	if len(sim.trains) == 0 {
+		sim.trainPlan = Drawing{}
+	}
 }
 
 func (sim *Detectors) setReading(d Drawing, key sectionKey, state string) {
@@ -191,8 +218,7 @@ func (sim *Detectors) setReading(d Drawing, key sectionKey, state string) {
 		sim.advance(d, key, state, sim.blockReadings(d.Segments))
 	}
 }
-func (sim *Detectors) crossings() bool {
-	t := sim.train
+func (sim *Detectors) crossings(t *testTrain) bool {
 	changed := false
 	for t.cursor > 0 && t.events[t.cursor-1].at > t.Distance {
 		t.cursor--
@@ -201,17 +227,17 @@ func (sim *Detectors) crossings() bool {
 		if e.state == "occupied" {
 			inverse = "clear"
 		}
-		sim.setReading(t.drawing, e.key, inverse)
+		sim.setReading(sim.trainPlan, e.key, inverse)
 		changed = true
 	}
 	for t.cursor < len(t.events) && t.events[t.cursor].at <= t.Distance {
 		e := t.events[t.cursor]
 		t.cursor++
-		sim.setReading(t.drawing, e.key, e.state)
+		sim.setReading(sim.trainPlan, e.key, e.state)
 		changed = true
 	}
 	if t.cursor == len(t.events) {
-		sim.train = nil
+		sim.dropTrain(t.Route)
 	}
 	return changed
 }
@@ -220,8 +246,16 @@ func (sim *Detectors) crossings() bool {
 func (sim *Detectors) TickTrain(now time.Time) bool {
 	sim.mu.Lock()
 	defer sim.mu.Unlock()
-	t := sim.train
-	if t == nil || !now.After(t.last) {
+	notify := false
+	for _, t := range sim.trains {
+		if sim.tickOne(t, now) {
+			notify = true
+		}
+	}
+	return notify
+}
+func (sim *Detectors) tickOne(t *testTrain, now time.Time) bool {
+	if !now.After(t.last) {
 		return false
 	}
 	elapsed := now.Sub(t.last).Seconds()
@@ -257,8 +291,8 @@ func (sim *Detectors) TickTrain(now time.Time) bool {
 	} else {
 		t.Distance += step
 	}
-	changed := sim.crossings()
-	if sim.train == nil && t.cab != nil {
+	changed := sim.crossings(t)
+	if sim.trains[t.Route] == nil && t.cab != nil {
 		t.cab.Speed(1)
 	}
 	if changed {

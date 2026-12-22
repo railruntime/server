@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -129,12 +130,13 @@ func (s *Server) placeCab(db roster.Store, w http.ResponseWriter, r *http.Reques
 	}
 	id := r.URL.Query().Get("id")
 	actor := throttle.Controller{User: login.identity.Username, Tab: r.Header.Get("X-RailRuntime-Controller"), Revoked: login.revoked, Expiry: login.expiry}
-	if in.Action != "start" || !s.simulator.CanPlace(id, actor) {
+	units := s.simulator.PlacementUnits(id, actor)
+	if in.Action != "start" || len(units) == 0 {
 		send(w, 409, "Take control and stop in Forward before placing this cab.")
 		return
 	}
-	in.Cab = &layout.CabBinding{ID: id, Ready: func() bool { return s.simulator.CanPlace(id, actor) }, Speed: func(boundary int) int {
-		speed, changed := s.simulator.RouteSpeed(id, boundary)
+	in.Cab = &layout.CabBinding{ID: id, Units: units, Ready: func() bool { return slices.Equal(units, s.simulator.PlacementUnits(id, actor)) }, Speed: func(boundary int) int {
+		speed, changed := s.simulator.RouteSpeed(id, units, boundary)
 		if changed {
 			s.publish("throttle")
 		}

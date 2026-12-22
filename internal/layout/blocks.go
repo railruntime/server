@@ -63,7 +63,7 @@ type TurnoutInput struct {
 	Position string      `json:"position"`
 }
 type Detection struct {
-	Train          *TrainState                  `json:"train,omitempty"`
+	Trains         []TrainState                 `json:"trains"`
 	Interlocking   map[string]RouteStatus       `json:"interlocking"`
 	LockedTurnouts map[string]string            `json:"lockedTurnouts"`
 	Routes         map[string]map[string]string `json:"routes"`
@@ -76,7 +76,8 @@ type Detection struct {
 // Detectors holds simulated indications only. A restart or a new plan
 // invalidates every reading, including previously clear sections.
 type Detectors struct {
-	train             *testTrain
+	trains            map[string]*testTrain
+	trainPlan         Drawing
 	progress          map[string]ReleaseProgress
 	mu                sync.Mutex
 	revision, version int64
@@ -127,7 +128,8 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		sim.positions = map[string]string{}
 		sim.locked = map[string]bool{}
 		sim.progress = map[string]ReleaseProgress{}
-		sim.train = nil
+		sim.trains = map[string]*testTrain{}
+		sim.trainPlan = Drawing{}
 		for _, t := range drawing.Turnouts {
 			sim.positions[t.Name] = t.Position
 		}
@@ -188,8 +190,10 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		if in.State != "unknown" && in.State != "occupied" && in.State != "clear" {
 			return Detection{}, Invalid("Choose unknown, occupied or clear.")
 		}
-		if sim.train != nil && sim.train.blocks[in.Block] {
-			return Detection{}, Conflict("The train controls readings on this block.")
+		for _, t := range sim.trains {
+			if t.blocks[in.Block] {
+				return Detection{}, Conflict("The train on " + t.Route + " controls readings on this block.")
+			}
 		}
 		found := false
 		for _, s := range segments {
@@ -206,9 +210,11 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		sim.version++
 	}
 	result := Detection{Routes: routes, Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: sim.blockReadings(segments)}
-	if sim.train != nil {
-		state := sim.train.TrainState
-		result.Train = &state
+	result.Trains = make([]TrainState, 0, len(sim.trains))
+	for _, r := range drawing.Routes {
+		if t := sim.trains[r.Name]; t != nil {
+			result.Trains = append(result.Trains, t.TrainState)
+		}
 	}
 	result.Interlocking, result.LockedTurnouts = sim.interlocking(drawing, routes, result.Blocks)
 	return result, nil

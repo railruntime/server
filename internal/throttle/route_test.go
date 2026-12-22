@@ -28,20 +28,20 @@ func TestRouteCabControl(t *testing.T) {
 	if sim.CanPlace("77", actor) {
 		t.Fatal("moving")
 	}
-	if v, _ := sim.RouteSpeed("77", 0); v != 45 {
+	if v, _ := sim.RouteSpeed("77", []string{"77"}, 0); v != 45 {
 		t.Fatal(v)
 	}
 	act("emergency")
-	if v, _ := sim.RouteSpeed("77", 0); v != 0 || sim.CanPlace("77", actor) {
+	if v, _ := sim.RouteSpeed("77", []string{"77"}, 0); v != 0 || sim.CanPlace("77", actor) {
 		t.Fatal("emergency")
 	}
 	act("reset")
 	act("reverse")
 	act("speed")
-	if v, _ := sim.RouteSpeed("77", 0); v != -45 {
+	if v, _ := sim.RouteSpeed("77", []string{"77"}, 0); v != -45 {
 		t.Fatal(v)
 	}
-	if v, changed := sim.RouteSpeed("77", -1); v != 0 || !changed {
+	if v, changed := sim.RouteSpeed("77", []string{"77"}, -1); v != 0 || !changed {
 		t.Fatal(v)
 	}
 	if got := sim.Live()["77"]; got.Target != 0 || got.Speed != 0 {
@@ -50,7 +50,7 @@ func TestRouteCabControl(t *testing.T) {
 	state.Revision++
 	act("speed")
 	close(revoked)
-	if v, _ := sim.RouteSpeed("77", 0); v != 0 {
+	if v, _ := sim.RouteSpeed("77", []string{"77"}, 0); v != 0 {
 		t.Fatal("revoked driver moved")
 	}
 }

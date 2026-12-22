@@ -56,8 +56,8 @@ func TestTestTrain(t *testing.T) {
 			}
 			apply(nil, &TurnoutInput{Route: true, Name: "Main", Revision: 1, Version: snap.Version})
 			apply(nil, cmd("start"))
-			start := sim.train.last
-			if snap.Train.Total != 20 || snap.Blocks[0].State != "occupied" {
+			start := sim.trains["Main"].last
+			if snap.Trains[0].Total != 20 || snap.Blocks[0].State != "occupied" {
 				t.Fatal(snap)
 			}
 			if _, err := sim.evaluate(1, plan, &DetectorInput{1, snap.Version, "Main", "West", "clear"}, nil); err == nil {
@@ -81,22 +81,22 @@ func TestTestTrain(t *testing.T) {
 				}
 				if mode == "remove" {
 					apply(nil, cmd("remove"))
-					if snap.Train != nil || snap.Blocks[0].State != "unknown" || !snap.Interlocking["Main"].Locked || snap.Interlocking["Main"].Progress.Fault == "" {
+					if len(snap.Trains) != 0 || snap.Blocks[0].State != "unknown" || !snap.Interlocking["Main"].Locked || snap.Interlocking["Main"].Progress.Fault == "" {
 						t.Fatal(snap)
 					}
 					return
 				}
 				apply(nil, cmd("resume"))
-				start = sim.train.last.Add(-time.Second)
+				start = sim.trains["Main"].last.Add(-time.Second)
 				sim.TickTrain(start.Add(2100 * time.Millisecond))
 				apply(nil, nil)
-				if snap.Train == nil || snap.Blocks[0].State != "occupied" || !snap.Interlocking["Main"].Locked {
+				if len(snap.Trains) == 0 || snap.Blocks[0].State != "occupied" || !snap.Interlocking["Main"].Locked {
 					t.Fatal("rear cleared early")
 				}
 			}
 			sim.TickTrain(start.Add(3 * time.Second))
 			apply(nil, nil)
-			if snap.Train != nil || snap.Blocks[0].State != "clear" || snap.Interlocking["Main"].Locked != (mode == "manual") {
+			if len(snap.Trains) != 0 || snap.Blocks[0].State != "clear" || snap.Interlocking["Main"].Locked != (mode == "manual") {
 				t.Fatal(snap)
 			}
 		})
@@ -130,10 +130,10 @@ func TestCabBacksThroughDetectors(t *testing.T) {
 	}}
 	train := &TrainInput{Route: "Main", Action: "start", Cab: cab, Length: 4, Speed: 20}
 	snap, err := sim.evaluate(1, d, nil, &TurnoutInput{Revision: 1, Version: 3, Train: train})
-	if err != nil || snap.Train.Cab != "77" || !snap.Train.Paused {
+	if err != nil || snap.Trains[0].Cab != "77" || !snap.Trains[0].Paused {
 		t.Fatal(snap, err)
 	}
-	now := sim.train.last
+	now := sim.trains["Main"].last
 	tick := func(percent int, dt time.Duration) Detection {
 		speed = percent
 		now = now.Add(dt)
@@ -144,19 +144,19 @@ func TestCabBacksThroughDetectors(t *testing.T) {
 		}
 		return v
 	}
-	if v := tick(80, time.Second); v.Train.Distance != 16 || v.Blocks[0].Sections["West"] != "clear" {
+	if v := tick(80, time.Second); v.Trains[0].Distance != 16 || v.Blocks[0].Sections["West"] != "clear" {
 		t.Fatal(v)
 	}
-	if v := tick(0, time.Minute); v.Train.Distance != 16 || !v.Train.Paused {
+	if v := tick(0, time.Minute); v.Trains[0].Distance != 16 || !v.Trains[0].Paused {
 		t.Fatal(v)
 	}
-	if v := tick(-50, time.Second); v.Train.Distance != 6 || v.Blocks[0].Sections["East"] != "clear" || v.Blocks[0].Sections["West"] != "occupied" || v.Interlocking["Main"].Progress.Fault == "" {
+	if v := tick(-50, time.Second); v.Trains[0].Distance != 6 || v.Blocks[0].Sections["East"] != "clear" || v.Blocks[0].Sections["West"] != "occupied" || v.Interlocking["Main"].Progress.Fault == "" {
 		t.Fatal(v)
 	}
-	if v := tick(-100, time.Second); end != -1 || v.Train.Distance != 0 || !v.Train.Paused {
+	if v := tick(-100, time.Second); end != -1 || v.Trains[0].Distance != 0 || !v.Trains[0].Paused {
 		t.Fatal(v)
 	}
-	if v := tick(100, 2*time.Second); end != 1 || v.Train != nil || !v.Interlocking["Main"].Locked || v.Blocks[0].State != "clear" {
+	if v := tick(100, 2*time.Second); end != 1 || len(v.Trains) != 0 || !v.Interlocking["Main"].Locked || v.Blocks[0].State != "clear" {
 		t.Fatal(v)
 	}
 }
