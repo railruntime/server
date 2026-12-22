@@ -204,6 +204,15 @@ Open **Track layout** to draw a physical plan. A new railroad starts with an emp
 
 Use separate three-way joints for complex ladders. Removing a turnout leaves a disconnected junction. Deleting one of its legs also removes the assignment after confirmation. Simulated positions are saved drawing settings, not physical switch feedback or permission to move.
 
+### Blocks and simulated detection
+
+1. In **Track layout → Blocks**, select one or more track segments. Split a segment first if the boundary falls partway along it. Both halves inherit existing assignments.
+2. Enter a block name and optionally a detection section, then choose **Assign**. Reuse the same names to extend coverage. A segment without a section counts as uncovered within its block.
+3. **Save plan**, then set simulated section readings in the Blocks panel. Every plan save or server restart resets readings to unknown.
+4. Open **Dispatcher** or **Overview** to show all blocks, focus on one or hide the overlay. Any occupied section turns the block red. Green requires full coverage and all sections clear. Otherwise the block stays purple (unknown).
+
+These simulated readings grant no movement authority. Verify actual occupancy and clearance on the railroad.
+
 ## Record a move
 
 Select the location under **Last recorded / actions** in a roster row or open **Movements** and choose equipment. Record its destination and an optional note. Choose **Unknown** to clear an unreliable position. Roster search includes the last recorded location. Use **Refresh** if another operator has recorded a newer move.

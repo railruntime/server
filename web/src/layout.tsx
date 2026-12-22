@@ -14,6 +14,7 @@ import {
   Orbit,
   Spline,
   GitFork,
+  Layers,
 } from "lucide-react";
 import { request } from "./request";
 import { Button, PageHeading } from "./ui";
@@ -37,6 +38,7 @@ import type { Equipment } from "./main";
 import { Dimensions, Locations, Radius } from "./planPanels";
 import type { Layout } from "./layoutModel";
 import { TurnoutPanel, TraceResult, type Trace } from "./turnouts";
+import { BlockPanel, useDetection } from "./blocks";
 import "./physical.css";
 export * from "./layoutModel";
 
@@ -47,6 +49,7 @@ const tools = [
   ["arc", "Arc", Orbit],
   ["flex", "Flex", Spline],
   ["turnout", "Turnouts", GitFork],
+  ["blocks", "Blocks", Layers],
   ["pin", "Pin", MapPin],
 ] as const;
 type Tool = (typeof tools)[number][0];
@@ -99,9 +102,9 @@ function Editor({
   const [grid, toggle] = useState(true);
   const [busy, pending] = useState(false);
   const [error, report] = useState("");
-  const [tab, show] = useState<"Plan" | "Image" | "Locations" | "Turnouts">(
-    "Plan",
-  );
+  const [tab, show] = useState<
+    "Plan" | "Image" | "Locations" | "Turnouts" | "Blocks"
+  >("Plan");
   const [focus, focusJoint] = useState(0);
   const [trace, setTrace] = useState<Trace>();
   const [fraction, setFraction] = useState(50);
@@ -126,6 +129,10 @@ function Editor({
   const d = plan.drawing,
     segment = selected === undefined ? undefined : d.segments[selected];
   const dirty = saved !== plan;
+  const [selection, selectTracks] = useState<number[]>([]);
+  const monitor = useDetection(
+    !dirty && tab === "Blocks" ? saved.revision : undefined,
+  );
   const unit = Math.max(d.width / 960, d.height / 650);
   const [size, resize] = useState({ w: 960, h: 650 });
   useEffect(() => {
@@ -141,6 +148,7 @@ function Editor({
     camera.zoom;
   const draw = tool === "straight" || tool === "flex" || tool === "arc";
   function cancel() {
+    selectTracks([]);
     clearTrace();
     mark([]);
     hover(undefined);
@@ -153,7 +161,8 @@ function Editor({
     if (t === "turnout") {
       show("Turnouts");
       focusJoint(0);
-    } else if (t === "pin") show("Locations");
+    } else if (t === "blocks") show("Blocks");
+    else if (t === "pin") show("Locations");
     else if (t !== "pan") show("Plan");
   }
   function commit(next: Plan, previous = plan) {
@@ -326,6 +335,16 @@ function Editor({
     clearTrace();
     const point = coords(e);
     const target = e.target as SVGElement;
+    if (tool === "blocks") {
+      const index = target.dataset.segment;
+      if (index !== undefined) {
+        const i = Number(index);
+        selectTracks((old) =>
+          old.includes(i) ? old.filter((n) => n !== i) : [...old, i],
+        );
+      }
+      return;
+    }
     if (tool === "turnout") {
       const index =
         target.closest<SVGGElement>("[data-junction]")?.dataset.junction;
@@ -447,23 +466,25 @@ function Editor({
         }
       : undefined;
   const help =
-    tool === "turnout"
-      ? "Choose a marked joint. Normal connects the common and through legs. Reverse connects the branch."
-      : draw
-        ? !points.length
-          ? "Choose the start point."
-          : points.length === 1
-            ? "Choose the end point."
-            : tool === "arc"
-              ? "Choose a point on the arc."
-              : "Place the flex control handle."
-        : tool === "pan"
-          ? "Drag to pan."
-          : tool === "pin"
-            ? "Select a location, then tap the plan to place it."
-            : segment
-              ? "Drag an endpoint or the orange curve handle."
-              : "Choose a track tool or select an existing segment.";
+    tool === "blocks"
+      ? "Tap segments to select or deselect them. Split track first for partial coverage."
+      : tool === "turnout"
+        ? "Choose a marked joint. Normal connects the common and through legs. Reverse connects the branch."
+        : draw
+          ? !points.length
+            ? "Choose the start point."
+            : points.length === 1
+              ? "Choose the end point."
+              : tool === "arc"
+                ? "Choose a point on the arc."
+                : "Place the flex control handle."
+          : tool === "pan"
+            ? "Drag to pan."
+            : tool === "pin"
+              ? "Select a location, then tap the plan to place it."
+              : segment
+                ? "Drag an endpoint or the orange curve handle."
+                : "Choose a track tool or select an existing segment.";
   const boxW = (d.width + unit * 32) / camera.zoom,
     boxH = (d.height + unit * 32) / camera.zoom;
   const measurement = segment && geometry(segment);
@@ -533,6 +554,10 @@ function Editor({
               grid={grid}
               zoom={camera.zoom}
               selected={selected}
+              blockLayer={
+                tab === "Blocks" ? { readings: monitor.readings } : undefined
+              }
+              selection={selection}
               trace={trace?.segments}
               focus={tab === "Turnouts" ? focus : undefined}
               editing
@@ -667,7 +692,7 @@ function Editor({
                 key={t}
                 aria-pressed={tab === t}
                 onClick={() => {
-                  if (tool === "turnout") mode("select");
+                  if (tool === "turnout" || tool === "blocks") mode("select");
                   show(t);
                 }}
               >
@@ -675,6 +700,16 @@ function Editor({
               </Button>
             ))}
           </div>
+          {tab === "Blocks" && (
+            <BlockPanel
+              drawing={d}
+              monitor={monitor}
+              revision={dirty ? undefined : saved.revision}
+              selection={selection}
+              select={selectTracks}
+              change={(segments) => patch({ segments })}
+            />
+          )}
           {tab === "Turnouts" && (
             <TurnoutPanel
               drawing={d}
@@ -696,6 +731,11 @@ function Editor({
                   </h2>
                   <div>
                     Track {selected! + 1} · {measurement.length.toFixed(2)} in
+                    {segment.block && (
+                      <div>
+                        {segment.block} · {segment.section || "No detector"}
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-1">
                     <Button onClick={() => follow(selected! * 2)}>

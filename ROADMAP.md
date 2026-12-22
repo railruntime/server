@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Assign track blocks and detection sections and display simulated coverage on shared maps.
 - [x] Split physical track, configure three-leg simulated turnouts and trace connected paths in either direction.
 - [ ] Evaluate stable identifiers and independent reported switch state before device integration.
 - [x] Request, approve, decline or cancel a direct handoff of a simulated locomotive or consist from Throttle or Cab Mode.

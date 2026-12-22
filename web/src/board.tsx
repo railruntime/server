@@ -1,5 +1,6 @@
 import { useState, useRef, useLayoutEffect } from "react";
 import { Maximize2, X, Scan, Minus, Plus } from "lucide-react";
+import { colors, useDetection } from "./blocks";
 import { PlanScene } from "./planScene";
 import { request } from "./request";
 import type { Plan } from "./geometry";
@@ -139,6 +140,15 @@ export function BoardMap({
     }
   }, [id, zoom, plan]);
   const d = plan?.drawing;
+  const [filter, choose] = useState("");
+  const names = Array.from(
+    new Set(d?.segments.flatMap((s) => (s.block ? [s.block] : [])) ?? []),
+  );
+  const monitor = useDetection(
+    !failed && names.length ? plan?.revision : undefined,
+  );
+  const active = names.includes(filter) || filter === " " ? filter : "";
+
   return (
     <div className="boardMap">
       <div className="boardZoom">
@@ -163,7 +173,43 @@ export function BoardMap({
           <Scan size={16} />
           Fit
         </Button>
+        {names.length > 0 && (
+          <select
+            className="blockFilter"
+            aria-label="Simulated block coverage"
+            value={active}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option value="">All blocks · simulated</option>
+            <option value=" ">Hide blocks</option>
+            {names.map((n) => (
+              <option key={n} value={n}>
+                {n} · {monitor.readings.get(n) ?? "unknown"}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
+      {names.length > 0 && active !== " " && (
+        <div className="blockLegend">
+          Simulated
+          {(["occupied", "clear", "unknown"] as const).map((state) => (
+            <span key={state} style={{ borderColor: colors[state] }}>
+              {
+                names.filter(
+                  (name) =>
+                    (!active || name === active) &&
+                    (monitor.readings.get(name) ?? "unknown") === state,
+                ).length
+              }{" "}
+              {state}
+            </span>
+          ))}
+        </div>
+      )}
+      {monitor.warning && names.length > 0 && (
+        <div role="alert">{monitor.warning}</div>
+      )}
       {failed && <div role="alert">Unable to refresh the plan.</div>}
       {d && id && id !== "unknown" && !d.pins[id] && (
         <small>Location has no map pin.</small>
@@ -188,6 +234,11 @@ export function BoardMap({
             >
               <PlanScene
                 plan={plan}
+                blockLayer={
+                  active === " "
+                    ? undefined
+                    : { name: active, readings: monitor.readings }
+                }
                 layout={layout}
                 location={id}
                 select={select}

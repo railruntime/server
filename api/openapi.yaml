@@ -108,7 +108,7 @@ paths:
       summary: Subscribe to local changes through a same-origin WebSocket
       description: |
         Receive text frames only. The initial all frame requests a full refresh.
-        Subsequent frames contain railroad, simulation, plan, throttle, freight, activity (admin only) or all.
+        Subsequent frames contain railroad, simulation, plan, detection, throttle, freight, activity (admin only) or all.
         Read current records through the HTTP endpoints after each notification.
       responses:
         '101': {description: Switching protocols to WebSocket}
@@ -447,6 +447,38 @@ paths:
               schema: {type: string, format: binary}
         '404': {description: No photo available}
         default: {$ref: '#/components/responses/Error'}
+  /api/layout/detection:
+    get:
+      summary: Read simulated detection as any signed-in user
+      responses:
+        '200':
+          description: Simulated readings for the saved plan
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+    put:
+      summary: Set a simulated section reading as an operator or admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, version, block, section, state]
+              properties:
+                revision: {type: integer, format: int64}
+                version: {type: integer, format: int64}
+                block: {type: string, maxLength: 48}
+                section: {type: string, maxLength: 48}
+                state: {$ref: '#/components/schemas/DetectorState'}
+      responses:
+        '200':
+          description: Simulated readings for the saved plan
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+        '400': {description: Invalid section or reading}
+        '409': {description: Plan or readings changed}
   /api/layout/trace:
     post:
       summary: Preview a directed path through an unsaved physical drawing without changing it
@@ -1073,6 +1105,27 @@ components:
       properties:
         x: {type: number}
         y: {type: number}
+    DetectorState:
+      type: string
+      enum: [unknown, clear, occupied]
+    DetectionResponse:
+      type: object
+      required: [revision, version, blocks]
+      properties:
+        revision: {type: integer, format: int64}
+        version: {type: integer, format: int64}
+        blocks:
+          type: array
+          items:
+            type: object
+            required: [name, state, uncovered, sections]
+            properties:
+              name: {type: string}
+              state: {$ref: '#/components/schemas/DetectorState'}
+              uncovered: {type: integer, minimum: 0, description: Number of segments without a section}
+              sections:
+                type: object
+                additionalProperties: {$ref: '#/components/schemas/DetectorState'}
     PhysicalPlan:
       type: object
       required: [revision, drawing, image]
@@ -1113,6 +1166,8 @@ components:
                 type: object
                 required: [kind, a, b]
                 properties:
+                  block: {type: string, maxLength: 48}
+                  section: {type: string, maxLength: 48, description: Requires a block and is scoped to it}
                   kind: {type: string, enum: [straight, arc, flex]}
                   a: {$ref: '#/components/schemas/PlanPoint'}
                   b: {$ref: '#/components/schemas/PlanPoint'}

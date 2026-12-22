@@ -1,0 +1,289 @@
+import { useEffect, useRef, useState } from "react";
+import type { Drawing, Segment } from "./geometry";
+import { useChanges } from "./live";
+import { request } from "./request";
+import { Button } from "./ui";
+import "./blocks.css";
+
+type Indication = "unknown" | "occupied" | "clear";
+type Block = {
+  name: string;
+  state: Indication;
+  sections: Record<string, Indication>;
+  uncovered: number;
+};
+type Detection = { revision: number; version: number; blocks: Block[] };
+const states = { unknown: "Unknown", occupied: "Occupied", clear: "Clear" };
+export const colors = {
+  unknown: "#817099",
+  occupied: "#c63727",
+  clear: "#178476",
+};
+export type Layer = { name?: string; readings: Map<string, Indication> };
+
+export function useDetection(revision?: number) {
+  const [data, set] = useState<Detection>();
+  const [failed, fail] = useState(false);
+  const [busy, wait] = useState(false);
+  const [error, report] = useState("");
+  const seq = useRef(0);
+  async function read() {
+    const n = ++seq.current;
+    if (revision === undefined) return;
+    try {
+      const next = await request<Detection>(
+        "layout/detection",
+        undefined,
+        "GET",
+        undefined,
+        AbortSignal.timeout(5000),
+      );
+      if (n === seq.current) {
+        set(next);
+        fail(false);
+      }
+    } catch {
+      if (n === seq.current) fail(true);
+    }
+  }
+  useEffect(() => {
+    report("");
+    void read();
+  }, [revision]);
+  useChanges(["detection", "plan"], read);
+  async function simulate(block: string, section: string, state: Indication) {
+    if (!data || busy || failed || data.revision !== revision) return;
+    ++seq.current;
+    wait(true);
+    report("");
+    try {
+      const next = await request<Detection>(
+        "layout/detection",
+        { revision, version: data.version, block, section, state },
+        "PUT",
+      );
+      set((old) =>
+        old && old.revision === next.revision && old.version > next.version
+          ? old
+          : next,
+      );
+    } catch (e) {
+      report((e as Error).message);
+      await read();
+    } finally {
+      wait(false);
+    }
+  }
+  const stale = !!data && data.revision !== revision;
+  const blocks =
+    revision === undefined || failed || stale ? [] : (data?.blocks ?? []);
+  const readings = new Map(blocks.map((b) => [b.name, b.state]));
+  return {
+    blocks,
+    readings,
+    simulate,
+    busy,
+    error,
+    read,
+    warning: failed
+      ? "Detector refresh failed. Readings unknown."
+      : stale
+        ? "Plan changed. Reload for current readings."
+        : "",
+  };
+}
+
+type Props = {
+  monitor: ReturnType<typeof useDetection>;
+  drawing: Drawing;
+  revision?: number;
+  selection: number[];
+  select: (indices: number[]) => void;
+  change: (segments: Segment[]) => void;
+};
+export function BlockPanel({
+  monitor,
+  drawing,
+  revision,
+  selection,
+  select,
+  change,
+}: Props) {
+  const { segments } = drawing;
+  const [name, rename] = useState("");
+  const [section, detect] = useState("");
+  const [message, report] = useState("");
+
+  const blocks = Array.from(
+    new Set(segments.map((s) => s.block).filter((s): s is string => !!s)),
+  );
+  const detectors = Array.from(
+    new Set(
+      segments
+        .filter((s) => s.block === name)
+        .map((s) => s.section)
+        .filter((s): s is string => !!s),
+    ),
+  );
+  const selected = new Set(selection);
+  function assign(remove = false) {
+    const block = remove ? "" : name.trim(),
+      area = remove ? "" : section.trim();
+    if (!remove && !block) {
+      report("Enter a block name.");
+      return;
+    }
+    if (
+      blocks.some(
+        (b) => b !== block && b.toLowerCase() === block.toLowerCase(),
+      ) ||
+      detectors.some(
+        (s) => s !== area && s.toLowerCase() === area.toLowerCase(),
+      )
+    ) {
+      report("Match the capitalization of the saved names.");
+      return;
+    }
+    change(
+      segments.map((s, i) =>
+        selected.has(i)
+          ? { ...s, block: block || undefined, section: area || undefined }
+          : s,
+      ),
+    );
+    select([]);
+    report("");
+  }
+  function highlight(block: string, area?: string) {
+    rename(block);
+    detect(area ?? "");
+    select(
+      segments.flatMap((s, i) =>
+        s.block === block && (area === undefined || s.section === area)
+          ? [i]
+          : [],
+      ),
+    );
+  }
+  return (
+    <>
+      <h2>Track blocks</h2>
+      <p>
+        Select track on the plan. Each segment belongs to one block and can have
+        one detection section. Assigning replaces its current labels.
+      </p>
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <strong>{selection.length} selected</strong>
+        <Button disabled={!selection.length} onClick={() => select([])}>
+          Deselect
+        </Button>
+      </div>
+      <label>
+        Block name
+        <input
+          list="blockNames"
+          maxLength={48}
+          value={name}
+          placeholder="Main line"
+          onChange={(e) => {
+            rename(e.target.value);
+            detect("");
+          }}
+        />
+      </label>
+      <datalist id="blockNames">
+        {blocks.map((b) => (
+          <option value={b} key={b} />
+        ))}
+      </datalist>
+      <label>
+        Detection section
+        <input
+          list="detectorNames"
+          maxLength={48}
+          value={section}
+          placeholder="Optional"
+          onChange={(e) => detect(e.target.value)}
+        />
+      </label>
+      <datalist id="detectorNames">
+        {detectors.map((s) => (
+          <option value={s} key={s} />
+        ))}
+      </datalist>
+      {message && <div role="alert">{message}</div>}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="primary"
+          disabled={!selection.length || !name.trim()}
+          onClick={() => assign()}
+        >
+          Assign
+        </Button>
+        <Button disabled={!selection.length} onClick={() => assign(true)}>
+          Unassign
+        </Button>
+      </div>
+      <h2>Simulated detection</h2>
+      <p>
+        {revision === undefined
+          ? "Save the plan to simulate readings."
+          : "Select a name to highlight its track. Saving the plan resets all readings."}
+      </p>
+      {monitor.warning && revision !== undefined && (
+        <>
+          <div role="alert">{monitor.warning}</div>
+          <Button onClick={monitor.read}>Refresh readings</Button>
+        </>
+      )}
+      {monitor.error && <div role="alert">{monitor.error}</div>}
+      {blocks.map((block) => {
+        const saved = monitor.blocks.find((b) => b.name === block);
+        const members = segments.filter((s) => s.block === block);
+        const uncovered = members.filter((s) => !s.section).length;
+        const areas = Array.from(
+          new Set(members.flatMap((s) => (s.section ? [s.section] : []))),
+        );
+        const state = saved?.state ?? "unknown";
+        return (
+          <div className="blockCard" key={block}>
+            <button type="button" onClick={() => highlight(block)}>
+              {block}
+            </button>
+            <span className="blockState" style={{ borderColor: colors[state] }}>
+              {states[state]}
+            </span>
+            <small>
+              {members.length} segments · {uncovered} without coverage
+            </small>
+            {areas.map((area) => (
+              <div className="sectionReading" key={area}>
+                <button type="button" onClick={() => highlight(block, area)}>
+                  {area}
+                </button>
+                <select
+                  aria-label={block + " / " + area + " simulated reading"}
+                  disabled={!saved || monitor.busy}
+                  value={saved?.sections[area] ?? "unknown"}
+                  onChange={(e) =>
+                    void monitor.simulate(
+                      block,
+                      area,
+                      e.target.value as Indication,
+                    )
+                  }
+                >
+                  {Object.entries(states).map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </>
+  );
+}

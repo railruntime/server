@@ -6,6 +6,7 @@ export type Change =
   | "freight"
   | "simulation"
   | "plan"
+  | "detection"
   | "throttle"
   | "all";
 type Listener = (change: Change) => void;

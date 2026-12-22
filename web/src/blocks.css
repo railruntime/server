@@ -1,0 +1,66 @@
+.blockCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  border-top: 1px solid #bcccca;
+  padding-top: 12px;
+  font-size: 14px;
+}
+.blockCard button {
+  color: #075f61;
+  background: none;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  padding: 5px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.blockCard small,
+.sectionReading {
+  grid-column: 1/-1;
+}
+.blockCard small {
+  color: #43595b;
+}
+.blockState {
+  padding-left: 6px;
+  border-left: 5px solid;
+}
+.sectionReading {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  gap: 4px;
+}
+.boardZoom {
+  flex-wrap: wrap;
+}
+.boardZoom .blockFilter {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  margin-left: auto;
+  font-size: 14px;
+}
+.planCanvas[data-tool="blocks"] [data-segment] {
+  cursor: pointer;
+}
+.planCanvas[data-tool="blocks"] .planPin {
+  pointer-events: none;
+}
+.blockLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 5px 12px;
+  background: white;
+  font-size: 13px;
+  font-weight: 600;
+}
+.blockLegend span {
+  border-left: 4px solid;
+  padding-left: 5px;
+}

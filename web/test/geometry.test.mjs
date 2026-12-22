@@ -33,10 +33,15 @@ test("radius adjustment preserves endpoints, sweep and arc side",async()=>{
 test("splitting preserves shape and remaps outer turnout ports",async()=>{
  const {splitSegment,removeSegment}=await import("../src/geometry.ts")
  for(const kind of ["straight","arc","flex"]){
- const original={kind,a,b,...(kind==="straight"?{}:{control:{x:10,y:0}})}
+ const original={kind,a,b,block:"Yard",section:"West",...(kind==="straight"?{}:{control:{x:10,y:0}})}
  const d={width:100,height:100,segments:[original,{kind:"straight",a:b,b:{x:50,y:10}},{kind:"straight",a:b,b:{x:70,y:30}}],turnouts:[{common:1,through:2,branch:4}]}
  const split=splitSegment(d,0,.35)
  const [one,two]=split.segments
+ for(const half of [one,two]){
+   assert.equal(half.block,"Yard")
+   assert.equal(half.section,"West")
+ }
+ assert.deepEqual(split.segments.slice(2),d.segments.slice(1))
  assert.deepEqual(one.b,two.a)
  assert(Math.abs(geometry(one).length+geometry(two).length-geometry(original).length)<.002)
  assert.deepEqual(split.turnouts,[{common:3,through:4,branch:6}])

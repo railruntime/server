@@ -1,3 +1,4 @@
+import { colors, type Layer } from "./blocks";
 import { useId, useMemo } from "react";
 import type { Layout } from "./layoutModel";
 import { divide, geometry, junctions, type Plan } from "./geometry";
@@ -8,6 +9,8 @@ export function PlanScene({
   grid = false,
   zoom = 1,
   selected,
+  blockLayer,
+  selection,
   focus,
   trace,
   location,
@@ -20,6 +23,8 @@ export function PlanScene({
   grid?: boolean;
   zoom?: number;
   selected?: number;
+  blockLayer?: Layer;
+  selection?: number[];
   focus?: number;
   trace?: number[];
   location?: string;
@@ -42,6 +47,7 @@ export function PlanScene({
   const unit = Math.max(d.width / 960, d.height / 650);
   const stroke = unit * 10;
   const size = Math.max(d.grid, Math.ceil((unit * 6) / zoom / d.grid) * d.grid);
+  const chosen = new Set(selection);
   const highlighted = new Set(trace);
   const joints = useMemo(() => junctions(d), [d]);
   const routes = new Set<number>();
@@ -98,6 +104,26 @@ export function PlanScene({
         const path = geometry(s).path;
         return (
           <g key={i} fill="none" strokeLinejoin="round">
+            {blockLayer &&
+              s.block &&
+              (!blockLayer.name || s.block === blockLayer.name) && (
+                <path
+                  data-block={s.block}
+                  data-state={blockLayer.readings.get(s.block) ?? "unknown"}
+                  d={path}
+                  stroke={colors[blockLayer.readings.get(s.block) ?? "unknown"]}
+                  strokeWidth={stroke + unit * 12}
+                  strokeLinecap="round"
+                />
+              )}
+            {chosen.has(i) && (
+              <path
+                d={path}
+                stroke="#f5a328"
+                strokeWidth={stroke + unit * 8}
+                strokeLinecap="round"
+              />
+            )}
             {highlighted.has(i) && (
               <path
                 d={path}

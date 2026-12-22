@@ -1,5 +1,7 @@
 export type Point = { x: number; y: number };
 export type Segment = {
+  block?: string;
+  section?: string;
   kind: "straight" | "arc" | "flex";
   a: Point;
   b: Point;
@@ -214,7 +216,7 @@ export function splitSegment(d: Drawing, index: number, t: number) {
   const parts = divide(d.segments[index], t);
   if (!parts) return;
   const { mid, first, second } = parts;
-  const { a, b, kind } = d.segments[index];
+  const { a, b } = d.segments[index];
   for (const p of [mid, first, second]) {
     if (!p) continue;
     p.x = Number(p.x.toFixed(9));
@@ -226,8 +228,8 @@ export function splitSegment(d: Drawing, index: number, t: number) {
   segments.splice(
     index,
     1,
-    { kind, a, b: mid, control: first },
-    { kind, a: mid, b, control: second },
+    { ...d.segments[index], b: mid, control: first },
+    { ...d.segments[index], a: mid, control: second },
   );
   return {
     ...d,
