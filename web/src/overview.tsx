@@ -11,14 +11,16 @@ import { format } from "./economy";
 import "./overview.css";
 
 export function Overview({
+  economyId,
   go,
   viewer,
 }: {
   viewer?: boolean;
+  economyId: string;
   go: (page: Page) => void;
 }) {
   const network = useContext(NetworkContext);
-  const { data, failed, update } = useSnapshot();
+  const { data, failed, update } = useSnapshot(economyId);
   const retry = <RefreshButton onClick={() => void update()} />;
   if (!data)
     return (
@@ -74,9 +76,15 @@ export function Overview({
         >
           <div>
             Simulation time ·{" "}
-            {clock.running ? clock.multiplier + "× speed" : "Paused"}
+            {clock
+              ? clock.running
+                ? clock.multiplier + "× speed"
+                : "Paused"
+              : "Off"}
           </div>
-          <strong>{clock.date.replace("T", " ").slice(0, 16)}</strong>
+          <strong>
+            {clock?.date.replace("T", " ").slice(0, 16) ?? "No economy"}
+          </strong>
         </button>
         <button disabled={viewer} onClick={() => go("Roster")}>
           Equipment<strong>{cars.size}</strong>

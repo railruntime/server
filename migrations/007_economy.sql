@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS simulation (
     remainder_us bigint NOT NULL DEFAULT 0 CHECK (remainder_us BETWEEN 0 AND 59999999),
     revision bigint NOT NULL DEFAULT 1
 );
-INSERT INTO simulation(singleton) VALUES(true) ON CONFLICT DO NOTHING;
+INSERT INTO simulation DEFAULT VALUES ON CONFLICT DO NOTHING;
 
 -- Quantity is stored in sixtieths so one-minute increments remain exact
 -- even for hourly rates that cannot be divided evenly by sixty.

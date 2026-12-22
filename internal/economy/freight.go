@@ -54,8 +54,8 @@ type Dispatch struct {
 	ID        int64  `json:"id"`
 }
 
-func list[T any](ctx context.Context, tx pgx.Tx, query string) ([]T, error) {
-	r, err := tx.Query(ctx, query)
+func list[T any](ctx context.Context, tx pgx.Tx, query string, args ...any) ([]T, error) {
+	r, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,10 @@ func (s Store) Freight(ctx context.Context) (out Board, err error) {
 	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		if e := tx.QueryRow(ctx, `SELECT auto_freight,coalesce(active_id,0),coalesce(o.name,''),
  ARRAY(SELECT username FROM operating_crew WHERE session_id=s.active_id ORDER BY username)
- FROM simulation CROSS JOIN operating_state s LEFT JOIN operating_session o ON o.id=s.active_id`).Scan(&out.Auto, &out.SessionID, &out.SessionName, &out.Crew); e != nil {
+ FROM simulation CROSS JOIN operating_state s LEFT JOIN operating_session o ON o.id=s.active_id WHERE economy_id=$1`, s.id()).Scan(&out.Auto, &out.SessionID, &out.SessionName, &out.Crew); e != nil {
+			if errors.Is(e, pgx.ErrNoRows) {
+				return Invalid("Unknown economy.")
+			}
 			return e
 		}
 		var e error
@@ -75,11 +78,11 @@ func (s Store) Freight(ctx context.Context) (out Board, err error) {
 			return e
 		}
 		out.Orders, e = list[Order](ctx, tx, `SELECT coalesce(j.id,0),coalesce(j.actor,''),f.id,f.car_id,concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,a.location_id,b.location_id,f.stage,greatest(0,f.ready_at-s.elapsed_minutes)
- FROM freight f LEFT JOIN switching_claim j ON j.order_id=f.id AND j.outcome='active' JOIN commodity c ON c.id=f.commodity_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer CROSS JOIN simulation s ORDER BY f.id`)
+ FROM freight f LEFT JOIN switching_claim j ON j.order_id=f.id AND j.outcome='active' JOIN commodity c ON c.id=f.commodity_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id WHERE f.economy_id=$1 ORDER BY f.id`, s.id())
 		if e != nil {
 			return e
 		}
-		out.Receipts, e = list[Receipt](ctx, tx, `SELECT id,car,cargo,origin,destination,to_char(delivered_at,'YYYY-MM-DD HH24:MI') FROM freight_receipt ORDER BY delivered_at DESC,id DESC LIMIT 50`)
+		out.Receipts, e = list[Receipt](ctx, tx, `SELECT id,car,cargo,origin,destination,to_char(delivered_at,'YYYY-MM-DD HH24:MI') FROM freight_receipt WHERE economy_id=$1 ORDER BY delivered_at DESC,id DESC LIMIT 50`, s.id())
 		return e
 	})
 	return
@@ -91,7 +94,7 @@ func (s Store) SetCapacity(ctx context.Context, p Capacity) error {
 		return Invalid("Enter positive capacity and handling times from 0 to 525600 minutes.")
 	}
 	return activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT singleton FROM simulation FOR UPDATE"); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT economy_id FROM simulation ORDER BY economy_id FOR UPDATE"); err != nil {
 			return err
 		}
 		var busy bool
@@ -123,11 +126,11 @@ func (s Store) SetCapacity(ctx context.Context, p Capacity) error {
 
 // Each pass reserves one car. Recompute both balances before choosing the next.
 // Prefer cars already spotted at the source, then larger loads and stable IDs.
-func generate(ctx context.Context, tx pgx.Tx) (int, error) {
+func generate(ctx context.Context, tx pgx.Tx, economyID string) (int, error) {
 	count := 0
 	for {
 		tag, err := tx.Exec(ctx, `WITH available AS (
- SELECT v.*,v.quantity60/60 AS stock FROM inventory v WHERE enabled
+ SELECT v.*,v.quantity60/60 AS stock FROM inventory v JOIN industry_economy m USING(industry_id) WHERE enabled AND m.economy_id=$1
  ), candidates AS (
  SELECT e.id AS car,p.commodity_id,p.industry_id AS supplier,d.industry_id AS customer,
  e.location_id=a.location_id AS spotted,
@@ -139,10 +142,11 @@ func generate(ctx context.Context, tx pgx.Tx) (int, error) {
  JOIN car_capacity k ON k.commodity_id=p.commodity_id JOIN equipment e ON e.id=k.car_id
  WHERE p.direction='produces' AND d.direction='consumes' AND d.stock<=d.threshold AND a.location_id<>b.location_id
  AND lower(e.kind) NOT IN ('locomotive','caboose','passenger car')
+ AND (e.location_id IS NULL OR e.location_id IN (SELECT l.id FROM location l JOIN track_layout t ON t.id=l.layout_id WHERE t.economy_id=$1))
  AND NOT e.out_of_service AND NOT EXISTS(SELECT FROM freight WHERE car_id=e.id)
- ) INSERT INTO freight(car_id,commodity_id,supplier,customer,amount)
- SELECT car,commodity_id,supplier,customer,qty FROM candidates WHERE qty>0
- ORDER BY spotted DESC NULLS LAST,qty DESC,car,commodity_id,supplier,customer LIMIT 1`)
+ ) INSERT INTO freight(car_id,commodity_id,supplier,customer,amount,economy_id)
+ SELECT car,commodity_id,supplier,customer,qty,$1 FROM candidates WHERE qty>0
+ ORDER BY spotted DESC NULLS LAST,qty DESC,car,commodity_id,supplier,customer LIMIT 1 ON CONFLICT(car_id) DO NOTHING`, economyID)
 		if err != nil {
 			return count, err
 		}
@@ -156,19 +160,33 @@ func generate(ctx context.Context, tx pgx.Tx) (int, error) {
 func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) {
 	err = activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		var elapsed int64
-		if e := tx.QueryRow(ctx, "SELECT elapsed_minutes FROM simulation FOR UPDATE").Scan(&elapsed); e != nil {
+		if e := tx.QueryRow(ctx, "SELECT elapsed_minutes FROM simulation WHERE economy_id=$1 FOR UPDATE", s.id()).Scan(&elapsed); e != nil {
+			if errors.Is(e, pgx.ErrNoRows) {
+				return Invalid("Unknown economy.")
+			}
 			return e
 		}
 		switch d.Action {
-		case "claim":
-			return claimJob(ctx, tx, d)
 		case "generate":
 			var e error
-			count, e = generate(ctx, tx)
+			count, e = generate(ctx, tx, s.id())
 			return e
 		case "enable", "disable":
-			_, e := tx.Exec(ctx, "UPDATE simulation SET auto_freight=$1", d.Action == "enable")
+			_, e := tx.Exec(ctx, "UPDATE simulation SET auto_freight=$1 WHERE economy_id=$2", d.Action == "enable", s.id())
 			return e
+		}
+		var active bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM freight WHERE id=$1 AND economy_id=$2)", d.ID, s.id()).Scan(&active); err != nil {
+			return err
+		}
+		if !active {
+			if d.Action == "claim" || d.ClaimID != 0 {
+				return ClaimConflict
+			}
+			return Invalid("Choose an active order in this economy.")
+		}
+		if d.Action == "claim" {
+			return claimJob(ctx, tx, d)
 		}
 		if err := checkClaim(ctx, tx, d); err != nil || d.Action == "release" {
 			return err
@@ -204,10 +222,10 @@ func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) 
 				return err
 			}
 			_, e = tx.Exec(ctx, `WITH done AS (DELETE FROM freight WHERE id=$1 RETURNING *)
- INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at,equipment_id,recorded_by)
- SELECT f.id,concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,s.simulated_at,e.id,$2
+ INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at,equipment_id,recorded_by,economy_id)
+ SELECT f.id,concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,s.simulated_at,e.id,$2,f.economy_id
  FROM done f JOIN equipment e ON e.id=f.car_id JOIN commodity c ON c.id=f.commodity_id
- JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer CROSS JOIN simulation s`, d.ID, activity.Actor(ctx))
+ JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id`, d.ID, activity.Actor(ctx))
 		default:
 			return Invalid("Check the assignment stage, recorded location and remaining handling time.")
 		}
@@ -235,6 +253,6 @@ func transfer(ctx context.Context, tx pgx.Tx, id int64, receive bool) error {
 	if tag.RowsAffected() != 1 {
 		return Invalid("Inventory cannot accommodate this transfer.")
 	}
-	_, err = tx.Exec(ctx, "UPDATE simulation SET revision=revision+1")
+	_, err = tx.Exec(ctx, "UPDATE simulation SET revision=revision+1 WHERE economy_id=(SELECT economy_id FROM freight WHERE id=$1)", id)
 	return err
 }

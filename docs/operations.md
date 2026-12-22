@@ -196,7 +196,7 @@ A site represents a physical space. A layout has its own plan and simulated infr
 
 The browser remembers the selected layout across Overview, Dispatcher, Throttle and Track layout. Other open tabs keep their own selections. Switching views does not stop trains, release locked routes or hand off a cab. Return to the original layout to manage a train placed there. A shared site or visual overlap creates no track connections.
 
-Location names remain unique across the railroad for movement history. The roster, freight list, manual moves, industries and optional economic clock remain railroad-wide. A manual movement between layouts records your observation. It does not simulate transit.
+Location names remain unique across the railroad for movement history. The roster and manual movement journal remain railroad-wide. Each layout can join one [economy](#manage-economies) or run without one. A manual movement between layouts records your observation. It does not simulate transit.
 
 ## Define the layout
 
@@ -293,7 +293,7 @@ Use **Edit consist** to rename, detach or add members. Detach equipment before m
 
 Open **Industries** and add a commodity such as Coal. In **Track layout**, create the locations where cars will be spotted. Return to **Industries**, add Summit Mine at its siding and select Coal under **Produces**. Add Valley Power at its own service point and select Coal under **Consumes**.
 
-**Potential shipments** now pairs Summit Mine with Valley Power. Each pair represents a possible shipment based on matching commodities. This list does not evaluate connectivity or availability. The optional Economy screen calculates inventory and low-stock demand separately. Automatic assignments are optional and start disabled.
+**Potential shipments** now pairs Summit Mine with Valley Power. Each pair connects different service points in the same economy with matching commodities. This list does not evaluate connectivity or availability. The optional Economy screen calculates inventory and low-stock demand separately. Automatic assignments are optional and start disabled.
 
 Use the pencil to change names, service points or commodity lists. Several industries may use one location. Remove industry links before deleting a commodity or location. Deleting an industry retains its service point and the commodity catalog.
 
@@ -302,6 +302,19 @@ Use the pencil to change names, service points or commodity lists. Several indus
 Open **Settings** to rename the railroad or set shared defaults. **Save defaults** stores the name and three whole-minute values in PostgreSQL. Manual advances start at 60 minutes and accept 1–525600. New car capacities start at 15 minutes for loading and 10 for unloading. Each accepts 0–525600, with zero allowing immediate confirmation. Operators can override these values for each advance or capacity. Changes leave existing capacities, orders and balances intact.
 
 The server checks the railroad revision when saving defaults. The freight planning switch saves immediately and uses the same planner as **Freight**. Clock settings save separately and use the same simulation as **Economy**. Pause before editing the clock.
+
+## Manage economies
+
+An economy gives a group of layouts one clock and one freight planner. Sites describe physical spaces and do not determine economic membership. Upgrading keeps existing layouts, stock, orders, deadlines and receipts in **Main economy**. New layouts start with **No economy**.
+
+1. As administrator, open **Economy → Manage economies**. Use **New economy**, enter a name and choose **Create economy**. The new clock starts paused. To rename the selected economy, edit its name and choose **Rename economy**.
+2. Under **Layout assignments**, choose an economy beside a layout and select **Apply**. The outer mainline and inner railway can share a regional economy with a garage layout at another site. Assign a holiday layout to a different economy for its own date and speed.
+3. Pause both affected economies before reassigning a layout. Finish or cancel active orders involving its industries or cars recorded there. Inventory stays with its industries. Choose **No economy** to freeze those balances and exclude them from planning. Completed receipts stay in the original economy.
+4. Select the desired economy at the top of **Economy**, **Freight** or **Settings**. These pages remember that selection together. Overview and Dispatcher follow the selected layout instead. The simulation can keep running while you view a different economy.
+
+Clocks, inventories, order generation and handling timers run independently. Cars with recorded locations are eligible for planning only in the economy containing that location. Unlocated cars are available to any planner, with at most one assignment per car. Commodity definitions, capacities, the roster and operating sessions remain shared. Session duration in simulated minutes follows the original economy even if renamed.
+
+The freight planner can match industries on disconnected layouts in the same economy. Verify that you can transfer the car before accepting work. Use manual movements to record the actual transfer. No train, car or cargo moves automatically between layouts.
 
 ## Run an optional economy
 

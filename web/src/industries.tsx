@@ -18,12 +18,21 @@ type Resource = "commodities" | "industries";
 
 function FreightPairs({ layout }: { layout: Layout }) {
   const { industries, commodities } = layout;
+  const byLayout = new Map(layout.layouts.map((l) => [l.id, l.economyId]));
+  const membership = new Map(
+    layout.locations.map((l) => [l.id, byLayout.get(l.layoutId)]),
+  );
   const pairs = commodities.flatMap((c) => {
     const sources = industries.filter((i) => i.produces.includes(c.id));
     const customers = industries.filter((i) => i.consumes.includes(c.id));
     return sources.flatMap((from) =>
       customers
-        .filter((to) => to.id !== from.id)
+        .filter(
+          (to) =>
+            to.locationId !== from.locationId &&
+            membership.get(from.locationId) &&
+            membership.get(from.locationId) === membership.get(to.locationId),
+        )
         .map((to) => ({ c, from, to })),
     );
   });
@@ -33,12 +42,13 @@ function FreightPairs({ layout }: { layout: Layout }) {
         Potential shipments <em>{pairs.length}</em>
       </h2>
       <p className="meta">
-        Matches use commodity definitions only. Check track access separately.
+        Matches require a shared economy and different service points. Check
+        track access separately.
       </p>
       {!pairs.length && (
         <div className="meta">
-          Add a producer and a different consumer of the same commodity to see a
-          match.
+          Assign both layouts to the same economy and link a producer and
+          consumer of the same commodity.
         </div>
       )}
       {pairs.map(({ c, from, to }) => (
@@ -61,6 +71,16 @@ function FreightPairs({ layout }: { layout: Layout }) {
 
 export function Industries({ layout, refresh, showLayout }: Props) {
   const { industries, commodities, locations } = layout;
+  const economies = new Map(layout.economies.map((e) => [e.id, e.name]));
+  const scopes = new Map(
+    layout.layouts.map((l) => [
+      l.id,
+      l.name + " · " + (economies.get(l.economyId) ?? "No economy"),
+    ]),
+  );
+  const descriptions = new Map(
+    locations.map((l) => [l.id, l.name + " · " + scopes.get(l.layoutId)]),
+  );
   const [formKeys, setFormKeys] = useState({ commodities: 0, industries: 0 });
   const [commodity, setCommodity] = useState<Commodity>();
   const [industry, setIndustry] = useState<Industry>();
@@ -256,7 +276,7 @@ export function Industries({ layout, refresh, showLayout }: Props) {
                   </option>
                   {locations.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.name} · {l.kind}
+                      {descriptions.get(l.id)}
                     </option>
                   ))}
                 </select>
@@ -295,7 +315,7 @@ export function Industries({ layout, refresh, showLayout }: Props) {
             <div className="item" key={i.id}>
               <div>
                 <strong>{i.name}</strong>
-                <div className="meta">{locationName(layout, i.locationId)}</div>
+                <div className="meta">{descriptions.get(i.locationId)}</div>
                 {i.produces.length > 0 && (
                   <div className="meta">
                     Produces {i.produces.map((id) => names.get(id)).join(", ")}

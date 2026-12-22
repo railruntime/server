@@ -115,6 +115,22 @@ try {
     await selected.selectOption("main");
     await click(cab, "Blocks");
     await cab.getByLabel("North / Curve simulated reading").waitFor();
+    await visit(cab, "Economy");
+    await click(cab, "Manage economies");
+    const assignment = cab.getByLabel("Economy for Inner loop");
+    assert.equal(await assignment.inputValue(), "");
+    await click(cab, "New economy");
+    await cab.getByLabel("Economy name").fill("Branch");
+    await click(cab, "Create economy");
+    await cab.getByText("Created Branch with a paused clock.").waitFor();
+    await assignment.selectOption({ label: "Branch" });
+    await cab
+      .getByRole("button", { name: "Apply", exact: true, disabled: false })
+      .click();
+    await cab.getByText("Inner loop · Branch").waitFor();
+    await visit(cab, "Freight");
+    const economy = cab.getByLabel("Selected economy");
+    assert.equal(await economy.locator("option:checked").innerText(), "Branch");
     await cab.setViewportSize({ width: 375, height: 800 });
     await click(cab, "Menu");
     await visit(cab, "Roster");

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"github.com/railruntime/server/internal/activity"
+	"github.com/railruntime/server/internal/economy"
 	"regexp"
 	"strings"
 	"time"
@@ -60,14 +61,15 @@ type Movement struct {
 	RecordedAt  time.Time `json:"recordedAt"`
 }
 type Map struct {
-	Sites       []Site      `json:"sites"`
-	Layouts     []Network   `json:"layouts"`
-	Commodities []Commodity `json:"commodities"`
-	Industries  []Industry  `json:"industries"`
-	Consists    []Consist   `json:"consists"`
-	Locations   []Location  `json:"locations"`
-	Tracks      []Track     `json:"tracks"`
-	Positions   []Position  `json:"positions"`
+	Economies   []economy.Definition `json:"economies"`
+	Sites       []Site               `json:"sites"`
+	Layouts     []Network            `json:"layouts"`
+	Commodities []Commodity          `json:"commodities"`
+	Industries  []Industry           `json:"industries"`
+	Consists    []Consist            `json:"consists"`
+	Locations   []Location           `json:"locations"`
+	Tracks      []Track              `json:"tracks"`
+	Positions   []Position           `json:"positions"`
 }
 type Move struct {
 	EquipmentID string  `json:"equipmentId"`
@@ -96,11 +98,15 @@ func rows[T any](ctx context.Context, q pgx.Tx, sql string, args ...any) ([]T, e
 func (s Store) Read(ctx context.Context) (m Map, err error) {
 	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var e error
+		m.Economies, e = rows[economy.Definition](ctx, tx, "SELECT economy_id,name,name_revision FROM simulation ORDER BY lower(name)")
+		if e != nil {
+			return e
+		}
 		m.Sites, e = rows[Site](ctx, tx, "SELECT id,name,revision FROM site ORDER BY lower(name)")
 		if e != nil {
 			return e
 		}
-		m.Layouts, e = rows[Network](ctx, tx, "SELECT id,site_id,name,origin_x,origin_y,revision FROM track_layout ORDER BY lower(name),id")
+		m.Layouts, e = rows[Network](ctx, tx, "SELECT coalesce(economy_id,''),id,site_id,name,origin_x,origin_y,revision FROM track_layout ORDER BY lower(name),id")
 		if e != nil {
 			return e
 		}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { EconomySelector } from "./economies";
 import { NetworkContext, onNetwork } from "./network";
 import { Sites } from "./sites";
 import { LiveOperations } from "./liveOperations";
@@ -45,7 +46,13 @@ import { Movements } from "./movements";
 import { Settings, type Railroad } from "./settings";
 import { Devices } from "./devices";
 import { Accounts, type Identity } from "./accounts";
-import { Navigation, usePage, navigate, canVisit } from "./navigation";
+import {
+  type Page,
+  Navigation,
+  usePage,
+  navigate,
+  canVisit,
+} from "./navigation";
 import "./theme.css";
 
 export type Equipment = ServiceState & {
@@ -217,6 +224,22 @@ function App() {
   const active =
     layout?.layouts.find((l) => l.id === network) ??
     layout?.layouts.find((l) => l.id === "main");
+  const [pickedEconomy, pickEconomy] = useState(
+    () => localStorage.getItem("rr.economy") || "main",
+  );
+  const currentEconomy =
+    layout?.economies.find((e) => e.id === pickedEconomy) ??
+    layout?.economies.find((e) => e.id === "main");
+  function changeEconomy(id: string) {
+    setFocusOrder(undefined);
+    pickEconomy(id);
+    localStorage.setItem("rr.economy", id);
+  }
+  const followLayout = (to: Page) => {
+    if (active?.economyId && ["Economy", "Freight"].includes(to))
+      changeEconomy(active.economyId);
+    navigate(to);
+  };
   const networkId = active?.id ?? network;
   function changeNetwork(id: string) {
     if (
@@ -333,7 +356,6 @@ function App() {
   }, []);
   const railroad = data?.railroad;
   const needsLayout = ![
-    "Settings",
     "Devices",
     "Preset library",
     "Activity",
@@ -597,6 +619,17 @@ function App() {
                 change={changeNetwork}
               />
             )}
+            {layout &&
+              currentEconomy &&
+              ["Economy", "Freight", "Settings"].includes(page) && (
+                <EconomySelector
+                  layout={layout}
+                  current={currentEconomy}
+                  change={changeEconomy}
+                  refresh={refreshLayout}
+                  manage={page === "Economy" && identity?.role === "admin"}
+                />
+              )}
             {stale && (
               <p role="alert">
                 Roster refresh failed. Reload before making changes.
@@ -620,22 +653,25 @@ function App() {
                 viewer={identity.role === "viewer"}
               />
             )}
-            {page === "Dispatcher" && identity && (
+            {page === "Dispatcher" && identity && active && (
               <Dispatcher
-                key={networkId}
+                key={networkId + ":" + active.economyId}
+                economyId={active.economyId}
                 identity={identity}
                 openOrder={(id) => {
                   setWorkFilter("all");
+                  if (active.economyId) changeEconomy(active.economyId);
                   setFocusOrder(id);
                   navigate("Freight");
                 }}
               />
             )}
-            {page === "Overview" && (
+            {page === "Overview" && active && (
               <Overview
-                key={networkId}
+                key={networkId + ":" + active.economyId}
+                economyId={active.economyId}
                 viewer={identity?.role === "viewer"}
-                go={navigate}
+                go={followLayout}
               />
             )}
             {page === "Sessions" && identity && (
@@ -644,10 +680,11 @@ function App() {
             {page === "Preset library" && <PresetLibrary />}
             {page === "Devices" && <Devices equipment={data.equipment} />}
             {page === "Activity" && <Activity />}
-            {page === "Settings" && (
+            {page === "Settings" && currentEconomy && (
               <>
                 {" "}
                 <Settings
+                  economyId={currentEconomy.id}
                   railroad={railroad}
                   saved={(next) =>
                     setData((current) =>
@@ -669,8 +706,10 @@ function App() {
                 equipment={data.equipment}
               />
             )}
-            {page === "Freight" && layout && identity && (
+            {page === "Freight" && layout && identity && currentEconomy && (
               <Freight
+                key={currentEconomy.id}
+                economyId={currentEconomy.id}
                 focusOrder={focusOrder}
                 identity={identity}
                 filter={workFilter}
@@ -688,8 +727,10 @@ function App() {
                 }}
               />
             )}
-            {page === "Economy" && (
+            {page === "Economy" && currentEconomy && (
               <Economy
+                key={currentEconomy.id}
+                economyId={currentEconomy.id}
                 advanceMinutes={railroad.advanceMinutes}
                 showIndustries={() => navigate("Industries")}
               />

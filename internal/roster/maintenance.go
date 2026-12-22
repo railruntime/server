@@ -75,7 +75,7 @@ func (s Store) RecordService(ctx context.Context, id string, in ServiceInput) (S
 	}
 	err = activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		// The planner locks simulation before choosing cars. Take locks in the same order.
-		if _, err := tx.Exec(ctx, "SELECT singleton FROM simulation FOR UPDATE"); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT economy_id FROM simulation ORDER BY economy_id FOR UPDATE"); err != nil {
 			return err
 		}
 		var label string

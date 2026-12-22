@@ -33,7 +33,7 @@ case ${1:-} in
       source_db=${PGDATABASE:?Set PGDATABASE to the dedicated RailRuntime database}
     fi
     valid_name "$source_db"
-    pg psql -X -v ON_ERROR_STOP=1 -d "$source_db" -Atc 'SELECT count(*) FROM public.simulation' | grep -qx 1 || die "Expected an initialized RailRuntime database."
+    pg psql -X -v ON_ERROR_STOP=1 -d "$source_db" -Atc "SELECT 1 FROM public.simulation LIMIT 1" | grep -qx 1 || die "Expected an initialized RailRuntime database."
     mkdir -- "$2"
     cd_path=$(realpath -- "$2")
     pg pg_dump --format=custom --dbname="$source_db" > "$cd_path/railroad.dump"
@@ -67,7 +67,7 @@ SELECT (SELECT count(*) FROM public.equipment) AS equipment,
        (SELECT count(*) FROM public.freight_receipt) AS deliveries;
 COMMIT;
 SQL
-    echo "Restored $3 with the clock paused. The server configuration is unchanged."
+    echo "Restored $3 with all clocks paused. The server configuration is unchanged."
     ;;
   *) usage ;;
 esac

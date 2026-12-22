@@ -18,12 +18,13 @@ type Site struct {
 	Revision int64  `json:"revision"`
 }
 type Network struct {
-	ID       string `json:"id"`
-	SiteID   string `json:"siteId"`
-	Name     string `json:"name"`
-	X        int    `json:"x"`
-	Y        int    `json:"y"`
-	Revision int64  `json:"revision"`
+	EconomyID string `json:"economyId"`
+	ID        string `json:"id"`
+	SiteID    string `json:"siteId"`
+	Name      string `json:"name"`
+	X         int    `json:"x"`
+	Y         int    `json:"y"`
+	Revision  int64  `json:"revision"`
 }
 
 func siteError(err error) error {
@@ -65,10 +66,10 @@ func (s Store) SaveNetwork(ctx context.Context, id string, v Network) (Network, 
 	}
 	var row pgx.Row
 	if id == "" {
-		row = activity.Row(ctx, s.DB, "INSERT INTO track_layout(site_id,name,origin_x,origin_y) VALUES($1,$2,$3,$4) RETURNING id,revision", v.SiteID, v.Name, v.X, v.Y)
+		row = activity.Row(ctx, s.DB, "INSERT INTO track_layout(site_id,name,origin_x,origin_y) VALUES($1,$2,$3,$4) RETURNING id,revision,coalesce(economy_id,'')", v.SiteID, v.Name, v.X, v.Y)
 	} else {
-		row = activity.Row(ctx, s.DB, "UPDATE track_layout SET site_id=$1,name=$2,origin_x=$3,origin_y=$4,revision=revision+1 WHERE id=$5 AND revision=$6 RETURNING id,revision", v.SiteID, v.Name, v.X, v.Y, id, v.Revision)
+		row = activity.Row(ctx, s.DB, "UPDATE track_layout SET site_id=$1,name=$2,origin_x=$3,origin_y=$4,revision=revision+1 WHERE id=$5 AND revision=$6 RETURNING id,revision,coalesce(economy_id,'')", v.SiteID, v.Name, v.X, v.Y, id, v.Revision)
 	}
-	err := row.Scan(&v.ID, &v.Revision)
+	err := row.Scan(&v.ID, &v.Revision, &v.EconomyID)
 	return v, siteError(err)
 }

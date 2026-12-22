@@ -33,8 +33,11 @@ func (s Store) Change(ctx context.Context, c Command) (int64, error) {
 	}
 	err := activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
 		// Freight delivery takes these locks in the same order. Movement writes only need operating_state.
+		if _, err := tx.Exec(ctx, "SELECT economy_id FROM simulation ORDER BY economy_id FOR SHARE"); err != nil {
+			return err
+		}
 		var minutes int64
-		if err := tx.QueryRow(ctx, "SELECT elapsed_minutes FROM simulation FOR SHARE").Scan(&minutes); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT elapsed_minutes FROM simulation WHERE economy_id='main' FOR SHARE").Scan(&minutes); err != nil {
 			return err
 		}
 		var active int64
@@ -148,7 +151,7 @@ const summary = `SELECT o.id,o.name,started_at,started_by,ended_at,coalesce(ende
  coalesce(end_minutes,elapsed_minutes)-start_minutes,
  (SELECT count(*) FILTER(WHERE batch_id IS NULL)+count(DISTINCT batch_id) FROM movement WHERE session_id=o.id),
  (SELECT count(*) FROM freight_receipt WHERE session_id=o.id)
- FROM operating_session o CROSS JOIN simulation `
+ FROM operating_session o JOIN simulation ON economy_id='main' `
 
 func collect[T any](ctx context.Context, db interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)

@@ -71,7 +71,7 @@ The summary reads a repeatable snapshot. Distinct consist batch IDs count as sin
 
 ## Equipment maintenance
 
-Migration 013 adds a separate service revision and current inspection schedule to equipment. Each service write locks the simulation row before the equipment row to serialize changes against freight generation. The current state, immutable service snapshot and admin activity entry commit together. Movement revisions and simulated time remain independent. A stale service revision returns 409. Dates use calendar arithmetic without timestamp conversion.
+Migration 013 adds a separate service revision and current inspection schedule to equipment. Each service write locks simulation rows in ID order before the equipment row to serialize changes against freight generation. The current state, immutable service snapshot and admin activity entry commit together. Movement revisions and simulated time remain independent. A stale service revision returns 409. Dates use calendar arithmetic without timestamp conversion.
 
 New consist members must be in service. Assembly locks equipment before checking membership, allowing out-of-service members to remain in an existing consist or be removed. Freight generation excludes unavailable cars for both manual and automatic planning. Recording existing operations remains possible. No hardware commands are involved.
 
@@ -197,21 +197,25 @@ An industry edit replaces both commodity lists within one transaction. Revision 
 
 ## Optional economy
 
-One simulation row per installation serializes clock commands and inventory edits. A Go worker checks for completed simulated minutes while the server is running. The database wall clock supplies elapsed time. Pausing preserves partial minutes. A single transaction updates each enabled balance, the clock and its wall-time anchor. Default startup pauses at the last committed tick. With offline progression enabled, an already running clock catches up from that anchor. A paused clock never catches up.
+Migration 025 converts the original singleton simulation into the default economy with ID `main`. Every existing layout initially points to that row. New layouts have nullable membership. The `industry_economy` view resolves membership through the service point and layout. Inventory remains attached to the industry. Orders and receipts store their originating economy explicitly. The API defaults to `main` when `economyId` is omitted.
 
-Each industry input or output may have a separate inventory. Stock is kept in sixtieths of a unit so minute increments preserve three-decimal hourly rates exactly. Rates are independent, with no recipe constraints or implicit commodity transfers. A low consumer balance yields a suggested replenishment quantity, never an automatic order. No hardware timing depends on simulation time.
+Changing membership locks the layout and both clock rows in stable ID order. The operation requires paused clocks and checks for affected freight. A successful move invalidates inventory drafts in both economies. Railroad-wide operating sessions count time against the default clock and count work across economies. Shared roster maintenance, capacity and session changes coordinate with the planners by locking simulation rows in ID order.
+
+One simulation row per economy serializes clock commands and inventory edits. A Go worker checks for completed simulated minutes while the server is running. The database wall clock supplies elapsed time. Pausing preserves partial minutes. A single transaction updates each enabled balance, the clock and its wall-time anchor. Default startup pauses at the last committed tick. With offline progression enabled, an already running clock catches up from that anchor. A paused clock never catches up.
+
+Each industry input or output may have a separate inventory. Stock is kept in sixtieths of a unit so minute increments preserve three-decimal hourly rates exactly. Rates are independent, with no recipe constraints or implicit commodity transfers. A low consumer balance yields a suggested replenishment quantity. Automatic planning can reserve available cars on a clock advance. No hardware timing depends on simulation time.
 
 ## Freight assignments
 
-A capacity represents compatibility between a specific car and commodity. The planner uses enabled flows at distinct service points. Each pass reserves one available car, bounded by capacity, unreserved supply and outstanding demand. Cars already spotted at the source take priority. Rechecking balances after each allocation prevents overbooking. This greedy policy makes no route or schedule guarantees.
+A capacity represents compatibility between a specific car and commodity. The planner uses enabled flows at distinct service points within one economy. Cars recorded in other economies or unassigned layouts are excluded. Unlocated cars form a shared pool with a unique car reservation across economies. Each pass reserves one available car, bounded by capacity, unreserved supply and outstanding demand. Cars already spotted at the source take priority. Rechecking balances after each allocation prevents overbooking. This greedy policy makes no route or schedule guarantees.
 
-Generation and transfers serialize on the simulation row. Automatic planning defaults off. A monotonically increasing count of simulated minutes drives handling deadlines independently of calendar edits. The operator starts loading, confirms the load to debit the supplier, records movement, starts unloading and confirms delivery to credit the customer. Transactions couple each balance update to its stage change. Delivery archives a receipt and releases the car. A handling car blocks recorded moves for its entire consist. No freight action commands hardware.
+Generation and transfers serialize on their economy row. Automatic planning defaults off. A monotonically increasing count of simulated minutes drives handling deadlines independently of calendar edits. The operator starts loading, confirms the load to debit the supplier, records movement, starts unloading and confirms delivery to credit the customer. Transactions couple each balance update to its stage change. Delivery archives a receipt and releases the car. A handling car blocks recorded moves for its entire consist. No freight action commands hardware.
 
 ## Crew switching assignments
 
 Migration 015 keeps a separate claim history with a partial unique index for one active claim per order. Each claim snapshots the operator, car and industry names. The session report retains these after orders close or equipment is removed. The server derives the claimant from the authenticated request and checks the current operating session ID. Advancing, cancelling or releasing claimed work requires its claim ID, so a stale browser cannot act on a replacement claim.
 
-Claim changes serialize on the simulation row with freight transfers and operating session boundaries. Confirming delivery or cancelling closes the claim in the same transaction. Ending a session marks open claims unfinished without changing the orders. Released orders keep their stage and deadlines. A claim provides no physical movement authority. The six switching steps are derived from the existing freight stage and recorded position.
+Claim changes serialize on the order’s economy row with freight transfers and operating session boundaries. Confirming delivery or cancelling closes the claim in the same transaction. Ending a session marks open claims unfinished without changing the orders. Released orders keep their stage and deadlines. A claim provides no physical movement authority. The six switching steps are derived from the existing freight stage and recorded position.
 
 ## Backup and recovery
 

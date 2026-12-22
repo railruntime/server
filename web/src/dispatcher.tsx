@@ -18,11 +18,15 @@ import { atLocation, nextWork } from "./dispatchModel";
 import type { Identity } from "./accounts";
 import "./dispatcher.css";
 
-type Props = { identity: Identity; openOrder: (id: number) => void };
+type Props = {
+  economyId: string;
+  identity: Identity;
+  openOrder: (id: number) => void;
+};
 
-export function Dispatcher({ identity, openOrder }: Props) {
+export function Dispatcher({ economyId, identity, openOrder }: Props) {
   const network = useContext(NetworkContext);
-  const { data, failed, update } = useSnapshot();
+  const { data, failed, update } = useSnapshot(economyId);
   const [place, setPlace] = useState("");
   const [owner, setOwner] = useState("");
   const [order, setOrder] = useState<number>();
@@ -140,12 +144,18 @@ export function Dispatcher({ identity, openOrder }: Props) {
       <div className="deskStrip">
         <a href="#/sessions">
           <Users size={16} />
-          {board.sessionName || "No active session"}
+          {board.sessionName || (clock ? "No active session" : "Sessions")}
         </a>
         <span>
           <Clock3 size={16} />
-          {clock.date.replace("T", " ").slice(0, 16)} ·{" "}
-          {clock.running ? clock.multiplier + "×" : "Paused"}
+          {clock ? (
+            <>
+              {clock.date.replace("T", " ").slice(0, 16)} ·{" "}
+              {clock.running ? clock.multiplier + "×" : "Paused"}
+            </>
+          ) : (
+            "No economy"
+          )}
         </span>
         <span>
           {orders.length} open · {orders.filter((o) => !o.owner).length}{" "}

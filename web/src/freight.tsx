@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from "react";
 import { ArrowRight } from "lucide-react";
 import { label, locationName, type Layout } from "./layout";
 import type { Equipment } from "./main";
+import { inEconomy } from "./economies";
 import { request } from "./request";
 import "./freight.css";
 
@@ -47,6 +48,7 @@ export type Board = {
 };
 export type WorkFilter = "all" | "mine" | "open";
 type Props = {
+  economyId: string;
   focusOrder?: number;
   identity: import("./accounts").Identity;
   filter: WorkFilter;
@@ -114,6 +116,7 @@ function Instructions({
   );
 }
 export function Freight({
+  economyId,
   focusOrder,
   identity,
   filter,
@@ -158,7 +161,7 @@ export function Freight({
   async function load() {
     const n = ++sequence.current;
     try {
-      const result = await request<Board>("freight");
+      const result = await request<Board>(inEconomy("freight", economyId));
       if (n === sequence.current) setBoard(result);
     } catch (e) {
       if (n === sequence.current) setError((e as Error).message);
@@ -176,7 +179,7 @@ export function Freight({
     sequence.current++;
     try {
       const result = await request<{ created: number }>(
-        capacity ? "freight/capacity" : "freight",
+        capacity ? "freight/capacity" : inEconomy("freight", economyId),
         payload,
         capacity ? "PUT" : "POST",
       );

@@ -49,6 +49,10 @@ export function Sites({ layout, active, admin, change, refresh }: Props) {
           <Layers size={16} />
           Site view ({layers.length})
         </Button>
+        <span className="meta">
+          {layout.economies.find((e) => e.id === active.economyId)?.name ??
+            "No economy"}
+        </span>
         {admin && (
           <Button
             aria-pressed={panel === "manage"}

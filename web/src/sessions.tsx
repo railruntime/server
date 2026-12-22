@@ -266,7 +266,7 @@ export function Sessions({ identity, equipment }: Props) {
     <div className="wrap-anywhere">
       <PageHeading
         title="Sessions"
-        description="Track crew, equipment and work across the railroad. Sessions leave the simulation clock unchanged."
+        description="Track crew, equipment and work across the railroad. Simulated session duration follows the default economy."
       >
         <RefreshButton disabled={busy || loading} onClick={() => void load()} />
       </PageHeading>

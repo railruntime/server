@@ -13,7 +13,18 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Store struct{ DB *pgxpool.Pool }
+type Store struct {
+	DB        *pgxpool.Pool
+	EconomyID string
+}
+
+func (s Store) id() string {
+	if s.EconomyID == "" {
+		return "main"
+	}
+	return s.EconomyID
+}
+
 type Invalid string
 
 func (e Invalid) Error() string { return string(e) }
@@ -73,7 +84,10 @@ type Setting struct {
 func (s Store) Read(ctx context.Context) (out State, err error) {
 	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		c := &out.Clock
-		if err := tx.QueryRow(ctx, `SELECT to_char(simulated_at,'YYYY-MM-DD"T"HH24:MI'),running,multiplier,offline,revision FROM simulation`).Scan(&c.Date, &c.Running, &c.Multiplier, &c.Offline, &c.Revision); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT to_char(simulated_at,'YYYY-MM-DD"T"HH24:MI'),running,multiplier,offline,revision FROM simulation WHERE economy_id=$1`, s.id()).Scan(&c.Date, &c.Running, &c.Multiplier, &c.Offline, &c.Revision); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return Invalid("Unknown economy.")
+			}
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT i.id,c.id,f.direction,i.name,c.name,c.unit,l.name,
@@ -82,7 +96,7 @@ func (s Store) Read(ctx context.Context) (out State, err error) {
  CASE WHEN f.direction='consumes' AND v.enabled AND v.quantity60<=v.threshold*60 THEN v.target-v.quantity60/60 ELSE 0 END
  FROM industry_flow f JOIN industry i ON i.id=f.industry_id JOIN location l ON l.id=i.location_id
  JOIN commodity c ON c.id=f.commodity_id LEFT JOIN inventory v USING(industry_id,commodity_id,direction)
- ORDER BY lower(i.name),lower(c.name),f.direction`)
+ JOIN track_layout t ON t.id=l.layout_id WHERE t.economy_id=$1 ORDER BY lower(i.name),lower(c.name),f.direction`, s.id())
 		if err != nil {
 			return err
 		}
@@ -108,12 +122,19 @@ func (s Store) Configure(ctx context.Context, p Setting) error {
 		}
 	}
 	return activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, "UPDATE simulation SET revision=revision+1 WHERE NOT running AND revision=$1", p.Revision)
+		tag, err := tx.Exec(ctx, "UPDATE simulation SET revision=revision+1 WHERE NOT running AND revision=$1 AND economy_id=$2", p.Revision, s.id())
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return Conflict
+		}
+		var belongs bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM industry_economy WHERE industry_id::text=$1 AND economy_id=$2)", p.IndustryID, s.id()).Scan(&belongs); err != nil {
+			return err
+		}
+		if !belongs {
+			return Invalid("Choose an industry in this economy.")
 		}
 		var reserved bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM freight WHERE commodity_id::text=$1 AND
@@ -145,7 +166,7 @@ func (s Store) Configure(ctx context.Context, p Setting) error {
 	})
 }
 
-// Tick holds the singleton row lock through both balance and clock updates.
+// Tick holds one economy row lock through both balance and clock updates.
 // The wall anchor and fractional minute are committed together with stock.
 func (s Store) Tick(ctx context.Context, cmd Change) error {
 	return activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
@@ -153,7 +174,10 @@ func (s Store) Tick(ctx context.Context, cmd Change) error {
 		var revision, remainder int64
 		var speed int
 		var anchor, now time.Time
-		err := tx.QueryRow(ctx, `SELECT running,offline,revision,multiplier,last_tick,remainder_us,auto_freight FROM simulation FOR UPDATE`).Scan(&running, &offline, &revision, &speed, &anchor, &remainder, &autoFreight)
+		err := tx.QueryRow(ctx, `SELECT running,offline,revision,multiplier,last_tick,remainder_us,auto_freight FROM simulation WHERE economy_id=$1 FOR UPDATE`, s.id()).Scan(&running, &offline, &revision, &speed, &anchor, &remainder, &autoFreight)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Invalid("Unknown economy.")
+		}
 		if err != nil {
 			return err
 		}
@@ -168,7 +192,7 @@ func (s Store) Tick(ctx context.Context, cmd Change) error {
 			return nil
 		}
 		if running && cmd.Action == "startup" && !offline {
-			_, err = tx.Exec(ctx, "UPDATE simulation SET running=false,revision=revision+1")
+			_, err = tx.Exec(ctx, "UPDATE simulation SET running=false,revision=revision+1 WHERE economy_id=$1", s.id())
 			return err
 		}
 		var minutes int64
@@ -203,7 +227,7 @@ func (s Store) Tick(ctx context.Context, cmd Change) error {
 				if e != nil || t.Year() < 1 {
 					return Invalid("Choose a valid simulation date and time.")
 				}
-				if _, err = tx.Exec(ctx, "UPDATE simulation SET simulated_at=$1", t); err != nil {
+				if _, err = tx.Exec(ctx, "UPDATE simulation SET simulated_at=$1 WHERE economy_id=$2", t, s.id()); err != nil {
 					return err
 				}
 				remainder = 0
@@ -213,26 +237,57 @@ func (s Store) Tick(ctx context.Context, cmd Change) error {
 		}
 		if minutes > 0 {
 			_, err = tx.Exec(ctx, `UPDATE inventory SET quantity60=greatest(0,least(capacity*60,
- quantity60+rate*$1::bigint*CASE WHEN direction='produces' THEN 1 ELSE -1 END)) WHERE enabled`, minutes)
+ quantity60+rate*$1::bigint*CASE WHEN direction='produces' THEN 1 ELSE -1 END)) WHERE enabled AND industry_id IN (SELECT industry_id FROM industry_economy WHERE economy_id=$2)`, minutes, s.id())
 			if err != nil {
 				return err
 			}
 		}
 		if minutes > 0 && autoFreight {
-			if _, err = generate(ctx, tx); err != nil {
+			if _, err = generate(ctx, tx, s.id()); err != nil {
 				return err
 			}
 		}
 		if !auto {
-			if _, err = tx.Exec(ctx, "INSERT INTO activity(actor,area,action,subject) VALUES($1,'Economy',$2,$3)", activity.Actor(ctx), map[string]string{"settings": "Updated", "advance": "Advanced", "resume": "Resumed", "pause": "Paused"}[cmd.Action], "Simulation clock"); err != nil {
+			if _, err = tx.Exec(ctx, "INSERT INTO activity(actor,area,action,subject) SELECT $1,'Economy',$2,'Simulation clock · '||name FROM simulation WHERE economy_id=$3", activity.Actor(ctx), map[string]string{"settings": "Updated", "advance": "Advanced", "resume": "Resumed", "pause": "Paused"}[cmd.Action], s.id()); err != nil {
 				return err
 			}
 			revision++
 		}
 		_, err = tx.Exec(ctx, `UPDATE simulation SET elapsed_minutes=elapsed_minutes+$1::bigint,simulated_at=simulated_at+$1::bigint*interval '1 minute',
- running=$2,offline=$3,multiplier=$4,last_tick=$5,remainder_us=$6,revision=$7`, minutes, running, offline, speed, now, remainder, revision)
+ running=$2,offline=$3,multiplier=$4,last_tick=$5,remainder_us=$6,revision=$7 WHERE economy_id=$8`, minutes, running, offline, speed, now, remainder, revision, s.id())
 		return err
 	})
+}
+
+// AdvanceDue reads IDs before starting individual transactions so a slow or
+// invalid economy cannot roll back progress in another.
+func (s Store) AdvanceDue(ctx context.Context, startup bool, changed func()) error {
+	rows, err := s.DB.Query(ctx, `SELECT economy_id FROM simulation WHERE running AND
+ ($1 OR extract(epoch FROM clock_timestamp()-last_tick)*multiplier+remainder_us/1000000.0>=60) ORDER BY economy_id`, startup)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	action := "tick"
+	if startup {
+		action = "startup"
+	}
+	notify := false
+	for _, id := range ids {
+		s.EconomyID = id
+		if e := s.Tick(ctx, Change{Action: action}); e != nil {
+			err = errors.Join(err, e)
+		} else {
+			notify = true
+		}
+	}
+	if notify && changed != nil {
+		changed()
+	}
+	return err
 }
 
 func (s Store) Run(ctx context.Context, changed func()) {
@@ -243,15 +298,7 @@ func (s Store) Run(ctx context.Context, changed func()) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			var due bool
-			err := s.DB.QueryRow(ctx, "SELECT running AND extract(epoch FROM clock_timestamp()-last_tick)*multiplier+remainder_us/1000000.0>=60 FROM simulation").Scan(&due)
-			if err == nil && due {
-				err = s.Tick(ctx, Change{Action: "tick"})
-				if err == nil {
-					changed()
-				}
-			}
-			if err != nil && ctx.Err() == nil {
+			if err := s.AdvanceDue(ctx, false, changed); err != nil && ctx.Err() == nil {
 				log.Printf("simulation: %v", err)
 			}
 		}

@@ -30,13 +30,14 @@
 - [x] Trace raster images with straight, circular and flexible track, grid snapping and independent location pins.
 - [x] Share page headings and action controls across the screens and combine roster type filtering with search.
 - [x] Group the screens in persistent desktop navigation and a mobile menu with bookmarkable routes.
-- [x] Back up the local database and recover into a separate copy with the clock paused.
+- [x] Back up the local database and recover into a separate copy with all clocks paused.
 - [x] Manage railroad identity, operating defaults, freight planning and clock preferences in Settings.
 - [x] Open on a railroad overview with recorded positions, simulation time, freight, inventory and recent activity.
 - [x] Configure car compatibility and follow a switching list through confirmed delivery.
 - [x] Reserve carloads against demand, time loading and unloading, and post confirmed transfers.
 - [x] Configure commodity units, clocks, enabled balances, rates and reorder thresholds through the browser.
-- [x] Persist an optional simulation clock, bounded inventory balances and reorder demand.
+- [x] Persist independent simulation clocks, bounded inventory balances and reorder demand.
+- [x] Assign layouts across sites to shared economies and isolate freight orders and receipts by economy.
 - [x] Manage industry definitions and see potential shipments by commodity.
 - [x] Persist industries, service points and their commodity inputs and outputs.
 - [x] Assemble, reorder, move and disband named consists from the browser.

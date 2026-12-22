@@ -2,6 +2,7 @@ import { useChanges } from "./live";
 import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect, useRef } from "react";
 import { Pause, Play, FastForward, Settings2 } from "lucide-react";
+import { inEconomy } from "./economies";
 import { request } from "./request";
 import "./economy.css";
 
@@ -365,10 +366,12 @@ function StockPanel({
 }
 
 export function Economy({
+  economyId,
   showIndustries,
   advanceMinutes,
 }: {
   advanceMinutes: number;
+  economyId: string;
   showIndustries?: () => void;
 }) {
   const [state, setState] = useState<Snapshot>();
@@ -380,7 +383,7 @@ export function Economy({
   async function load(background = false) {
     const n = ++seq.current;
     try {
-      const next = await request<Snapshot>("economy");
+      const next = await request<Snapshot>(inEconomy("economy", economyId));
       if (seq.current === n) {
         if (
           background &&
@@ -412,7 +415,7 @@ export function Economy({
     seq.current++;
     try {
       await request(
-        inventory ? "economy/inventory" : "economy/clock",
+        inEconomy(inventory ? "economy/inventory" : "economy/clock", economyId),
         { ...body, revision: state.clock.revision },
         inventory ? "PUT" : "POST",
       );
@@ -482,8 +485,8 @@ export function Economy({
               {!state.stocks.length ? (
                 <section>
                   <p>
-                    Define a commodity and link it to a producer or consumer
-                    first.
+                    Assign a layout to this economy, then define a producer or
+                    consumer at one of its locations.
                   </p>
                   <Button onClick={showIndustries}>Open industries</Button>
                 </section>

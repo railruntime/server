@@ -47,7 +47,7 @@ func run() error {
 		return err
 	}
 	sim := economy.Store{DB: db}
-	if err = sim.Tick(ctx, economy.Change{Action: "startup"}); err != nil {
+	if err = sim.AdvanceDue(ctx,true,nil); err != nil {
 		return err
 	}
 	worker, cancelWorker := context.WithCancel(ctx)

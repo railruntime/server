@@ -71,7 +71,7 @@ func TestUpgradeSinglePlan(t *testing.T) {
 	check(t, h, "railroad", `{"name":"Valley"}`, 201)
 	loc := parse[layout.Location](t, check(t, h, "locations", `{"name":"Mine","kind":"Yard"}`, 201))
 	// Recreate the pre-sites schema inside this test's private schema.
-	_, err := db.Exec(t.Context(), `ALTER TABLE location DROP COLUMN layout_id;
+	_, err := db.Exec(t.Context(), `DROP VIEW industry_economy; ALTER TABLE location DROP COLUMN layout_id;
  DROP TABLE track_layout,site;
  UPDATE railroad SET physical_plan='{"width":120,"height":40}',plan_background='image',plan_revision=7`)
 	if err != nil {

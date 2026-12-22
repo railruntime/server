@@ -6,18 +6,31 @@ import type { Snapshot } from "./economy";
 import type { Board } from "./freight";
 import type { Movement } from "./movements";
 import type { Roster } from "./main";
-async function readSnapshot() {
+import { inEconomy } from "./economies";
+async function readEconomy(id: string) {
+  if (!id) return { clock: null, stocks: [] };
+  return request<Snapshot>(inEconomy("economy", id));
+}
+async function readFreight(id: string) {
+  if (!id)
+    return { orders: [], receipts: [], crew: [], sessionName: "" } as Pick<
+      Board,
+      "orders" | "crew" | "receipts" | "sessionName"
+    >;
+  return request<Board>(inEconomy("freight", id));
+}
+async function readSnapshot(id: string) {
   const [layout, roster, economy, board, moves] = await Promise.all([
     request<Layout>("layout"),
     request<Roster>("roster"),
-    request<Snapshot>("economy"),
-    request<Board>("freight"),
+    readEconomy(id),
+    readFreight(id),
     request<Movement[]>("movements"),
   ]);
   return { layout, roster, economy, board, moves, updated: new Date() };
 }
 
-export function useSnapshot() {
+export function useSnapshot(id: string) {
   const [data, setData] = useState<Awaited<ReturnType<typeof readSnapshot>>>();
   const [failed, setFailed] = useState(false);
   const loading = useRef(false);
@@ -36,11 +49,11 @@ export function useSnapshot() {
         (change === "simulation" || change === "freight")
       ) {
         const [economy, board] = await Promise.all([
-          request<Snapshot>("economy"),
-          request<Board>("freight"),
+          readEconomy(id),
+          readFreight(id),
         ]);
         setData({ ...data, economy, board, updated: new Date() });
-      } else setData(await readSnapshot());
+      } else setData(await readSnapshot(id));
       setFailed(false);
     } catch {
       setFailed(true);

@@ -94,6 +94,8 @@ func TestAccounts(t *testing.T) {
 	admin = login(owner)
 	op := login(user)
 	call(op, "PUT", "railroad", "{}", 403)
+	call(op, "POST", "economies", "{}", 403)
+	call(op, "PUT", "layouts/main/economy", "{}", 403)
 	call(op, "POST", "sites", `{"name":"West"}`, 403)
 	call(op, "PUT", "layouts/main", "{}", 403)
 	call(op, "PUT", "bench", "{}", 403)

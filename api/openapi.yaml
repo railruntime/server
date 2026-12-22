@@ -1039,6 +1039,7 @@ paths:
               schema:
                 type: object
                 required:
+                - economies
                 - sites
                 - layouts
                 - locations
@@ -1048,6 +1049,9 @@ paths:
                 - industries
                 - commodities
                 properties:
+                  economies:
+                    type: array
+                    items: {$ref: '#/components/schemas/EconomyInfo'}
                   sites:
                     type: array
                     items: {$ref: '#/components/schemas/Site'}
@@ -1385,7 +1389,61 @@ paths:
       responses:
         '200': {description: Deleted}
         default: {$ref: '#/components/responses/Error'}
+  /api/economies:
+    post:
+      summary: Create a paused economy (administrator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EconomyInfo'}
+      responses:
+        '201':
+          description: Saved economy
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EconomyInfo'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/economies/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Rename an economy (administrator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EconomyInfo'}
+      responses:
+        '200':
+          description: Saved economy
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EconomyInfo'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/layouts/{id}/economy:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Assign or disconnect a layout (administrator only)
+      description: Both affected clocks must be paused and affected freight completed or cancelled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [economyId, revision]
+              properties:
+                economyId: {type: string, description: Send an empty string to freeze balances and disconnect}
+                revision: {type: integer, description: Layout metadata revision}
+      responses:
+        '200': {description: Layout membership saved}
+        '409': {description: Layout revision changed}
+        default: {$ref: '#/components/responses/Error'}
   /api/economy:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
     get:
       summary: Read the simulation clock and inventory in one snapshot
       responses:
@@ -1402,6 +1460,8 @@ paths:
                     items: {$ref: '#/components/schemas/Inventory'}
         default: {$ref: '#/components/responses/Error'}
   /api/economy/clock:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
     post:
       requestBody:
         required: true
@@ -1421,6 +1481,8 @@ paths:
         '200': {description: Updated}
         default: {$ref: '#/components/responses/Error'}
   /api/economy/inventory:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
     put:
       summary: Configure or remove an inventory while paused
       requestBody:
@@ -1439,6 +1501,8 @@ paths:
         '200': {description: Updated}
         default: {$ref: '#/components/responses/Error'}
   /api/freight:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
     get:
       summary: Read active car assignments, capacities and recent receipts
       responses:
@@ -1505,6 +1569,11 @@ paths:
         default: {$ref: '#/components/responses/Error'}
 components:
   parameters:
+    EconomyId:
+      name: economyId
+      in: query
+      description: Economy from the railroad layout snapshot. Omit for the original clock.
+      schema: {type: string, default: main}
     LayoutId:
       name: layoutId
       in: query
@@ -1520,6 +1589,13 @@ components:
         id: {type: string, readOnly: true}
         name: {type: string, minLength: 1, maxLength: 80}
         revision: {type: integer, description: Required for updates}
+    EconomyInfo:
+      type: object
+      required: [name]
+      properties:
+        id: {type: string, readOnly: true}
+        name: {type: string, minLength: 1, maxLength: 80}
+        revision: {type: integer, description: Name revision required for renaming. Independent of the clock revision.}
     TrackLayout:
       allOf:
         - {$ref: '#/components/schemas/Site'}
@@ -1527,6 +1603,7 @@ components:
           required: [siteId]
           properties:
             siteId: {type: string}
+            economyId: {type: string, readOnly: true, description: Empty for a layout without an economy}
             x: {type: integer, minimum: 0, maximum: 50000, description: Left offset in inches}
             y: {type: integer, minimum: 0, maximum: 50000, description: Top offset in inches}
     DrivingTemplate:
