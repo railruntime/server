@@ -1,6 +1,6 @@
 import { useId, useMemo } from "react";
 import type { Layout } from "./layoutModel";
-import { geometry, type Plan } from "./geometry";
+import { divide, geometry, junctions, type Plan } from "./geometry";
 
 export function PlanScene({
   plan,
@@ -8,6 +8,8 @@ export function PlanScene({
   grid = false,
   zoom = 1,
   selected,
+  focus,
+  trace,
   location,
   select,
   pins = {},
@@ -18,6 +20,8 @@ export function PlanScene({
   grid?: boolean;
   zoom?: number;
   selected?: number;
+  focus?: number;
+  trace?: number[];
   location?: string;
   select?: (id: string) => void;
   pins?: Record<string, string>;
@@ -38,6 +42,15 @@ export function PlanScene({
   const unit = Math.max(d.width / 960, d.height / 650);
   const stroke = unit * 10;
   const size = Math.max(d.grid, Math.ceil((unit * 6) / zoom / d.grid) * d.grid);
+  const highlighted = new Set(trace);
+  const joints = useMemo(() => junctions(d), [d]);
+  const routes = new Set<number>();
+  for (const t of d.turnouts ?? []) {
+    routes.add(t.common);
+    routes.add(t.position === "normal" ? t.through : t.branch);
+  }
+  const group =
+    focus === undefined ? undefined : (joints[focus] ?? joints[0])?.group;
   const counts = new Map<string, number>();
   for (const p of layout.positions)
     if (p.locationId)
@@ -85,7 +98,15 @@ export function PlanScene({
         const path = geometry(s).path;
         return (
           <g key={i} fill="none" strokeLinejoin="round">
-            {i === selected && (
+            {highlighted.has(i) && (
+              <path
+                d={path}
+                stroke="#0a9381"
+                strokeWidth={stroke + unit * 10}
+                strokeLinecap="round"
+              />
+            )}
+            {i === selected && !trace && (
               <path
                 d={path}
                 stroke="#ed9439"
@@ -101,6 +122,23 @@ export function PlanScene({
             />
             <path d={path} stroke="#30454a" strokeWidth={stroke * 0.69} />
             <path d={path} stroke="#e1d9c8" strokeWidth={stroke * 0.39} />
+            {[0, 1].map((n) => {
+              const port = i * 2 + n;
+              const relevant = group?.includes(port);
+              if (!relevant && !routes.has(port)) return null;
+
+              return (
+                <g key={n} pointerEvents="none">
+                  <path
+                    d={path}
+                    pathLength="100"
+                    stroke={routes.has(port) ? "#087d68" : "#de8720"}
+                    strokeWidth={stroke * 0.58}
+                    strokeDasharray={n ? "0 78 22 0" : "22 78"}
+                  />
+                </g>
+              );
+            })}
             {editing && (
               <path
                 data-segment={i}
@@ -109,6 +147,78 @@ export function PlanScene({
                 strokeWidth={Math.max(stroke, unit * 18)}
               />
             )}
+          </g>
+        );
+      })}
+      {group?.map((port) => {
+        const idx = Math.floor(port / 2);
+        const point = divide(d.segments[idx], port % 2 ? 0.54 : 0.46)?.mid;
+        if (!point) return null;
+        return (
+          <text
+            key={port}
+            x={point.x}
+            y={point.y - unit * 10}
+            pointerEvents="none"
+            textAnchor="middle"
+            fontSize={unit * 17}
+            fontWeight="bold"
+            fill="#102d34"
+            stroke="#faf9f2"
+            strokeWidth={unit * 5}
+            paintOrder="stroke"
+          >
+            {idx + 1}
+            {port % 2 ? "B" : "A"}
+          </text>
+        );
+      })}
+      {joints.map(({ at, turnout, group: legs }, i) => {
+        const name = turnout
+          ? turnout.name + " · " + (turnout.position === "normal" ? "N" : "R")
+          : "J" + (i + 1) + " ?";
+        const edge =
+          at.x < unit * 90
+            ? "start"
+            : at.x > d.width - unit * 90
+              ? "end"
+              : "middle";
+        return (
+          <g
+            key={i}
+            data-junction={i}
+            pointerEvents={focus === undefined ? "none" : "auto"}
+            transform={
+              "translate(" + at.x + " " + at.y + ") scale(" + unit + ")"
+            }
+          >
+            <circle
+              r={group === legs ? 14 : 9}
+              fill={turnout ? "#066959" : "#9f4d10"}
+              stroke="#fff"
+              strokeWidth={2}
+            />
+            <text
+              textAnchor="middle"
+              y="4"
+              fontSize="12"
+              fill="#fff"
+              fontWeight="bold"
+            >
+              {turnout ? (turnout.position === "normal" ? "N" : "R") : "?"}
+            </text>
+            <text
+              y={at.y > d.height - unit * 44 ? -38 : 38}
+              textAnchor={edge}
+              fontSize="15"
+              fontWeight="bold"
+              fill="#213f43"
+              stroke="#faf9f2"
+              strokeWidth="5"
+              paintOrder="stroke"
+            >
+              {name}
+            </text>
           </g>
         );
       })}

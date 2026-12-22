@@ -6,6 +6,7 @@ export type Segment = {
   control?: Point;
 };
 export type Drawing = {
+  turnouts?: Turnout[];
   width: number;
   height: number;
   grid: number;
@@ -118,5 +119,121 @@ export function setRadius(
       x: (a.x + b.x) / 2 - (dy * sag) / length,
       y: (a.y + b.y) / 2 + (dx * sag) / length,
     },
+  };
+}
+
+export type Turnout = {
+  name: string;
+  common: number;
+  through: number;
+  branch: number;
+  position: "normal" | "reverse";
+};
+export const ports = (t: Turnout) => [t.common, t.through, t.branch];
+export function endpoint(d: Drawing, port: number) {
+  return d.segments[Math.floor(port / 2)][port % 2 ? "b" : "a"];
+}
+export function junctions(d: Drawing) {
+  const joints = new Map<string, number[]>();
+  d.segments.forEach(({ a, b }, i) =>
+    [a, b].forEach((point, j) => {
+      const key = point.x + "," + point.y;
+      if (!joints.has(key)) joints.set(key, []);
+      joints.get(key)!.push(i * 2 + j);
+    }),
+  );
+  const named = new Map(
+    (d.turnouts ?? []).flatMap((t) => ports(t).map((p) => [p, t] as const)),
+  );
+  return Array.from(joints.values())
+    .filter((group) => group.length >= 3)
+    .map((group) => ({
+      group,
+      at: endpoint(d, group[0]),
+      turnout: named.get(group[0]),
+    }));
+}
+
+function remap(t: Turnout, map: (p: number) => number): Turnout {
+  return {
+    ...t,
+    common: map(t.common),
+    through: map(t.through),
+    branch: map(t.branch),
+  };
+}
+export function removeSegment(d: Drawing, index: number) {
+  return {
+    ...d,
+    segments: d.segments.filter((_, i) => i !== index),
+    turnouts: (d.turnouts ?? [])
+      .filter((t) => !ports(t).some((p) => Math.floor(p / 2) === index))
+      .map((t) => remap(t, (p) => (p > 2 * index ? p - 2 : p))),
+  };
+}
+
+const lerp = (a: Point, b: Point, t: number) => ({
+  x: a.x + (b.x - a.x) * t,
+  y: a.y + (b.y - a.y) * t,
+});
+// Split at a curve parameter, keeping the original outer ports attached.
+export function divide(segment: Segment, t: number) {
+  const { a, b, kind, control: c } = segment;
+  if (!(t > 0 && t < 1)) return;
+  let mid = lerp(a, b, t);
+  let first: Point | undefined, second: Point | undefined;
+  if (c && kind === "flex") {
+    first = lerp(a, c, t);
+    second = lerp(c, b, t);
+    mid = lerp(first, second, t);
+  } else if (c && kind === "arc") {
+    const arc = geometry(segment);
+    if (!arc.radius || !arc.degrees) return;
+    const sign = Math.sign(
+      (c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x),
+    );
+    const angle = (sign * arc.degrees * Math.PI) / 180;
+    const h = 0.5 / Math.tan(angle / 2);
+    const cx = (a.x + b.x) / 2 - (b.y - a.y) * h,
+      cy = (a.y + b.y) / 2 + (b.x - a.x) * h;
+    function point(f: number) {
+      const cos = Math.cos(f * angle),
+        sin = Math.sin(f * angle);
+      return {
+        x: cx + (a.x - cx) * cos - (a.y - cy) * sin,
+        y: cy + (a.x - cx) * sin + (a.y - cy) * cos,
+      };
+    }
+    mid = point(t);
+    first = point(t / 2);
+    second = point((1 + t) / 2);
+  }
+  return { mid, first, second };
+}
+export function splitSegment(d: Drawing, index: number, t: number) {
+  const parts = divide(d.segments[index], t);
+  if (!parts) return;
+  const { mid, first, second } = parts;
+  const { a, b, kind } = d.segments[index];
+  for (const p of [mid, first, second]) {
+    if (!p) continue;
+    p.x = Number(p.x.toFixed(9));
+    p.y = Number(p.y.toFixed(9));
+    if (p.x < 0 || p.y < 0 || p.x > d.width || p.y > d.height) return;
+  }
+  if (!distance(a, mid) || !distance(b, mid)) return;
+  const segments = [...d.segments];
+  segments.splice(
+    index,
+    1,
+    { kind, a, b: mid, control: first },
+    { kind, a: mid, b, control: second },
+  );
+  return {
+    ...d,
+    segments,
+    turnouts: (d.turnouts ?? []).map((sw) =>
+      remap(sw, (p) => (p > index * 2 ? p + 2 : p)),
+    ),
   };
 }

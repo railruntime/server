@@ -194,6 +194,16 @@ Open **Track layout** to draw a physical plan. A new railroad starts with an emp
 
 **Full screen**, **Overview** and **Dispatcher** show the saved plan. Select a pin to inspect recorded equipment on the full-screen board. Pins and track geometry are independent. Unpinned locations remain available for operations. Drawing a crossing or a branch does not establish turnout state, a route or occupancy. This editor does not check track clearances or manufacturing tolerances.
 
+### Turnouts and path tracing
+
+1. Select a track section. Move **Split point** to the desired branch point and choose **Split track**. The orange dot previews the split. On flex track the percentage is the curve parameter, so it may differ from distance along the rails.
+2. Draw a siding from the new endpoint. The **?** marks a junction. Alternatively, draw three sections that share an endpoint. Lines that cross away from endpoints remain separate.
+3. Choose **Turnouts** and select a marker or use **Junction**. Match the numbered track ends on the plan to the common and through legs. The remaining leg is the branch. Give the turnout a unique name.
+4. **Normal** connects common to through. **Reverse** connects common to branch. Choose **Add turnout** or **Apply turnout**, then **Save plan** to share the simulated position. The green strokes show the connected pair. The board displays N or R.
+5. In **Select**, pick a segment and choose **Trace A → B** or **Trace B → A**. The server highlights the path through the current draft until it reaches a track end, a closed loop, an unconfigured junction or the inactive side of a turnout. Tracing never switches a turnout or moves a train.
+
+Use separate three-way joints for complex ladders. Removing a turnout leaves a disconnected junction. Deleting one of its legs also removes the assignment after confirmation. Simulated positions are saved drawing settings, not physical switch feedback or permission to move.
+
 ## Record a move
 
 Select the location under **Last recorded / actions** in a roster row or open **Movements** and choose equipment. Record its destination and an optional note. Choose **Unknown** to clear an unreliable position. Roster search includes the last recorded location. Use **Refresh** if another operator has recorded a newer move.

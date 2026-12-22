@@ -13,6 +13,7 @@ import {
   Slash,
   Orbit,
   Spline,
+  GitFork,
 } from "lucide-react";
 import { request } from "./request";
 import { Button, PageHeading } from "./ui";
@@ -21,7 +22,12 @@ import { PlanScene } from "./planScene";
 import {
   distance,
   geometry,
+  divide,
+  junctions,
   moveJoint,
+  removeSegment,
+  splitSegment,
+  ports,
   snap,
   type Plan,
   type Segment,
@@ -30,6 +36,7 @@ import {
 import type { Equipment } from "./main";
 import { Dimensions, Locations, Radius } from "./planPanels";
 import type { Layout } from "./layoutModel";
+import { TurnoutPanel, TraceResult, type Trace } from "./turnouts";
 import "./physical.css";
 export * from "./layoutModel";
 
@@ -39,6 +46,7 @@ const tools = [
   ["straight", "Straight", Slash],
   ["arc", "Arc", Orbit],
   ["flex", "Flex", Spline],
+  ["turnout", "Turnouts", GitFork],
   ["pin", "Pin", MapPin],
 ] as const;
 type Tool = (typeof tools)[number][0];
@@ -91,7 +99,28 @@ function Editor({
   const [grid, toggle] = useState(true);
   const [busy, pending] = useState(false);
   const [error, report] = useState("");
-  const [tab, show] = useState<"Plan" | "Image" | "Locations">("Plan");
+  const [tab, show] = useState<"Plan" | "Image" | "Locations" | "Turnouts">(
+    "Plan",
+  );
+  const [focus, focusJoint] = useState(0);
+  const [trace, setTrace] = useState<Trace>();
+  const [fraction, setFraction] = useState(50);
+  const ticket = useRef(0);
+  function clearTrace() {
+    ticket.current++;
+    setTrace(undefined);
+  }
+  async function follow(start: number) {
+    clearTrace();
+    const id = ticket.current;
+    report("");
+    try {
+      const next = await request<Trace>("layout/trace", { drawing: d, start });
+      if (ticket.current === id) setTrace(next);
+    } catch (e) {
+      if (ticket.current === id) report((e as Error).message);
+    }
+  }
   const drag = useRef<Drag | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const d = plan.drawing,
@@ -112,6 +141,7 @@ function Editor({
     camera.zoom;
   const draw = tool === "straight" || tool === "flex" || tool === "arc";
   function cancel() {
+    clearTrace();
     mark([]);
     hover(undefined);
     pick(undefined);
@@ -120,11 +150,26 @@ function Editor({
   function mode(t: Tool) {
     cancel();
     choose(t);
-    if (t === "pin") show("Locations");
+    if (t === "turnout") {
+      show("Turnouts");
+      focusJoint(0);
+    } else if (t === "pin") show("Locations");
     else if (t !== "pan") show("Plan");
   }
   function commit(next: Plan, previous = plan) {
     if (previous === next) return;
+    clearTrace();
+    if (
+      next.drawing.segments !== previous.drawing.segments &&
+      next.drawing.turnouts?.length &&
+      junctions(next.drawing).some((j) => j.turnout && j.group.length !== 3)
+    ) {
+      set(previous);
+      report(
+        "A turnout needs exactly three legs. Split the track farther along for another branch.",
+      );
+      return;
+    }
     undo((list) => [...list.slice(-49), previous]);
     redo([]);
     set(next);
@@ -278,8 +323,16 @@ function Editor({
   }
   function down(e: PointerEvent<SVGSVGElement>) {
     if (!e.isPrimary || busy || e.button !== 0) return;
+    clearTrace();
     const point = coords(e);
     const target = e.target as SVGElement;
+    if (tool === "turnout") {
+      const index =
+        target.closest<SVGGElement>("[data-junction]")?.dataset.junction;
+      if (index !== undefined) focusJoint(Number(index));
+      show("Turnouts");
+      return;
+    }
     const part = target.dataset.part;
     if (tool === "pan" || part) {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -393,24 +446,28 @@ function Editor({
           control: points[1] ? cursor : undefined,
         }
       : undefined;
-  const help = draw
-    ? !points.length
-      ? "Choose the start point."
-      : points.length === 1
-        ? "Choose the end point."
-        : tool === "arc"
-          ? "Choose a point on the arc."
-          : "Place the flex control handle."
-    : tool === "pan"
-      ? "Drag to pan."
-      : tool === "pin"
-        ? "Select a location, then tap the plan to place it."
-        : segment
-          ? "Drag an endpoint or the orange curve handle."
-          : "Choose a track tool or select an existing segment.";
+  const help =
+    tool === "turnout"
+      ? "Choose a marked joint. Normal connects the common and through legs. Reverse connects the branch."
+      : draw
+        ? !points.length
+          ? "Choose the start point."
+          : points.length === 1
+            ? "Choose the end point."
+            : tool === "arc"
+              ? "Choose a point on the arc."
+              : "Place the flex control handle."
+        : tool === "pan"
+          ? "Drag to pan."
+          : tool === "pin"
+            ? "Select a location, then tap the plan to place it."
+            : segment
+              ? "Drag an endpoint or the orange curve handle."
+              : "Choose a track tool or select an existing segment.";
   const boxW = (d.width + unit * 32) / camera.zoom,
     boxH = (d.height + unit * 32) / camera.zoom;
   const measurement = segment && geometry(segment);
+  const splitMark = segment && divide(segment, fraction / 100)?.mid;
   return (
     <>
       <PageHeading title="Track layout">
@@ -476,9 +533,38 @@ function Editor({
               grid={grid}
               zoom={camera.zoom}
               selected={selected}
+              trace={trace?.segments}
+              focus={tab === "Turnouts" ? focus : undefined}
               editing
               location={tab === "Locations" ? pin : ""}
             />
+            {draw &&
+              d.segments.map((s, i) => (
+                <g key={i} pointerEvents="none">
+                  {[s.a, s.b].map((p, n) => (
+                    <circle
+                      key={n}
+                      cx={p.x}
+                      cy={p.y}
+                      r={scale * 4}
+                      stroke="#fff"
+                      strokeWidth={scale * 1.5}
+                      fill="#006e63"
+                    />
+                  ))}
+                </g>
+              ))}
+            {splitMark && !trace && (
+              <circle
+                pointerEvents="none"
+                cx={splitMark.x}
+                cy={splitMark.y}
+                r={scale * 5}
+                fill="#cf601d"
+                stroke="white"
+                strokeWidth={scale * 2}
+              />
+            )}
             {preview && (
               <path
                 fill="none"
@@ -491,6 +577,24 @@ function Editor({
             {points.map((p, i) => (
               <circle key={i} cx={p.x} cy={p.y} r={scale * 6} fill="#c96025" />
             ))}
+            {segment &&
+              tool === "select" &&
+              [segment.a, segment.b].map((p, i) => (
+                <text
+                  key={i}
+                  x={p.x}
+                  y={p.y - scale * 14}
+                  textAnchor="middle"
+                  fontWeight="bold"
+                  fontSize={scale * 15}
+                  stroke="white"
+                  strokeWidth={scale * 4}
+                  paintOrder="stroke"
+                  pointerEvents="none"
+                >
+                  {i ? "B" : "A"}
+                </text>
+              ))}
             {segment && tool === "select" && (
               <>
                 {segment.control && (
@@ -559,11 +663,26 @@ function Editor({
         <aside>
           <div className="planTabs">
             {(["Plan", "Image", "Locations"] as const).map((t) => (
-              <Button key={t} aria-pressed={tab === t} onClick={() => show(t)}>
+              <Button
+                key={t}
+                aria-pressed={tab === t}
+                onClick={() => {
+                  if (tool === "turnout") mode("select");
+                  show(t);
+                }}
+              >
                 {t}
               </Button>
             ))}
           </div>
+          {tab === "Turnouts" && (
+            <TurnoutPanel
+              drawing={d}
+              focus={focus}
+              select={focusJoint}
+              update={(turnouts) => patch({ turnouts })}
+            />
+          )}
           {tab === "Plan" && (
             <>
               {segment && measurement && (
@@ -575,7 +694,51 @@ function Editor({
                         ? "Straight track"
                         : "Flex track"}
                   </h2>
-                  <div>Length {measurement.length.toFixed(2)} in</div>
+                  <div>
+                    Track {selected! + 1} · {measurement.length.toFixed(2)} in
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    <Button onClick={() => follow(selected! * 2)}>
+                      Trace A → B
+                    </Button>
+                    <Button onClick={() => follow(selected! * 2 + 1)}>
+                      Trace B → A
+                    </Button>
+                  </div>
+                  {trace && (
+                    <>
+                      <TraceResult trace={trace} />
+                      <Button onClick={clearTrace}>Clear trace</Button>
+                    </>
+                  )}
+                  <label>
+                    Split point · {fraction}%
+                    <input
+                      type="range"
+                      min={1}
+                      max={99}
+                      value={fraction}
+                      onChange={(e) => {
+                        clearTrace();
+                        setFraction(e.target.valueAsNumber);
+                      }}
+                    />
+                  </label>
+                  <Button
+                    onClick={() => {
+                      const next = splitSegment(d, selected!, fraction / 100);
+                      if (!next) {
+                        report(
+                          "Choose a different split point inside the plan.",
+                        );
+                        return;
+                      }
+                      patch(next);
+                      cancel();
+                    }}
+                  >
+                    Split track
+                  </Button>
                   {measurement.radius ? (
                     <div>
                       Radius {measurement.radius.toFixed(2)} in ·{" "}
@@ -603,9 +766,16 @@ function Editor({
                   <Button
                     variant="danger"
                     onClick={() => {
-                      patch({
-                        segments: d.segments.filter((_, i) => i !== selected),
-                      });
+                      if (
+                        d.turnouts?.some((t) =>
+                          ports(t).some((p) => Math.floor(p / 2) === selected),
+                        ) &&
+                        !confirm(
+                          "Removing this segment also removes its turnout assignments. Continue?",
+                        )
+                      )
+                        return;
+                      patch(removeSegment(d, selected!));
                       cancel();
                     }}
                   >

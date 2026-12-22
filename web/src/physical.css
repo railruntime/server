@@ -168,3 +168,16 @@
 .planCanvas .planPin {
   touch-action: none;
 }
+.planCanvas[data-tool="turnout"] [data-junction] {
+  cursor: pointer;
+}
+.planCanvas[data-tool="turnout"] .planPin {
+  pointer-events: none;
+}
+.traceResult {
+  background: #daefe9;
+  color: #11483e;
+  padding: 10px;
+  border-radius: 4px;
+  font-size: 13px;
+}

@@ -1,6 +1,8 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Split physical track, configure three-leg simulated turnouts and trace connected paths in either direction.
+- [ ] Evaluate stable identifiers and independent reported switch state before device integration.
 - [x] Request, approve, decline or cancel a direct handoff of a simulated locomotive or consist from Throttle or Cab Mode.
 - [x] Monitor active simulator throttles, operators, consist members and link faults on the read-only Live operations screen.
 - [x] Operate a locomotive or consist in full-screen Cab Mode with a speed dial, touch controls and a pinned emergency stop.
