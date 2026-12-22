@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   History,
   BookOpen,
+  Timer,
   Clock3,
   Container,
   Factory,
@@ -20,6 +21,7 @@ const groups = [
     title: "Operations",
     items: [
       ["Overview", LayoutDashboard],
+      ["Sessions", Timer],
       ["Movements", BookOpen],
       ["Consists", TrainFront],
       ["Freight", Container],
@@ -67,7 +69,8 @@ export function usePage() {
 
 type Identity = import("./accounts").Identity;
 export function canVisit(role: Identity["role"], page: Page) {
-  if (role === "viewer") return page === "Overview" || page === "Movements";
+  if (role === "viewer")
+    return page === "Overview" || page === "Sessions" || page === "Movements";
   return role === "admin" || (page !== "Settings" && page !== "Activity");
 }
 type Props = {

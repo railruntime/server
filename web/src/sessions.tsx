@@ -1,0 +1,412 @@
+import { useEffect, useRef, useState } from "react";
+import type { Identity } from "./accounts";
+import type { Equipment } from "./main";
+import { label } from "./layoutModel";
+import { useChanges } from "./live";
+import { request } from "./request";
+import { Button, PageHeading, RefreshButton } from "./ui";
+
+const path = "operating-sessions";
+type Session = {
+  id: number;
+  name: string;
+  started: string;
+  startedBy: string;
+  ended: string | null;
+  endedBy: string;
+  seconds: number;
+  minutes: number;
+  moves: number;
+  deliveries: number;
+};
+type EventRow = {
+  label: string;
+  origin: string;
+  destination: string;
+  actor: string;
+};
+type Report = Session & {
+  crew: string[];
+  equipment: { id: string; label: string }[];
+  movements: EventRow[];
+  receipts: EventRow[];
+};
+const stamp = (value: string) => new Date(value).toLocaleString();
+function duration(seconds: number) {
+  return [
+    Math.floor(seconds / 3600),
+    Math.floor(seconds / 60) % 60,
+    seconds % 60,
+  ]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+}
+function Elapsed({ seconds, asOf }: { seconds: number; asOf: number }) {
+  const [now, setNow] = useState(performance.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(performance.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return duration(seconds + Math.max(0, Math.floor((now - asOf) / 1000)));
+}
+
+function Events({
+  title,
+  rows,
+  total,
+}: {
+  title: string;
+  rows: EventRow[];
+  total: number;
+}) {
+  return (
+    <div className="min-w-0">
+      <h3>{title}</h3>
+      {!rows.length && <div className="meta">None recorded.</div>}
+      {total > rows.length && (
+        <div className="meta">
+          Latest {rows.length} of {total}
+        </div>
+      )}
+      {rows.map((e, i) => (
+        <div
+          key={i}
+          className="border-0 border-t border-solid border-slate-200 py-3 text-sm"
+        >
+          <strong>{e.label}</strong>
+          <div>
+            {e.origin} → {e.destination}
+          </div>
+          <div className="meta">{e.actor}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Summary({ report: r, asOf }: { report: Report; asOf: number }) {
+  return (
+    <>
+      <div className="mt-4 grid grid-cols-2 gap-4 rounded-sm bg-rail p-4 text-sm text-mist md:grid-cols-4">
+        {[
+          [
+            "Elapsed",
+            r.ended ? (
+              duration(r.seconds)
+            ) : (
+              <Elapsed seconds={r.seconds} asOf={asOf} />
+            ),
+          ],
+          ["Simulated minutes", r.minutes],
+          ["Moves", r.moves],
+          ["Deliveries", r.deliveries],
+        ].map(([title, value]) => (
+          <div key={String(title)}>
+            {title}
+            <strong className="mt-1 block font-mono text-xl text-white">
+              {value}
+            </strong>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <h3>Crew</h3>
+          {r.crew.join(", ")}
+        </div>
+        <div>
+          <h3>Equipment</h3>
+          {r.equipment.map((e) => e.label).join(", ") || "None recorded."}
+        </div>
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <Events title="Movements" total={r.moves} rows={r.movements} />
+        <Events
+          title="Freight deliveries"
+          total={r.deliveries}
+          rows={r.receipts}
+        />
+      </div>
+    </>
+  );
+}
+
+type Props = { identity: Identity; equipment: Equipment[] };
+export function Sessions({ identity, equipment }: Props) {
+  const [data, setData] = useState<{
+    rows: Session[];
+    report?: Report;
+    asOf: number;
+  }>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [name, setName] = useState("");
+  const [selected, setSelected] = useState(0);
+  const [pages, setPages] = useState<number[]>([]);
+  const version = useRef(0);
+  const before = pages.at(-1);
+  const viewer = identity.role === "viewer";
+  async function load(selection = selected) {
+    const seq = ++version.current;
+    setLoading(true);
+    try {
+      const rows = await request<Session[]>(
+        path + (before ? "?before=" + before : ""),
+      );
+      const id = selection || rows[0]?.id;
+      const report = id ? await request<Report>(path + "/" + id) : undefined;
+      if (seq === version.current) {
+        setData({ rows, report, asOf: performance.now() });
+        setError("");
+      }
+    } catch (e) {
+      if (seq === version.current) setError((e as Error).message);
+    } finally {
+      if (seq === version.current) setLoading(false);
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [selected, before]);
+  useChanges(
+    ["railroad", "freight", "simulation"],
+    (change) => {
+      if (!before && (change !== "simulation" || data?.rows[0]?.ended === null))
+        void load();
+    },
+    busy || loading,
+  );
+  const rows = data?.rows ?? [];
+  const active = !before && rows[0]?.ended === null ? rows[0] : undefined;
+  const report = data?.report;
+  const included = new Set(report?.equipment.map((e) => e.id));
+  const available = equipment.filter(
+    (e) => !e.outOfService && !included.has(e.id),
+  );
+  const [writeError, setWriteError] = useState("");
+  async function change(action: string, equipmentId?: string) {
+    if (busy) return;
+    const id = action === "start" ? undefined : active?.id;
+    if (
+      action === "end" &&
+      !window.confirm(
+        "End " +
+          active?.name +
+          " for everyone? The simulation clock will keep its current setting.",
+      )
+    )
+      return;
+    setBusy(true);
+    setWriteError("");
+    ++version.current;
+    let selection = selected;
+    try {
+      await request(path, {
+        action,
+        id,
+        name: action === "start" ? name.trim() : undefined,
+        equipmentId,
+      });
+      if (action === "add") window.scrollTo(0, 0);
+      if (action === "start") {
+        setName("");
+        selection = 0;
+        setSelected(0);
+      }
+    } catch (e) {
+      setWriteError((e as Error).message);
+    } finally {
+      await load(selection);
+      setBusy(false);
+    }
+  }
+  function select(id: number) {
+    setSelected(id);
+    setWriteError("");
+    window.scrollTo(0, 0);
+  }
+  function page(next: number[]) {
+    setPages(next);
+    setData(undefined);
+    select(0);
+  }
+  return (
+    <div className="wrap-anywhere">
+      <PageHeading
+        title="Sessions"
+        description="Track crew, equipment and work across the railroad. Sessions leave the simulation clock unchanged."
+      >
+        <RefreshButton disabled={busy || loading} onClick={() => void load()} />
+      </PageHeading>
+      {error && <p role="alert">{error}</p>}
+      {writeError && <p role="alert">{writeError}</p>}
+      {!data && !error && <section>Loading sessions…</section>}
+      {data && !before && !active && (
+        <section>
+          {viewer ? (
+            <h2>No active session</h2>
+          ) : (
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void change("start");
+              }}
+            >
+              <label className="min-w-0 grow">
+                Session name
+                <input
+                  name="sessionName"
+                  maxLength={100}
+                  required
+                  placeholder="Saturday local freight"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={busy || !name.trim()}
+              >
+                Start session
+              </Button>
+            </form>
+          )}
+        </section>
+      )}
+      {active && report?.id !== active.id && (
+        <section>
+          <Button disabled={busy} onClick={() => select(0)}>
+            Return to active session
+          </Button>{" "}
+          {active.name}
+        </section>
+      )}
+      {report && data && (
+        <section>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                {report.ended ? "Session summary" : "Active session"}
+              </div>
+              <h2 className="mt-1">{report.name}</h2>
+              <div className="meta">
+                Started by {report.startedBy} · {stamp(report.started)}
+              </div>
+              {report.ended && (
+                <div className="meta">
+                  Ended by {report.endedBy} · {stamp(report.ended)}
+                </div>
+              )}
+            </div>
+            {!viewer && !report.ended && report.id === active?.id && (
+              <div className="flex flex-wrap gap-2">
+                {!report.crew.includes(identity.username) && (
+                  <Button
+                    variant="primary"
+                    disabled={busy}
+                    onClick={() => void change("join")}
+                  >
+                    Join session
+                  </Button>
+                )}
+                <Button
+                  variant="danger"
+                  disabled={busy}
+                  onClick={() => void change("end")}
+                >
+                  End session
+                </Button>
+              </div>
+            )}
+          </div>
+          <Summary report={report} asOf={data.asOf} />
+          {!viewer && !report.ended && active?.id === report.id && (
+            <>
+              <div className="meta mt-4">
+                Moves and confirmed deliveries add their operators and equipment
+                automatically.
+              </div>
+              {available.length > 0 && (
+                <form
+                  key={report.id}
+                  className="mt-3 flex flex-wrap items-end gap-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void change(
+                      "add",
+                      String(new FormData(e.currentTarget).get("equipmentId")),
+                    );
+                  }}
+                >
+                  <label className="min-w-0 grow">
+                    Additional equipment
+                    <select name="equipmentId" required defaultValue="">
+                      <option value="">Choose equipment</option>
+                      {available.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {label(e)} · {e.id.slice(0, 6)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Button type="submit" disabled={busy}>
+                    Include equipment
+                  </Button>
+                </form>
+              )}
+            </>
+          )}
+        </section>
+      )}
+      {data && (
+        <section>
+          <h2>Session history</h2>
+          {!rows.some((s) => s.ended) && (
+            <div className="meta">No completed sessions yet.</div>
+          )}
+          {rows
+            .filter((s) => s.ended)
+            .map((s) => (
+              <div
+                key={s.id}
+                className="flex flex-wrap items-center justify-between gap-2 border-0 border-t border-solid border-slate-200 py-3"
+              >
+                <div className="min-w-0">
+                  <strong>{s.name}</strong>
+                  <div className="meta">
+                    {stamp(s.started)} · {duration(s.seconds)} · Moves {s.moves}{" "}
+                    · Deliveries {s.deliveries}
+                  </div>
+                </div>
+                <Button
+                  aria-label={"Review " + s.name}
+                  disabled={busy || report?.id === s.id}
+                  onClick={() => select(s.id)}
+                >
+                  {report?.id === s.id ? "Viewing" : "Review"}
+                </Button>
+              </div>
+            ))}
+          <div className="flex flex-wrap gap-2">
+            {before && (
+              <Button disabled={busy} onClick={() => page(pages.slice(0, -1))}>
+                Newer sessions
+              </Button>
+            )}
+            {rows.length === 25 && (
+              <Button
+                disabled={busy}
+                onClick={() => page([...pages, rows[24].id])}
+              >
+                Older sessions
+              </Button>
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

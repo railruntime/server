@@ -21,6 +21,7 @@ const areas = [
   "Movements",
   "Railroad",
   "Roster",
+  "Sessions",
 ];
 const date = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",

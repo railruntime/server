@@ -14,6 +14,16 @@ Expand **Equipment details & photo** to add optional reporting marks, manufactur
 
 Attach one JPEG or PNG per item (5 MiB and 16 megapixels maximum). Select a thumbnail to see the full image. Edit to replace or remove it. PostgreSQL stores the original file including its metadata. Deleting the equipment also removes its photo.
 
+## Operating sessions
+
+Open **Sessions** under Operations. An operator or admin can name and start one shared session for the railroad. Other operators can select **Join session**. Viewers can follow along and review past sessions.
+
+Use **Include equipment** for in-service equipment taking part before its first move. Each recorded move or confirmed delivery automatically includes the person who recorded it and the equipment involved. A consist move counts once and includes all members. Participation is a historical record, so signing out or deleting equipment leaves the summary intact.
+
+Choose **End session** to close it for everyone. Review totals, crew, equipment and the latest 50 moves and 50 deliveries from **Session history**. Only deliveries confirmed during the session count, even if the order began earlier. The elapsed timer includes breaks and server downtime until someone ends the session. Simulated minutes count advances of the economy clock. Starting or ending a session leaves that clock unchanged. Pause it in Economy if needed.
+
+Sessions survive server restarts. You can still operate without an active session. Participation and elapsed time do not measure individual locomotive runtime.
+
 ## Equipment maintenance
 
 Open **Roster** and select the wrench beside an item. Record an **Inspection**, **Repair**, routine **Service** or **Status change**. Choose the date of the work and the current service status. Add notes before saving. The newest entry appears first and includes the signed-in username. Records are append-only. Add another entry to correct a mistake.
@@ -30,8 +40,8 @@ Sign in as **admin** using the existing `RAILRUNTIME_PASSWORD`. Create the railr
 
 | Role | Access |
 | --- | --- |
-| Viewer | Read railroad data, including photos, through the API. The browser shows Overview, the full-screen board and movement history. |
-| Operator | Also create, edit and delete equipment, consists, locations and industries, record moves and manage freight, inventory and simulation time. |
+| Viewer | Read railroad data, including photos, through the API. The browser shows Overview, the full-screen board, Sessions and movement history. |
+| Operator | Also create, edit and delete equipment, consists, locations and industries, record moves and manage operating sessions, freight, inventory and simulation time. |
 | Admin | Also create the railroad, edit its name and defaults, manage accounts and inspect the activity log. |
 
 Usernames are stored in lowercase. Editing an account signs out its active sessions. Leave the password blank to keep it, or enter a replacement to reset it. Disable an account to remove access while preserving its name in the journal. Individual and consist moves record the signed-in username. Earlier moves have no attribution. Browser tabs in one profile share a login. Use separate profiles or devices for different people.
@@ -54,7 +64,7 @@ grep -q '^RAILRUNTIME_PASSWORD=' .env || (umask 077 && printf 'RAILRUNTIME_PASSW
 docker compose up --build -d
 ```
 
-Sign in as admin with the RAILRUNTIME_PASSWORD value in the private .env file. Keep it separate from the database password. Change it and recreate the server container to rotate the administrator password. Named accounts keep their own passwords. Sessions expire after 12 hours or server restart.
+Sign in as admin with the RAILRUNTIME_PASSWORD value in the private .env file. Keep it separate from the database password. Change it and recreate the server container to rotate the administrator password. Named accounts keep their own passwords. Login sessions expire after 12 hours or server restart.
 
 Open [localhost:8080](http://localhost:8080). For a remote home server, run `ssh -L 8080:127.0.0.1:8080 user@server` from your workstation and open the same address there.
 

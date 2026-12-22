@@ -49,6 +49,14 @@ Migration 011 stores named accounts with a random 16-byte salt and PBKDF2-HMAC-S
 
 Credential checks and account edits serialize within one process. An edit invalidates that account's sessions and WebSockets. Requests already admitted can finish. Usernames cannot be renamed or reused through the API. Each manual movement stores the username in the same transaction as its position change. All members of a consist move receive the same attribution. A blank value preserves unattributed history. See Activity for the wider change history.
 
+## Operating sessions
+
+Migration 014 adds one shared active session and a history of closed sessions. The operating session ID is independent of each browser login. Operators and admins can start, join, include equipment and end sessions. Commands after start must target the current ID. Viewers have read access.
+
+Session commands lock simulation for a consistent elapsed-minute reading, then lock the operating state row exclusively. Movement and delivery inserts acquire a shared lock on operating state through a trigger. The event, crew membership and equipment label snapshot commit together. A boundary waits for pending events, so a consist batch stays in one session. The session tables preserve equipment UUIDs and labels after roster deletion. Renaming an item leaves its first participation label intact.
+
+The summary reads a repeatable snapshot. Distinct consist batch IDs count as single moves. Simulated duration uses the cumulative minute counter so calendar edits cannot rewrite elapsed time. Wall time includes downtime and depends on the host clock. Restoring a backup with an active session restores its original start time. Starting and ending sessions send the existing railroad notification. Clock, movement and freight updates refresh open summaries.
+
 ## Equipment maintenance
 
 Migration 013 adds a separate service revision and current inspection schedule to equipment. Each service write locks the simulation row before the equipment row to serialize changes against freight generation. The current state, immutable service snapshot and admin activity entry commit together. Movement revisions and simulated time remain independent. A stale service revision returns 409. Dates use calendar arithmetic without timestamp conversion.

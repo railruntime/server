@@ -7,6 +7,7 @@ import {
   type ServiceState,
 } from "./maintenance";
 import { Activity } from "./activity";
+import { Sessions } from "./sessions";
 import { Overview } from "./overview";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -281,7 +282,10 @@ function App() {
   }, []);
   const railroad = data?.railroad;
   const needsLayout =
-    page !== "Overview" && page !== "Settings" && page !== "Activity";
+    page !== "Overview" &&
+    page !== "Settings" &&
+    page !== "Activity" &&
+    page !== "Sessions";
   const connection = useConnection(!!data);
   const rosterRead = useRef(0);
   const [stale, setStale] = useState(false);
@@ -304,8 +308,7 @@ function App() {
     saving,
   );
   useEffect(() => {
-    if (railroad && page !== "Settings" && page !== "Overview")
-      void refreshLayout();
+    if (railroad && needsLayout) void refreshLayout();
   }, [railroad?.id, page, data?.equipment.length]);
   const names = new Map(layout?.locations.map((l) => [l.id, l.name]));
   const places = new Map(
@@ -543,6 +546,9 @@ function App() {
             )}
             {page === "Overview" && (
               <Overview viewer={identity?.role === "viewer"} go={navigate} />
+            )}
+            {page === "Sessions" && identity && (
+              <Sessions identity={identity} equipment={data.equipment} />
             )}
             {page === "Activity" && <Activity />}
             {page === "Settings" && (
