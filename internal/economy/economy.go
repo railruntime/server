@@ -231,7 +231,7 @@ func (s Store) Tick(ctx context.Context, cmd Change) error {
 	})
 }
 
-func (s Store) Run(ctx context.Context) {
+func (s Store) Run(ctx context.Context, changed func()) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
@@ -243,6 +243,9 @@ func (s Store) Run(ctx context.Context) {
 			err := s.DB.QueryRow(ctx, "SELECT running AND extract(epoch FROM clock_timestamp()-last_tick)*multiplier+remainder_us/1000000.0>=60 FROM simulation").Scan(&due)
 			if err == nil && due {
 				err = s.Tick(ctx, Change{Action: "tick"})
+				if err == nil {
+					changed()
+				}
 			}
 			if err != nil && ctx.Err() == nil {
 				log.Printf("simulation: %v", err)

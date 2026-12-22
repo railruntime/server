@@ -14,14 +14,15 @@ import (
 const sessionCookie = "rr_session"
 
 // One local operator. Sessions are process-local and expire on restart.
-func New(s roster.Store, assets http.Handler, password string) http.Handler {
+func New(s roster.Store, assets http.Handler, password string) *Server {
+	server := &Server{clients: make(map[chan string]struct{})}
 	if len(password) < 16 {
 		panic("operator password must contain at least 16 bytes")
 	}
 	expected := sha256.Sum256([]byte(password))
 	app := routes(s, assets)
 	var mu sync.Mutex
-	sessions := make(map[string]time.Time)
+	sessions := make(map[string]session)
 	var failures int
 	var window time.Time
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -52,13 +53,14 @@ func New(s roster.Store, assets http.Handler, password string) http.Handler {
 				return
 			}
 			failures = 0
-			for token, expiry := range sessions {
-				if !expiry.After(now) {
+			for token, login := range sessions {
+				if !login.expiry.After(now) {
+					close(login.revoked)
 					delete(sessions, token)
 				}
 			}
 			token := rand.Text()
-			sessions[token] = now.Add(12 * time.Hour)
+			sessions[token] = session{expiry: now.Add(12 * time.Hour), revoked: make(chan struct{})}
 			http.SetCookie(w, cookie(token, 43200, r.TLS != nil))
 			send(w, 200, "Signed in")
 			return
@@ -69,9 +71,11 @@ func New(s roster.Store, assets http.Handler, password string) http.Handler {
 			return
 		}
 		mu.Lock()
-		valid := time.Now().Before(sessions[c.Value])
+		login, exists := sessions[c.Value]
+		valid := exists && time.Now().Before(login.expiry)
 		logout := r.URL.Path == "/api/session" && r.Method == "DELETE"
-		if logout || !valid {
+		if exists && (logout || !valid) {
+			close(login.revoked)
 			delete(sessions, c.Value)
 		}
 		mu.Unlock()
@@ -84,9 +88,19 @@ func New(s roster.Store, assets http.Handler, password string) http.Handler {
 			send(w, 401, "Sign in required.")
 			return
 		}
-		app.ServeHTTP(w, r)
+		if r.Method == "GET" && r.URL.Path == "/api/updates" {
+			server.updates(w, r, login)
+			return
+		}
+		switch r.Method {
+		case "POST", "PUT", "DELETE":
+			server.mutation(app, w, r)
+		default:
+			app.ServeHTTP(w, r)
+		}
 	})
-	return http.NewCrossOriginProtection().Handler(handler)
+	server.Handler = http.NewCrossOriginProtection().Handler(handler)
+	return server
 }
 func cookie(value string, age int, secure bool) *http.Cookie {
 	return &http.Cookie{Name: sessionCookie, Value: value, Path: "/api/", MaxAge: age, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode}
