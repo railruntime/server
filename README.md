@@ -213,6 +213,18 @@ Use separate three-way joints for complex ladders. Removing a turnout leaves a d
 
 These simulated readings grant no movement authority. Verify actual occupancy and clearance on the railroad.
 
+### Simulated signals
+
+In **Track layout → Signals**, tap beside the track to place a signal. Choose its protected block, an optional following block and an optional turnout position. Select **New signal** to place another. Tap an existing signal to edit it, then tap empty space to move it. Save the plan and use **Blocks** to set simulated readings.
+
+| Aspect | Rule |
+| --- | --- |
+| Stop | The protected block is occupied or unknown, or the required turnout is misaligned. |
+| Approach | The protected block is clear and the turnout requirement is satisfied, but the configured following block is occupied or unknown. |
+| Clear | The turnout requirement is satisfied and every configured block is clear. |
+
+Draft plans show Stop. Signals remain visible on Overview and Dispatcher when block colors are hidden. These simplified rules do not enforce routes or control trains.
+
 ## Record a move
 
 Select the location under **Last recorded / actions** in a roster row or open **Movements** and choose equipment. Record its destination and an optional note. Choose **Unknown** to clear an unreliable position. Roster search includes the last recorded location. Use **Refresh** if another operator has recorded a newer move.

@@ -15,6 +15,7 @@ import {
   Spline,
   GitFork,
   Layers,
+  TrafficCone,
 } from "lucide-react";
 import { request } from "./request";
 import { Button, PageHeading } from "./ui";
@@ -39,6 +40,7 @@ import { Dimensions, Locations, Radius } from "./planPanels";
 import type { Layout } from "./layoutModel";
 import { TurnoutPanel, TraceResult, type Trace } from "./turnouts";
 import { BlockPanel, useDetection } from "./blocks";
+import { SignalPanel } from "./signals";
 import "./physical.css";
 export * from "./layoutModel";
 
@@ -50,6 +52,7 @@ const tools = [
   ["flex", "Flex", Spline],
   ["turnout", "Turnouts", GitFork],
   ["blocks", "Blocks", Layers],
+  ["signals", "Signals", TrafficCone],
   ["pin", "Pin", MapPin],
 ] as const;
 type Tool = (typeof tools)[number][0];
@@ -103,7 +106,7 @@ function Editor({
   const [busy, pending] = useState(false);
   const [error, report] = useState("");
   const [tab, show] = useState<
-    "Plan" | "Image" | "Locations" | "Turnouts" | "Blocks"
+    "Plan" | "Image" | "Locations" | "Turnouts" | "Blocks" | "Signals"
   >("Plan");
   const [focus, focusJoint] = useState(0);
   const [trace, setTrace] = useState<Trace>();
@@ -130,8 +133,11 @@ function Editor({
     segment = selected === undefined ? undefined : d.segments[selected];
   const dirty = saved !== plan;
   const [selection, selectTracks] = useState<number[]>([]);
+  const [signal, selectSignal] = useState(-1);
   const monitor = useDetection(
-    !dirty && tab === "Blocks" ? saved.revision : undefined,
+    !dirty && (tab === "Blocks" || !!d.signals?.length)
+      ? saved.revision
+      : undefined,
   );
   const unit = Math.max(d.width / 960, d.height / 650);
   const [size, resize] = useState({ w: 960, h: 650 });
@@ -148,6 +154,7 @@ function Editor({
     camera.zoom;
   const draw = tool === "straight" || tool === "flex" || tool === "arc";
   function cancel() {
+    selectSignal(-1);
     selectTracks([]);
     clearTrace();
     mark([]);
@@ -162,6 +169,7 @@ function Editor({
       show("Turnouts");
       focusJoint(0);
     } else if (t === "blocks") show("Blocks");
+    else if (t === "signals") show("Signals");
     else if (t === "pin") show("Locations");
     else if (t !== "pan") show("Plan");
   }
@@ -335,6 +343,33 @@ function Editor({
     clearTrace();
     const point = coords(e);
     const target = e.target as SVGElement;
+    if (tool === "signals") {
+      const targetIndex =
+        target.closest<SVGGElement>("[data-signal]")?.dataset.signal;
+      if (targetIndex !== undefined) {
+        selectSignal(Number(targetIndex));
+        return;
+      }
+      if (point.x < 0 || point.y < 0 || point.x > d.width || point.y > d.height)
+        return;
+      const signals = [...(d.signals ?? [])],
+        at = world(point, false);
+      if (signals[signal]) signals[signal] = { ...signals[signal], at };
+      else {
+        const block = d.segments.find((s) => s.block)?.block;
+        if (!block) {
+          report("Assign a track block before placing signals.");
+          return;
+        }
+        let n = signals.length + 1;
+        const used = new Set(signals.map((s) => s.name.toLowerCase()));
+        while (used.has("s" + n)) n++;
+        selectSignal(signals.length);
+        signals.push({ name: "S" + n, at, block });
+      }
+      patch({ signals });
+      return;
+    }
     if (tool === "blocks") {
       const index = target.dataset.segment;
       if (index !== undefined) {
@@ -466,25 +501,29 @@ function Editor({
         }
       : undefined;
   const help =
-    tool === "blocks"
-      ? "Tap segments to select or deselect them. Split track first for partial coverage."
-      : tool === "turnout"
-        ? "Choose a marked joint. Normal connects the common and through legs. Reverse connects the branch."
-        : draw
-          ? !points.length
-            ? "Choose the start point."
-            : points.length === 1
-              ? "Choose the end point."
-              : tool === "arc"
-                ? "Choose a point on the arc."
-                : "Place the flex control handle."
-          : tool === "pan"
-            ? "Drag to pan."
-            : tool === "pin"
-              ? "Select a location, then tap the plan to place it."
-              : segment
-                ? "Drag an endpoint or the orange curve handle."
-                : "Choose a track tool or select an existing segment.";
+    tool === "signals"
+      ? d.signals?.[signal]
+        ? "Tap to move the selected signal or choose New signal to add another."
+        : "Tap beside the track to add a simulated signal."
+      : tool === "blocks"
+        ? "Tap segments to select or deselect them. Split track first for partial coverage."
+        : tool === "turnout"
+          ? "Choose a marked joint. Normal connects the common and through legs. Reverse connects the branch."
+          : draw
+            ? !points.length
+              ? "Choose the start point."
+              : points.length === 1
+                ? "Choose the end point."
+                : tool === "arc"
+                  ? "Choose a point on the arc."
+                  : "Place the flex control handle."
+            : tool === "pan"
+              ? "Drag to pan."
+              : tool === "pin"
+                ? "Select a location, then tap the plan to place it."
+                : segment
+                  ? "Drag an endpoint or the orange curve handle."
+                  : "Choose a track tool or select an existing segment.";
   const boxW = (d.width + unit * 32) / camera.zoom,
     boxH = (d.height + unit * 32) / camera.zoom;
   const measurement = segment && geometry(segment);
@@ -530,7 +569,20 @@ function Editor({
               <Redo2 size={16} />
             </Button>
           </div>
-          <div className="planHint">{help}</div>
+          <div className="planHint">
+            {help}
+            {!!d.signals?.length && (
+              <strong>
+                {" "}
+                · Simulated signals
+                {dirty
+                  ? " · Draft shows Stop"
+                  : monitor.warning
+                    ? " · " + monitor.warning
+                    : ""}
+              </strong>
+            )}
+          </div>
           <svg
             ref={svg}
             className="planCanvas"
@@ -553,6 +605,8 @@ function Editor({
               layout={layout}
               grid={grid}
               zoom={camera.zoom}
+              signalMode={tool === "signals"}
+              signalReadings={monitor.readings}
               selected={selected}
               blockLayer={
                 tab === "Blocks" ? { readings: monitor.readings } : undefined
@@ -692,7 +746,12 @@ function Editor({
                 key={t}
                 aria-pressed={tab === t}
                 onClick={() => {
-                  if (tool === "turnout" || tool === "blocks") mode("select");
+                  if (
+                    tool === "turnout" ||
+                    tool === "signals" ||
+                    tool === "blocks"
+                  )
+                    mode("select");
                   show(t);
                 }}
               >
@@ -700,6 +759,14 @@ function Editor({
               </Button>
             ))}
           </div>
+          {tab === "Signals" && (
+            <SignalPanel
+              drawing={d}
+              index={signal}
+              select={selectSignal}
+              update={(signals) => patch({ signals })}
+            />
+          )}
           {tab === "Blocks" && (
             <BlockPanel
               drawing={d}

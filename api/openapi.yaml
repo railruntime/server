@@ -1147,6 +1147,20 @@ components:
               type: object
               maxProperties: 10000
               additionalProperties: {$ref: '#/components/schemas/PlanPoint'}
+            signals:
+              type: array
+              maxItems: 5000
+              description: Simulated indications only. A turnout and its required position must be set together.
+              items:
+                type: object
+                required: [name, at, block]
+                properties:
+                  name: {type: string, minLength: 1, maxLength: 48}
+                  at: {$ref: '#/components/schemas/PlanPoint'}
+                  block: {type: string, description: Protected block name}
+                  next: {type: string, description: Distinct following block enabling Approach}
+                  turnout: {type: string}
+                  position: {type: string, enum: [normal, reverse]}
             turnouts:
               type: array
               description: Three distinct ports at one shared endpoint. For zero-based segment i the ports are 2i and 2i+1.

@@ -49,3 +49,26 @@ test("splitting preserves shape and remaps outer turnout ports",async()=>{
  assert.deepEqual(removeSegment(split,1).turnouts,[])
  }
 })
+
+test("signals require alignment and clear protected track",async()=>{
+ const {aspect}=await import("../src/geometry.ts")
+ const s={block:"Main",next:"East",turnout:"Yard",position:"normal"}
+ const switches=new Map([["Yard","normal"]]), readings=new Map()
+ const check=()=>aspect(s,switches,readings)
+ assert.equal(check(),"Stop")
+ readings.set("Main","clear")
+ assert.equal(check(),"Approach")
+ assert.equal(aspect({block:"Main"},switches,readings),"Clear")
+ readings.set("East","occupied")
+ assert.equal(check(),"Approach")
+ readings.set("East","clear")
+ assert.equal(check(),"Clear")
+ switches.set("Yard","reverse")
+ assert.equal(check(),"Stop")
+ switches.clear()
+ assert.equal(check(),"Stop")
+ for(const state of ["unknown","occupied"]){
+   readings.set("Main",state)
+   assert.equal(aspect({block:"Main"},switches,readings),"Stop")
+ }
+})

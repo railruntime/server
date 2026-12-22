@@ -21,6 +21,7 @@ type Segment struct {
 	Control *Point `json:"control,omitempty"`
 }
 type Drawing struct {
+	Signals  []Signal         `json:"signals,omitempty"`
 	Turnouts []Turnout        `json:"turnouts,omitempty"`
 	Width    float64          `json:"width"`
 	Height   float64          `json:"height"`
@@ -52,6 +53,9 @@ func (d Drawing) validateGeometry() error {
 		return Invalid("Expected up to 5,000 segments and 10,000 pins.")
 	}
 	inside := func(p Point) bool { return p.X >= 0 && p.X <= d.Width && p.Y >= 0 && p.Y <= d.Height }
+	if err := d.validateSignals(); err != nil {
+		return err
+	}
 	if err := d.validateBlocks(); err != nil {
 		return err
 	}

@@ -207,6 +207,9 @@ export function BoardMap({
           ))}
         </div>
       )}
+      {active === " " && !!d?.signals?.length && (
+        <div className="blockLegend">Simulated signals</div>
+      )}
       {monitor.warning && names.length > 0 && (
         <div role="alert">{monitor.warning}</div>
       )}
@@ -233,6 +236,7 @@ export function BoardMap({
               viewBox={[-1, -1, d.width + 2, d.height + 2].join(" ")}
             >
               <PlanScene
+                signalReadings={monitor.readings}
                 plan={plan}
                 blockLayer={
                   active === " "

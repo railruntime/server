@@ -1,3 +1,4 @@
+import { SignalLayer } from "./signals";
 import { colors, type Layer } from "./blocks";
 import { useId, useMemo } from "react";
 import type { Layout } from "./layoutModel";
@@ -10,6 +11,8 @@ export function PlanScene({
   zoom = 1,
   selected,
   blockLayer,
+  signalMode = false,
+  signalReadings,
   selection,
   focus,
   trace,
@@ -24,6 +27,8 @@ export function PlanScene({
   zoom?: number;
   selected?: number;
   blockLayer?: Layer;
+  signalMode?: boolean;
+  signalReadings: ReadonlyMap<string, string>;
   selection?: number[];
   focus?: number;
   trace?: number[];
@@ -295,6 +300,12 @@ export function PlanScene({
           </g>
         );
       })}
+      <SignalLayer
+        drawing={d}
+        readings={signalReadings}
+        unit={unit}
+        interactive={signalMode}
+      />
     </>
   );
 }

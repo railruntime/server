@@ -29,7 +29,11 @@ export function useDetection(revision?: number) {
   const seq = useRef(0);
   async function read() {
     const n = ++seq.current;
-    if (revision === undefined) return;
+    if (revision === undefined) {
+      set(undefined);
+      fail(false);
+      return;
+    }
     try {
       const next = await request<Detection>(
         "layout/detection",

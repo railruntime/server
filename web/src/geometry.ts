@@ -8,6 +8,7 @@ export type Segment = {
   control?: Point;
 };
 export type Drawing = {
+  signals?: Signal[];
   turnouts?: Turnout[];
   width: number;
   height: number;
@@ -238,4 +239,24 @@ export function splitSegment(d: Drawing, index: number, t: number) {
       remap(sw, (p) => (p > index * 2 ? p + 2 : p)),
     ),
   };
+}
+
+export type Signal = {
+  name: string;
+  at: Point;
+  block: string;
+  next?: string;
+  turnout?: string;
+  position?: Turnout["position"];
+};
+export function aspect(
+  s: Signal,
+  positions: ReadonlyMap<string, string>,
+  readings: ReadonlyMap<string, string>,
+) {
+  if (s.turnout && (!s.position || positions.get(s.turnout) !== s.position))
+    return "Stop";
+  if (readings.get(s.block) !== "clear") return "Stop";
+  if (s.next && readings.get(s.next) !== "clear") return "Approach";
+  return "Clear";
 }
