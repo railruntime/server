@@ -53,6 +53,7 @@ type BlockReading struct {
 	Sections  map[string]string `json:"sections"`
 }
 type TurnoutInput struct {
+	Release  bool   `json:"-"`
 	Route    bool   `json:"-"`
 	Revision int64  `json:"revision"`
 	Version  int64  `json:"version"`
@@ -60,11 +61,13 @@ type TurnoutInput struct {
 	Position string `json:"position"`
 }
 type Detection struct {
-	Routes    map[string]map[string]string `json:"routes"`
-	Positions map[string]string            `json:"positions"`
-	Revision  int64                        `json:"revision"`
-	Version   int64                        `json:"version"`
-	Blocks    []BlockReading               `json:"blocks"`
+	Interlocking   map[string]RouteStatus       `json:"interlocking"`
+	LockedTurnouts map[string]string            `json:"lockedTurnouts"`
+	Routes         map[string]map[string]string `json:"routes"`
+	Positions      map[string]string            `json:"positions"`
+	Revision       int64                        `json:"revision"`
+	Version        int64                        `json:"version"`
+	Blocks         []BlockReading               `json:"blocks"`
 }
 
 // Detectors holds simulated indications only. A restart or a new plan
@@ -74,6 +77,7 @@ type Detectors struct {
 	revision, version int64
 	readings          map[sectionKey]string
 	positions         map[string]string
+	locked            map[string]bool
 }
 
 func (s Store) Detect(ctx context.Context, sim *Detectors, input *DetectorInput, move *TurnoutInput) (Detection, error) {
@@ -116,6 +120,7 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		sim.version = 0
 		sim.readings = map[sectionKey]string{}
 		sim.positions = map[string]string{}
+		sim.locked = map[string]bool{}
 		for _, t := range drawing.Turnouts {
 			sim.positions[t.Name] = t.Position
 		}
@@ -127,15 +132,31 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		if in != nil {
 			return Detection{}, Invalid("Choose a single simulation action.")
 		}
+		guards, switches := sim.interlocking(drawing, routes, sim.blockReadings(segments))
 		if move.Route {
 			settings, ok := routes[move.Name]
 			if !ok {
 				return Detection{}, Invalid("Choose a saved route.")
 			}
-			maps.Copy(sim.positions, settings)
+			status := guards[move.Name]
+			if status.Locked != move.Release {
+				return Detection{}, Conflict("The route lock changed. Refresh before trying again.")
+			}
+			if status.Reason != "" {
+				return Detection{}, Conflict(status.Reason)
+			}
+			if move.Release {
+				delete(sim.locked, move.Name)
+			} else {
+				maps.Copy(sim.positions, settings)
+				sim.locked[move.Name] = true
+			}
 		} else {
 			if _, ok := sim.positions[move.Name]; !ok || (move.Position != "normal" && move.Position != "reverse") {
 				return Detection{}, Invalid("Choose a saved turnout and a normal or reverse position.")
+			}
+			if owner := switches[move.Name]; owner != "" {
+				return Detection{}, Conflict("Turnout locked by " + owner + ".")
 			}
 			sim.positions[move.Name] = move.Position
 		}
@@ -161,7 +182,12 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		sim.readings[sectionKey{in.Block, in.Section}] = in.State
 		sim.version++
 	}
-	result := Detection{Routes: routes, Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: []BlockReading{}}
+	result := Detection{Routes: routes, Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: sim.blockReadings(segments)}
+	result.Interlocking, result.LockedTurnouts = sim.interlocking(drawing, routes, result.Blocks)
+	return result, nil
+}
+func (sim *Detectors) blockReadings(segments []Segment) []BlockReading {
+	blocks := []BlockReading{}
 	indices := map[string]int{}
 	for _, s := range segments {
 		if s.Block == "" {
@@ -169,11 +195,11 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		}
 		i, ok := indices[s.Block]
 		if !ok {
-			i = len(result.Blocks)
+			i = len(blocks)
 			indices[s.Block] = i
-			result.Blocks = append(result.Blocks, BlockReading{Name: s.Block, State: "clear", Sections: map[string]string{}})
+			blocks = append(blocks, BlockReading{Name: s.Block, State: "clear", Sections: map[string]string{}})
 		}
-		block := &result.Blocks[i]
+		block := &blocks[i]
 		state := "unknown"
 		if s.Section == "" {
 			block.Uncovered++
@@ -187,5 +213,5 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 			block.State = state
 		}
 	}
-	return result, nil
+	return blocks
 }

@@ -8,7 +8,7 @@ func TestNamedRoutes(t *testing.T) {
 	plan := Drawing{Width: 10, Height: 10, Grid: 1, Scale: 100, Pins: map[string]Point{},
 		Segments: []Segment{line(a, b), line(b, c), line(c, d), line(b, e), line(c, f), line(d, Point{5, 2}), line(d, Point{4, 3})},
 		Turnouts: []Turnout{{"West", 1, 6, 2, "normal"}, {"East", 3, 8, 4, "normal"}, {"Far", 5, 10, 12, "reverse"}},
-		Routes:   []Route{{"Main", []int{0, 2, 4}}, {"Back", []int{5, 3, 1}}}}
+		Routes:   []Route{{Name: "Main", Entries: []int{0, 2, 4}, AllowUnassigned: true}, {Name: "Back", Entries: []int{5, 3, 1}, AllowUnassigned: true}}}
 	if err := plan.validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestNamedRoutes(t *testing.T) {
 		}
 	}
 	for _, entries := range [][]int{{0}, {0, 2, 0}, {0, 4}, {7, 2}, {0, 2, 11}, {0, -1}, {0, 99}} {
-		plan.Routes = []Route{{"bad", entries}}
+		plan.Routes = []Route{{Name: "bad", Entries: entries}}
 		if plan.validate() == nil {
 			t.Fatal(entries)
 		}

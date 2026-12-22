@@ -103,7 +103,7 @@ func (s Store) ReadPlan(ctx context.Context) (Plan, error) {
 	return p, err
 }
 
-func (s Store) SavePlan(ctx context.Context, p Plan) (int64, error) {
+func (s Store) SavePlan(ctx context.Context, p Plan, sim *Detectors) (int64, error) {
 	if err := p.Drawing.validate(); err != nil {
 		return 0, err
 	}
@@ -116,11 +116,21 @@ func (s Store) SavePlan(ctx context.Context, p Plan) (int64, error) {
 	for id := range p.Drawing.Pins {
 		ids = append(ids, id)
 	}
+	sim.mu.Lock()
+	defer sim.mu.Unlock()
+	if len(sim.locked) > 0 {
+		return 0, Conflict("Release locked routes in Dispatcher before saving the plan.")
+	}
 	var revision int64
 	err := activity.Row(ctx, s.DB, `UPDATE railroad SET physical_plan=$1,plan_background=$2,plan_revision=plan_revision+1
  WHERE plan_revision=$3 AND (SELECT count(*) FROM location WHERE id::text=ANY($4::text[]))=cardinality($4::text[]) RETURNING plan_revision`, p.Drawing, p.Image, p.Revision, ids).Scan(&revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, Conflict("Plan or pinned locations changed. Reload the plan and review before saving.")
+	}
+	if err == nil {
+		// Reject pending commands that read the old plan before this save.
+		sim.revision = revision
+		sim.readings = nil
 	}
 	return revision, err
 }

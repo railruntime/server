@@ -59,7 +59,7 @@ func TestPhysicalPlan(t *testing.T) {
 	p.Drawing.Segments = append(p.Drawing.Segments, layout.Segment{Kind: "straight", A: b, B: layout.Point{X: 80, Y: 2}}, layout.Segment{Kind: "straight", A: b, B: layout.Point{X: 70, Y: 20}})
 	p.Drawing.Segments[0].Block = "Main"
 	p.Drawing.Segments[0].Section = "West"
-	p.Drawing.Routes = []layout.Route{{Name: "Diverge", Entries: []int{0, 4}}}
+	p.Drawing.Routes = []layout.Route{{Name: "Diverge", Entries: []int{0, 4}, AllowUnassigned: true}, {Name: "Through", Entries: []int{0, 2}, AllowUnassigned: true}}
 	p.Drawing.Turnouts = []layout.Turnout{{Name: "J1", Common: 1, Through: 2, Branch: 4, Position: "reverse"}}
 	put(200)
 	stored := read()
@@ -87,12 +87,47 @@ func TestPhysicalPlan(t *testing.T) {
 	if got := readings(); got.Positions["J1"] != "normal" || got.Blocks[0].State != "occupied" || read().Drawing.Turnouts[0].Position != "reverse" {
 		t.Fatal(got)
 	}
-	route, _ := json.Marshal(map[string]any{"revision": stored.Revision, "version": 2, "name": "Diverge"})
-	checkMethod(t, h, "PUT", "layout/route", string(route), 200)
-	checkMethod(t, h, "PUT", "layout/route", string(route), 409)
-	if got := readings(); got.Positions["J1"] != "reverse" || got.Version != 3 || got.Blocks[0].State != "occupied" {
+	command := func(path, name, pos string, release bool, status int) {
+		t.Helper()
+		got := readings()
+		input := map[string]any{"revision": stored.Revision, "version": got.Version, "name": name}
+		if pos != "" {
+			input["position"] = pos
+		}
+		if release {
+			input["release"] = true
+		}
+		payload, _ := json.Marshal(input)
+		checkMethod(t, h, "PUT", "layout/"+path, string(payload), status)
+		if status != 200 && readings().Version != got.Version {
+			t.Fatal("rejected write changed simulation")
+		}
+	}
+	setReading := func(state string) {
+		payload, _ := json.Marshal(layout.DetectorInput{Revision: stored.Revision, Version: readings().Version, Block: "Main", Section: "West", State: state})
+		checkMethod(t, h, "PUT", "layout/detection", string(payload), 200)
+	}
+	command("route", "Diverge", "", false, 409)
+	setReading("unknown")
+	command("route", "Diverge", "", false, 409)
+	setReading("clear")
+	command("route", "Diverge", "", false, 200)
+	command("route", "Through", "", false, 409)
+	command("turnout", "J1", "normal", false, 409)
+	p = stored
+	put(409)
+	setReading("occupied")
+	command("route", "Diverge", "", true, 409)
+	if got := readings(); got.LockedTurnouts["J1"] != "Diverge" || !got.Interlocking["Diverge"].Locked || got.Positions["J1"] != "reverse" {
 		t.Fatal(got)
 	}
+	setReading("clear")
+	command("route", "Diverge", "", true, 200)
+	command("route", "Diverge", "", true, 409)
+	if got := readings(); len(got.LockedTurnouts) != 0 || got.Positions["J1"] != "reverse" {
+		t.Fatal(got)
+	}
+	command("turnout", "J1", "normal", false, 200)
 	start := 0
 	payload, err := json.Marshal(layout.TraceRequest{Drawing: stored.Drawing, Start: &start})
 	if err != nil {

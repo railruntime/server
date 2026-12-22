@@ -22,6 +22,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 	})
 	m.HandleFunc("PUT /api/layout/route", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
+			Release  bool   `json:"release"`
 			Revision int64  `json:"revision"`
 			Version  int64  `json:"version"`
 			Name     string `json:"name"`
@@ -29,7 +30,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 		if !decode(w, r, &input) {
 			return
 		}
-		v, err := s.Detect(r.Context(), &detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Name: input.Name, Route: true})
+		v, err := s.Detect(r.Context(), &detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Name: input.Name, Route: true, Release: input.Release})
 		result(w, 200, v, err)
 	})
 	m.HandleFunc("PUT /api/layout/turnout", func(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +58,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 		if !decode(w, r, &p) {
 			return
 		}
-		v, err := s.SavePlan(r.Context(), p)
+		v, err := s.SavePlan(r.Context(), p, &detectors)
 		result(w, 200, v, err)
 	})
 	m.HandleFunc("GET /api/layout", func(w http.ResponseWriter, r *http.Request) {

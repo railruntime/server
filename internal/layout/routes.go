@@ -7,8 +7,10 @@ import (
 
 // Entries are directed segment entry ports, including the first and last tracks.
 type Route struct {
-	Name    string `json:"name"`
-	Entries []int  `json:"entries"`
+	Group           string `json:"group,omitempty"`
+	AllowUnassigned bool   `json:"allowUnassigned,omitempty"`
+	Name            string `json:"name"`
+	Entries         []int  `json:"entries"`
 }
 
 // Derive the required positions from the physical path, independent of defaults.
@@ -28,6 +30,9 @@ func (d Drawing) routeSettings(graph topology) (map[string]map[string]string, er
 		key := strings.ToLower(r.Name)
 		if key == "" || names[key] || !valid(r.Name, 48) || strings.TrimSpace(r.Name) != r.Name || strings.IndexFunc(r.Name, unicode.IsControl) >= 0 {
 			return nil, Invalid("Use unique route names up to 48 characters.")
+		}
+		if !valid(r.Group, 48) || strings.TrimSpace(r.Group) != r.Group || strings.IndexFunc(r.Group, unicode.IsControl) >= 0 {
+			return nil, Invalid("Use a conflict group up to 48 characters without surrounding spaces.")
 		}
 		names[key] = true
 		settings := map[string]string{}
