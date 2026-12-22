@@ -102,3 +102,61 @@ func TestTestTrain(t *testing.T) {
 		})
 	}
 }
+
+func TestCabBacksThroughDetectors(t *testing.T) {
+	joint := Point{10, 0}
+	d := Drawing{Segments: []Segment{
+		{A: Point{}, B: joint, Block: "Main", Section: "West"},
+		{A: joint, B: Point{20, 0}, Block: "Main", Section: "East"},
+		{A: joint, B: Point{12, 5}}},
+		Turnouts: []Turnout{{Name: "SW", Common: 1, Through: 2, Branch: 4, Position: "normal"}},
+		Routes:   []Route{{Name: "Main", Entries: []int{0, 2}, ReleaseMode: "overlap"}}}
+	var sim Detectors
+	for i, k := range []string{"West", "East"} {
+		if _, err := sim.evaluate(1, d, &DetectorInput{1, int64(i), "Main", k, "clear"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := sim.evaluate(1, d, nil, &TurnoutInput{Revision: 1, Version: 2, Route: true, Name: "Main"}); err != nil {
+		t.Fatal(err)
+	}
+	speed, end := 0, 0
+	cab := &CabBinding{ID: "77", Ready: func() bool { return true }, Speed: func(limit int) int {
+		if limit != 0 {
+			end = limit
+			speed = 0
+		}
+		return speed
+	}}
+	train := &TrainInput{Route: "Main", Action: "start", Cab: cab, Length: 4, Speed: 20}
+	snap, err := sim.evaluate(1, d, nil, &TurnoutInput{Revision: 1, Version: 3, Train: train})
+	if err != nil || snap.Train.Cab != "77" || !snap.Train.Paused {
+		t.Fatal(snap, err)
+	}
+	now := sim.train.last
+	tick := func(percent int, dt time.Duration) Detection {
+		speed = percent
+		now = now.Add(dt)
+		sim.TickTrain(now)
+		v, err := sim.evaluate(1, d, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if v := tick(80, time.Second); v.Train.Distance != 16 || v.Blocks[0].Sections["West"] != "clear" {
+		t.Fatal(v)
+	}
+	if v := tick(0, time.Minute); v.Train.Distance != 16 || !v.Train.Paused {
+		t.Fatal(v)
+	}
+	if v := tick(-50, time.Second); v.Train.Distance != 6 || v.Blocks[0].Sections["East"] != "clear" || v.Blocks[0].Sections["West"] != "occupied" || v.Interlocking["Main"].Progress.Fault == "" {
+		t.Fatal(v)
+	}
+	if v := tick(-100, time.Second); end != -1 || v.Train.Distance != 0 || !v.Train.Paused {
+		t.Fatal(v)
+	}
+	if v := tick(100, 2*time.Second); end != 1 || v.Train != nil || !v.Interlocking["Main"].Locked || v.Blocks[0].State != "clear" {
+		t.Fatal(v)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/roster"
 	"github.com/railruntime/server/internal/throttle"
 )
@@ -114,4 +115,35 @@ func driveMembers(ctx context.Context, db roster.Store, id string) ([]throttle.M
 		units = append(units, m)
 	}
 	return units, rows.Err()
+}
+
+// Place a virtual cab without writing equipment positions or changing ownership.
+func (s *Server) placeCab(db roster.Store, w http.ResponseWriter, r *http.Request, login session) {
+	if r.Method != "POST" {
+		send(w, 405, "Use POST")
+		return
+	}
+	var in layout.TrainInput
+	if !decode(w, r, &in) {
+		return
+	}
+	id := r.URL.Query().Get("id")
+	actor := throttle.Controller{User: login.identity.Username, Tab: r.Header.Get("X-RailRuntime-Controller"), Revoked: login.revoked, Expiry: login.expiry}
+	if in.Action != "start" || !s.simulator.CanPlace(id, actor) {
+		send(w, 409, "Take control and stop in Forward before placing this cab.")
+		return
+	}
+	in.Cab = &layout.CabBinding{ID: id, Ready: func() bool { return s.simulator.CanPlace(id, actor) }, Speed: func(boundary int) int {
+		speed, changed := s.simulator.RouteSpeed(id, boundary)
+		if changed {
+			s.publish("throttle")
+		}
+		return speed
+	}}
+	store := layout.Store{DB: db.DB}
+	v, err := store.Detect(r.Context(), &s.detectors, nil, &layout.TurnoutInput{Revision: in.Revision, Version: in.Version, Train: &in})
+	if err == nil {
+		s.publish("detection")
+	}
+	result(w, 200, v, err)
 }

@@ -6,17 +6,27 @@ import (
 	"time"
 )
 
-// The test train is independent of roster equipment and cab commands.
+// Cab bindings are supplied by the authenticated throttle handler only.
+type CabBinding struct {
+	ID    string
+	Ready func() bool
+	Speed func(boundary int) int
+}
+
 // Distance, speed and length use drawing inches and wall-clock seconds.
 type TrainInput struct {
-	Revision int64   `json:"revision"`
-	Version  int64   `json:"version"`
-	Route    string  `json:"route"`
-	Action   string  `json:"action"`
-	Speed    float64 `json:"speed"`
-	Length   float64 `json:"length"`
+	Cab      *CabBinding `json:"-"`
+	Revision int64       `json:"revision"`
+	Version  int64       `json:"version"`
+	Route    string      `json:"route"`
+	Action   string      `json:"action"`
+	Speed    float64     `json:"speed"`
+	Length   float64     `json:"length"`
 }
 type TrainState struct {
+	Cab     string `json:"cab,omitempty"`
+	Reverse bool   `json:"reverse,omitempty"`
+
 	Route    string  `json:"route"`
 	Speed    float64 `json:"speed"`
 	Length   float64 `json:"length"`
@@ -33,6 +43,9 @@ type testTrain struct {
 	TrainState
 	drawing        Drawing
 	events         []crossing
+	cursor         int
+	cab            *CabBinding
+	maximum        float64
 	blocks         map[string]bool
 	last, reported time.Time
 }
@@ -74,13 +87,20 @@ func newTrain(d Drawing, r Route, in TrainInput, now time.Time) (*testTrain, err
 		return nil, Invalid("Use 0.5–48 inches per second and a length of 1–240 inches.")
 	}
 	t := &testTrain{TrainState: TrainState{Route: r.Name, Speed: in.Speed, Length: in.Length}, drawing: d, blocks: map[string]bool{}, last: now, reported: now}
+	if in.Cab != nil {
+		t.cab = in.Cab
+		t.Cab = in.Cab.ID
+		t.maximum = in.Speed
+		t.Speed = 0
+		t.Paused = true
+	}
 	seen := map[sectionKey]bool{}
 	var prev sectionKey
 	for i, port := range r.Entries {
 		s := d.Segments[port/2]
 		key := sectionKey{s.Block, s.Section}
 		if s.Section == "" || s.Block == "" || key != prev && seen[key] {
-			return nil, Invalid("The test train needs continuous detection with no return to a previous section.")
+			return nil, Invalid("The train needs continuous detection with no return to a previous section.")
 		}
 		if key != prev {
 			if i > 0 {
@@ -106,7 +126,7 @@ func (sim *Detectors) commandTrain(d Drawing, in TrainInput, guard RouteStatus, 
 	t := sim.train
 	if in.Action == "start" {
 		if t != nil {
-			return Conflict("A test train is already on the plan.")
+			return Conflict("A train is already on the plan.")
 		}
 		if !guard.Locked || guard.Reason != "" {
 			return Conflict("Lock a clear route first.")
@@ -122,6 +142,9 @@ func (sim *Detectors) commandTrain(d Drawing, in TrainInput, guard RouteStatus, 
 			if err != nil {
 				return err
 			}
+			if in.Cab != nil && !in.Cab.Ready() {
+				return Conflict("Take control and stop in Forward before placing this cab.")
+			}
 			sim.train = next
 			sim.crossings()
 			return nil
@@ -129,7 +152,15 @@ func (sim *Detectors) commandTrain(d Drawing, in TrainInput, guard RouteStatus, 
 		return Invalid("Choose a saved route.")
 	}
 	if t == nil || t.Route != in.Route {
-		return Conflict("The test train is no longer on this route.")
+		return Conflict("The train is no longer on this route.")
+	}
+	if t.cab != nil {
+		if in.Action != "remove" {
+			return Conflict("Use the cab to control this train.")
+		}
+		if t.cab.Speed(0) != 0 || !t.Paused {
+			return Conflict("Stop the cab before removing the train.")
+		}
 	}
 	switch in.Action {
 	case "pause":
@@ -163,13 +194,23 @@ func (sim *Detectors) setReading(d Drawing, key sectionKey, state string) {
 func (sim *Detectors) crossings() bool {
 	t := sim.train
 	changed := false
-	for len(t.events) > 0 && t.events[0].at <= t.Distance {
-		e := t.events[0]
-		t.events = t.events[1:]
+	for t.cursor > 0 && t.events[t.cursor-1].at > t.Distance {
+		t.cursor--
+		e := t.events[t.cursor]
+		inverse := "occupied"
+		if e.state == "occupied" {
+			inverse = "clear"
+		}
+		sim.setReading(t.drawing, e.key, inverse)
+		changed = true
+	}
+	for t.cursor < len(t.events) && t.events[t.cursor].at <= t.Distance {
+		e := t.events[t.cursor]
+		t.cursor++
 		sim.setReading(t.drawing, e.key, e.state)
 		changed = true
 	}
-	if len(t.events) == 0 {
+	if t.cursor == len(t.events) {
 		sim.train = nil
 	}
 	return changed
@@ -180,16 +221,50 @@ func (sim *Detectors) TickTrain(now time.Time) bool {
 	sim.mu.Lock()
 	defer sim.mu.Unlock()
 	t := sim.train
-	if t == nil || t.Paused || !now.After(t.last) {
+	if t == nil || !now.After(t.last) {
 		return false
 	}
-	t.Distance += now.Sub(t.last).Seconds() * t.Speed
+	elapsed := now.Sub(t.last).Seconds()
 	t.last = now
+	motionChanged := false
+	if t.cab != nil {
+		percent := t.cab.Speed(0)
+		speed := math.Abs(float64(percent)) * t.maximum / 100
+		motionChanged = t.Speed != speed
+		t.Speed = speed
+		t.Paused = percent == 0
+		if percent != 0 {
+			motionChanged = motionChanged || t.Reverse != (percent < 0)
+			t.Reverse = percent < 0
+		}
+	}
+	if t.Paused {
+		return motionChanged
+	}
+	step := elapsed * t.Speed
+	if t.Reverse {
+		if p, ok := sim.progress[t.Route]; ok && t.Distance > 0 && p.Fault == "" {
+			p.Fault = "Train reversed."
+			sim.progress[t.Route] = p
+		}
+		t.Distance = math.Max(0, t.Distance-step)
+		if t.Distance == 0 {
+			t.cab.Speed(-1)
+			t.Speed = 0
+			t.Paused = true
+			motionChanged = true
+		}
+	} else {
+		t.Distance += step
+	}
 	changed := sim.crossings()
+	if sim.train == nil && t.cab != nil {
+		t.cab.Speed(1)
+	}
 	if changed {
 		sim.version++
 	}
-	if changed || now.Sub(t.reported) >= time.Second {
+	if changed || motionChanged || now.Sub(t.reported) >= time.Second {
 		t.reported = now
 		return true
 	}

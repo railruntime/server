@@ -146,6 +146,10 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			send(w, 200, server.simulator.Live())
 			return
 		}
+		if r.URL.Path == "/api/throttle/place" {
+			server.placeCab(s, w, r, login)
+			return
+		}
 		if r.URL.Path == "/api/throttle" {
 			server.throttleRequest(s, w, r, login)
 			return

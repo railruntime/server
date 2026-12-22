@@ -62,6 +62,7 @@ func TestAccounts(t *testing.T) {
 	call(a, "PUT", "layout/turnout", "{}", 403)
 	call(a, "PUT", "layout/route", "{}", 403)
 	call(a, "PUT", "layout/train", "{}", 403)
+	call(a, "POST", "throttle/place?id=77", "{}", 403)
 	call(a, "POST", "throttle", `{"action":"request"}`, 403)
 	call(a, "POST", "throttle", `{"action":"emergency"}`, 403)
 	call(a, "PUT", "economy/inventory", "{}", 403)
