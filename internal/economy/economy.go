@@ -242,6 +242,15 @@ func (s Store) Tick(ctx context.Context, cmd Change) error {
 				return err
 			}
 		}
+		// Use the scheduled arrival inside a large manual advance or offline catch-up.
+		if minutes > 0 {
+			_, err = tx.Exec(ctx, `UPDATE transfer_trip t SET arrived_at=s.simulated_at+(t.due_minute-s.elapsed_minutes)*interval '1 minute'
+ FROM simulation s WHERE t.economy_id=$1 AND s.economy_id=t.economy_id AND t.automatic AND t.arrived_at IS NULL
+ AND t.due_minute<=s.elapsed_minutes+$2`, s.id(), minutes)
+			if err != nil {
+				return err
+			}
+		}
 		if minutes > 0 && autoFreight {
 			if _, err = generate(ctx, tx, s.id()); err != nil {
 				return err

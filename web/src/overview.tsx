@@ -36,10 +36,11 @@ export function Overview({
     layout,
     roster,
     economy: { clock, stocks },
-    board: { orders, receipts },
+    board: { orders, receipts, trips },
     moves,
     updated,
   } = data;
+  const transfers = trips.filter((t) => !t.collected);
   const inventory = stocks
     .filter((s) => s.configured && s.enabled)
     .sort((a, b) => Number(b.demand > 0) - Number(a.demand > 0));
@@ -90,7 +91,7 @@ export function Overview({
           Equipment<strong>{cars.size}</strong>
         </button>
         <button disabled={viewer} onClick={() => go("Freight")}>
-          Open orders<strong>{orders.length}</strong>
+          Open orders<strong>{orders.length + transfers.length}</strong>
         </button>
         <button disabled={viewer} onClick={() => go("Economy")}>
           Low stock<strong>{low}</strong>
@@ -122,7 +123,22 @@ export function Overview({
       <div className="overviewGrid grid items-start gap-x-8 md:grid-cols-2">
         <section>
           {heading("Switching list", "Freight")}
-          {orders.length === 0 && "No open orders."}
+          {!orders.length && !transfers.length && "No open orders."}
+          {transfers.map((t) => (
+            <div className="my-2" key={t.orderId}>
+              <strong>
+                #{t.orderId} · {t.cargo}
+              </strong>{" "}
+              · {t.name}
+              <div className="meta">
+                {t.arrived
+                  ? "Awaiting pickup at " + t.destination
+                  : t.remaining
+                    ? t.remaining + " min in transit"
+                    : "Arrival due"}
+              </div>
+            </div>
+          ))}
           {orders.map((o) => (
             <div key={o.id}>
               <strong>

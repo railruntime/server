@@ -18,17 +18,18 @@ type Capacity struct {
 	Remove      bool    `json:"remove"`
 }
 type Order struct {
-	ClaimID   int64  `json:"claimId"`
-	Owner     string `json:"owner"`
-	ID        int64  `json:"id"`
-	CarID     string `json:"carId"`
-	Cargo     string `json:"cargo"`
-	Supplier  string `json:"supplier"`
-	Customer  string `json:"customer"`
-	Pickup    string `json:"pickup"`
-	Dropoff   string `json:"dropoff"`
-	Stage     string `json:"stage"`
-	Remaining int64  `json:"remaining"`
+	Transloaded bool   `json:"transloaded"`
+	ClaimID     int64  `json:"claimId"`
+	Owner       string `json:"owner"`
+	ID          int64  `json:"id"`
+	CarID       string `json:"carId"`
+	Cargo       string `json:"cargo"`
+	Supplier    string `json:"supplier"`
+	Customer    string `json:"customer"`
+	Pickup      string `json:"pickup"`
+	Dropoff     string `json:"dropoff"`
+	Stage       string `json:"stage"`
+	Remaining   int64  `json:"remaining"`
 }
 type Receipt struct {
 	ID          int64  `json:"id"`
@@ -39,19 +40,25 @@ type Receipt struct {
 	Date        string `json:"date"`
 }
 type Board struct {
-	Crew        []string   `json:"crew"`
-	SessionID   int64      `json:"sessionId"`
-	SessionName string     `json:"sessionName"`
-	Auto        bool       `json:"auto"`
-	Capacities  []Capacity `json:"capacities"`
-	Orders      []Order    `json:"orders"`
-	Receipts    []Receipt  `json:"receipts"`
+	Links        []Link     `json:"links"`
+	Trips        []Trip     `json:"trips"`
+	TransferCost float64    `json:"transferCost"`
+	Crew         []string   `json:"crew"`
+	SessionID    int64      `json:"sessionId"`
+	SessionName  string     `json:"sessionName"`
+	Auto         bool       `json:"auto"`
+	Capacities   []Capacity `json:"capacities"`
+	Orders       []Order    `json:"orders"`
+	Receipts     []Receipt  `json:"receipts"`
 }
 type Dispatch struct {
-	SessionID int64  `json:"sessionId"`
-	ClaimID   int64  `json:"claimId"`
-	Action    string `json:"action"`
-	ID        int64  `json:"id"`
+	LinkID       string `json:"linkId"`
+	LinkRevision int64  `json:"linkRevision"`
+	CarID        string `json:"carId"`
+	SessionID    int64  `json:"sessionId"`
+	ClaimID      int64  `json:"claimId"`
+	Action       string `json:"action"`
+	ID           int64  `json:"id"`
 }
 
 func list[T any](ctx context.Context, tx pgx.Tx, query string, args ...any) ([]T, error) {
@@ -77,13 +84,16 @@ func (s Store) Freight(ctx context.Context) (out Board, err error) {
 		if e != nil {
 			return e
 		}
-		out.Orders, e = list[Order](ctx, tx, `SELECT coalesce(j.id,0),coalesce(j.actor,''),f.id,f.car_id,concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,a.location_id,b.location_id,f.stage,greatest(0,f.ready_at-s.elapsed_minutes)
- FROM freight f LEFT JOIN switching_claim j ON j.order_id=f.id AND j.outcome='active' JOIN commodity c ON c.id=f.commodity_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id WHERE f.economy_id=$1 ORDER BY f.id`, s.id())
+		out.Orders, e = list[Order](ctx, tx, `SELECT EXISTS(SELECT FROM transfer_trip WHERE order_id=f.id),coalesce(j.id,0),coalesce(j.actor,''),f.id,f.car_id,concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,a.location_id,b.location_id,f.stage,greatest(0,f.ready_at-s.elapsed_minutes)
+ FROM freight f LEFT JOIN switching_claim j ON j.order_id=f.id AND j.outcome='active' JOIN commodity c ON c.id=f.commodity_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id WHERE f.economy_id=$1 AND f.car_id IS NOT NULL ORDER BY f.id`, s.id())
 		if e != nil {
 			return e
 		}
 		out.Receipts, e = list[Receipt](ctx, tx, `SELECT id,car,cargo,origin,destination,to_char(delivered_at,'YYYY-MM-DD HH24:MI') FROM freight_receipt WHERE economy_id=$1 ORDER BY delivered_at DESC,id DESC LIMIT 50`, s.id())
-		return e
+		if e != nil {
+			return e
+		}
+		return s.trips(ctx, tx, &out)
 	})
 	return
 }
@@ -130,7 +140,10 @@ func generate(ctx context.Context, tx pgx.Tx, economyID string) (int, error) {
 	count := 0
 	for {
 		tag, err := tx.Exec(ctx, `WITH available AS (
- SELECT v.*,v.quantity60/60 AS stock FROM inventory v JOIN industry_economy m USING(industry_id) WHERE enabled AND m.economy_id=$1
+ SELECT v.*,m.layout_id,v.quantity60/60 AS stock FROM inventory v JOIN industry_economy m USING(industry_id) WHERE enabled AND m.economy_id=$1
+ ), connected AS (
+ SELECT a.layout_id AS origin,b.layout_id AS destination FROM transfer_link link
+ JOIN location a ON a.id=link.origin JOIN location b ON b.id=link.destination WHERE link.economy_id=$1
  ), candidates AS (
  SELECT e.id AS car,p.commodity_id,p.industry_id AS supplier,d.industry_id AS customer,
  e.location_id=a.location_id AS spotted,
@@ -142,7 +155,8 @@ func generate(ctx context.Context, tx pgx.Tx, economyID string) (int, error) {
  JOIN car_capacity k ON k.commodity_id=p.commodity_id JOIN equipment e ON e.id=k.car_id
  WHERE p.direction='produces' AND d.direction='consumes' AND d.stock<=d.threshold AND a.location_id<>b.location_id
  AND lower(e.kind) NOT IN ('locomotive','caboose','passenger car')
- AND (e.location_id IS NULL OR e.location_id IN (SELECT l.id FROM location l JOIN track_layout t ON t.id=l.layout_id WHERE t.economy_id=$1))
+ AND (e.location_id IS NULL OR e.location_id IN (SELECT l.id FROM location l JOIN track_layout t ON t.id=l.layout_id WHERE t.economy_id=$1
+ AND (l.layout_id=p.layout_id OR NOT EXISTS(SELECT FROM connected WHERE origin=p.layout_id AND destination=d.layout_id))))
  AND NOT e.out_of_service AND NOT EXISTS(SELECT FROM freight WHERE car_id=e.id)
  ) INSERT INTO freight(car_id,commodity_id,supplier,customer,amount,economy_id)
  SELECT car,commodity_id,supplier,customer,qty,$1 FROM candidates WHERE qty>0
@@ -190,6 +204,14 @@ func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) 
 		}
 		if err := checkClaim(ctx, tx, d); err != nil || d.Action == "release" {
 			return err
+		}
+		switch d.Action {
+		case "send":
+			return s.sendCargo(ctx, tx, d)
+		case "arrive":
+			return s.arrive(ctx, tx, d)
+		case "collect":
+			return s.collect(ctx, tx, d)
 		}
 		var stage string
 		var ready int64

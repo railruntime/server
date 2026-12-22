@@ -1500,6 +1500,55 @@ paths:
       responses:
         '200': {description: Updated}
         default: {$ref: '#/components/responses/Error'}
+  /api/freight/links:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
+    post:
+      summary: Create a directional connection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TransferLink'}
+      responses:
+        '201':
+          description: Connection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TransferLink'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/freight/links/{id}:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Edit a connection without changing terminals
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {allOf: [{$ref: '#/components/schemas/TransferLink'}, {type: object, required: [revision]}]}
+      responses:
+        '200':
+          description: Connection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TransferLink'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      summary: Remove a connection after pickup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [revision], properties: {revision: {type: integer}}}
+      responses:
+        '200':
+          description: Connection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TransferLink'}
+        default: {$ref: '#/components/responses/Error'}
   /api/freight:
     parameters:
     - {$ref: '#/components/parameters/EconomyId'}
@@ -1517,6 +1566,9 @@ paths:
                   sessionId: {type: integer, format: int64, description: Active operating session or zero}
                   sessionName: {type: string}
                   crew: {type: array, items: {type: string}, description: Active session participants in username order}
+                  links: {type: array, items: {$ref: '#/components/schemas/TransferLink'}}
+                  trips: {type: array, description: Active transfers and last 30 pickups, items: {$ref: '#/components/schemas/TransferTrip'}}
+                  transferCost: {type: number, description: Total departure credits for the economy}
                   capacities: {type: array, items: {$ref: '#/components/schemas/CarCapacity'}}
                   orders: {type: array, items: {$ref: '#/components/schemas/FreightOrder'}}
                   receipts:
@@ -1541,7 +1593,10 @@ paths:
               type: object
               required: [action]
               properties:
-                action: {type: string, enum: [generate, enable, disable, claim, release, load, depart, unload, deliver, cancel]}
+                action: {type: string, enum: [generate, enable, disable, claim, release, load, depart, unload, deliver, cancel, send, arrive, collect]}
+                carId: {type: string, format: uuid, description: Source car for send or receiving car for collect}
+                linkId: {type: string, format: uuid, description: Required for send}
+                linkRevision: {type: integer, description: Current connection revision required for send}
                 id: {type: integer, format: int64, description: Order ID for order-specific actions}
                 sessionId: {type: integer, format: int64, description: Current operating session ID required for claim}
                 claimId: {type: integer, format: int64, description: Current claim ID required to release or act on claimed orders}
@@ -1750,9 +1805,43 @@ components:
         loadMinutes: {type: integer, minimum: 0, maximum: 525600}
         unloadMinutes: {type: integer, minimum: 0, maximum: 525600}
         remove: {type: boolean}
+    TransferLink:
+      type: object
+      required: [name, origin, destination, minutes, capacity]
+      properties:
+        id: {type: string}
+        name: {type: string, maxLength: 80}
+        origin: {type: string}
+        destination: {type: string}
+        minutes: {type: integer, minimum: 1, maximum: 525600}
+        capacity: {type: integer, minimum: 1, maximum: 10000}
+        cost: {type: number, minimum: 0, maximum: 1000000000, multipleOf: 0.01}
+        automatic: {type: boolean}
+        revision: {type: integer, format: int64}
+    TransferTrip:
+      type: object
+      properties:
+        orderId: {type: integer, format: int64}
+        linkId: {type: string}
+        name: {type: string}
+        origin: {type: string}
+        destination: {type: string}
+        cargo: {type: string}
+        customer: {type: string}
+        sourceCar: {type: string}
+        receivingCar: {type: string}
+        cost: {type: number}
+        automatic: {type: boolean}
+        departed: {type: string}
+        arrived: {type: string}
+        collected: {type: string}
+        remaining: {type: integer, format: int64}
+        commodityId: {type: string}
+        amount: {type: number}
     FreightOrder:
       type: object
       properties:
+        transloaded: {type: boolean}
         claimId: {type: integer, format: int64, description: Zero if unclaimed}
         owner: {type: string, description: Claimant username or empty if unclaimed}
         id: {type: integer, format: int64}

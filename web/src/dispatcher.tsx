@@ -160,6 +160,10 @@ export function Dispatcher({ economyId, identity, openOrder }: Props) {
         <span>
           {orders.length} open · {orders.filter((o) => !o.owner).length}{" "}
           unclaimed
+          {board.trips.some((t) => !t.collected) &&
+            " · " +
+              board.trips.filter((t) => !t.collected).length +
+              " transferring"}
         </span>
       </div>
       <div className="deskGrid">

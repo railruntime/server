@@ -149,6 +149,9 @@ func check(err error) error {
 		case "23505":
 			return Conflict("That location name, grid position or track already exists.")
 		case "23503":
+			if strings.HasPrefix(db.ConstraintName, "transfer_link_") {
+				return Conflict("Remove the transfer connection before deleting this terminal.")
+			}
 			if db.ConstraintName == "industry_location_id_fkey" {
 				return Conflict("Move or remove the industries at this location first.")
 			}

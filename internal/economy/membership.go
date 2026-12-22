@@ -98,7 +98,7 @@ func (s Store) Assign(ctx context.Context, layoutID string, m Membership) error 
 			return Invalid("Choose an existing economy.")
 		}
 		var busy bool
-		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM freight f JOIN equipment e ON e.id=f.car_id
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM freight f LEFT JOIN equipment e ON e.id=f.car_id
  WHERE EXISTS(SELECT FROM industry_economy i WHERE i.layout_id=$1 AND i.industry_id IN (f.supplier,f.customer))
  OR EXISTS(SELECT FROM location l WHERE l.id=e.location_id AND l.layout_id=$1))`, layoutID).Scan(&busy)
 		if err != nil {
@@ -106,6 +106,12 @@ func (s Store) Assign(ctx context.Context, layoutID string, m Membership) error 
 		}
 		if busy {
 			return Invalid("Complete or cancel the active freight on this layout first.")
+		}
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM transfer_link t JOIN location l ON l.id IN (t.origin,t.destination) WHERE l.layout_id=$1)`, layoutID).Scan(&busy); err != nil {
+			return err
+		}
+		if busy {
+			return Invalid("Remove this layout’s transfer connections before changing economies.")
 		}
 		if _, err = tx.Exec(ctx, "UPDATE track_layout SET economy_id=nullif($1,''),revision=revision+1 WHERE id=$2", next, layoutID); err != nil {
 			return err

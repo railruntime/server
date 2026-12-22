@@ -211,6 +211,12 @@ A capacity represents compatibility between a specific car and commodity. The pl
 
 Generation and transfers serialize on their economy row. Automatic planning defaults off. A monotonically increasing count of simulated minutes drives handling deadlines independently of calendar edits. The operator starts loading, confirms the load to debit the supplier, records movement, starts unloading and confirms delivery to credit the customer. Transactions couple each balance update to its stage change. Delivery archives a receipt and releases the car. A handling car blocks recorded moves for its entire consist. No freight action commands hardware.
 
+## Virtual freight transfers
+
+A directional connection joins two locations on different layouts within one economy. Dispatch locks the economy row, checks the connection revision and available slots, then snapshots the terms and terminal names in a trip. The loaded order releases its car and crew claim but continues to reserve customer demand. The freight board lists this order under trips until pickup. No transfer writes equipment positions.
+
+Elapsed simulation minutes determine eligibility for arrival across restarts and calendar edits. Automatic arrival records the scheduled instant even when a clock advance spans the deadline. Manual arrival requires operator confirmation. Both release the slot. Pickup assigns the entire order to an eligible car at the receiving terminal. Only final delivery credits inventory. A unique order ID limits each shipment to one trip. Completed trips retain their history and cost after connection removal.
+
 ## Crew switching assignments
 
 Migration 015 keeps a separate claim history with a partial unique index for one active claim per order. Each claim snapshots the operator, car and industry names. The session report retains these after orders close or equipment is removed. The server derives the claimant from the authenticated request and checks the current operating session ID. Advancing, cancelling or releasing claimed work requires its claim ID, so a stale browser cannot act on a replacement claim.

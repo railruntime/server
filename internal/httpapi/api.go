@@ -108,6 +108,20 @@ func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 		}
 		result(w, 200, "Updated", sim(r).Assign(r.Context(), r.PathValue("id"), m))
 	})
+	for _, pattern := range []string{"POST /api/freight/links", "PUT /api/freight/links/{id}", "DELETE /api/freight/links/{id}"} {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			var l economy.Link
+			if !decode(w, r, &l) {
+				return
+			}
+			status := 200
+			if r.Method == "POST" {
+				status = 201
+			}
+			saved, err := sim(r).SaveLink(r.Context(), r.PathValue("id"), l, r.Method == "DELETE")
+			result(w, status, saved, err)
+		})
+	}
 	mux.HandleFunc("GET /api/freight", func(w http.ResponseWriter, r *http.Request) {
 		board, err := sim(r).Freight(r.Context())
 		result(w, 200, board, err)

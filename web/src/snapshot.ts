@@ -13,10 +13,13 @@ async function readEconomy(id: string) {
 }
 async function readFreight(id: string) {
   if (!id)
-    return { orders: [], receipts: [], crew: [], sessionName: "" } as Pick<
-      Board,
-      "orders" | "crew" | "receipts" | "sessionName"
-    >;
+    return {
+      trips: [],
+      orders: [],
+      receipts: [],
+      crew: [],
+      sessionName: "",
+    } as Pick<Board, "trips" | "orders" | "crew" | "receipts" | "sessionName">;
   return request<Board>(inEconomy("freight", id));
 }
 async function readSnapshot(id: string) {

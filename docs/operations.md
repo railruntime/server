@@ -314,7 +314,7 @@ An economy gives a group of layouts one clock and one freight planner. Sites des
 
 Clocks, inventories, order generation and handling timers run independently. Cars with recorded locations are eligible for planning only in the economy containing that location. Unlocated cars are available to any planner, with at most one assignment per car. Commodity definitions, capacities, the roster and operating sessions remain shared. Session duration in simulated minutes follows the original economy even if renamed.
 
-The freight planner can match industries on disconnected layouts in the same economy. Verify that you can transfer the car before accepting work. Use manual movements to record the actual transfer. No train, car or cargo moves automatically between layouts.
+The freight planner can match industries on disconnected layouts in the same economy. Set up a [virtual connection](#transfer-freight-between-layouts) for cargo, or record a manual movement if you physically transfer the same car.
 
 ## Run an optional economy
 
@@ -338,6 +338,18 @@ During an active operating session, open **Freight** and select **Claim job** be
 Only the claimant can advance or cancel a claimed order. The claimant or admin can **Release job** for a handoff. This preserves the load, handling deadline and reservations. If someone signs out or loses access, admin can release their jobs. Claims coordinate freight work only. Other operators can still record manual car and consist positions.
 
 **Sessions → Switching assignments** shows who claimed each order and whether it is active, released, cancelled, delivered or unfinished. A handoff creates separate entries for each claim. Ending a session releases unfinished claims and keeps the freight orders available. Solo operation can continue without claims or a session.
+
+## Transfer freight between layouts
+
+For example, a barge can take 70 tons of coal from an outer loop to an inner railway. Each railway uses its own cars, even if the models run on different gauges.
+
+1. As an operator or administrator, select the shared economy in **Freight**. Open **Connections → New connection**. Choose an existing location on each layout as a terminal. Create a separate connection for the reverse direction.
+2. Set travel time in simulated minutes, simultaneous loads, credits per departure and automatic or manual arrival. Check that a compatible car at the other end can hold the entire load.
+3. Load an order for a customer on the receiving layout. Record the loaded car at the departure terminal and choose **Send cargo**. The car and crew are free for other work. The trip keeps its original settings if the connection changes.
+4. Run or advance the economy clock. For manual arrivals, confirm arrival once the countdown reaches zero. Arrival frees a slot even if the cargo waits at the terminal.
+5. Record an available, in-service car at the receiving terminal. Select it and choose **Confirm pickup**. Take it to the customer and complete normal unloading and delivery.
+
+Each order supports one transfer without splitting. Check physical gauge compatibility yourself. The server records transfer costs in credits without debiting an account. It never moves either car. Collect pending cargo before removing a connection. Remove attached connections before changing a layout’s economy.
 
 ## Dispatch a carload
 
