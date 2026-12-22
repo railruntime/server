@@ -70,6 +70,7 @@ paths:
                   enum: [take, release, heartbeat, speed, stop, forward, reverse, bell, light, whistle, aux, smoke, sound, accessory1, accessory2, configure, emergency, reset, disconnect, connect]
                 revision: {type: integer, minimum: 0, description: Last observed revision except for heartbeat and stop commands}
                 speed: {type: integer, minimum: 0, maximum: 100, description: Required for speed}
+                performance: {$ref: '#/components/schemas/ThrottlePerformance'}
                 profile: {$ref: '#/components/schemas/FunctionProfile'}
                 label: {type: string, maxLength: 24, description: Legacy auxiliary rename when configure omits profile}
       responses:
@@ -901,10 +902,22 @@ components:
           label: {type: string, minLength: 1, maxLength: 24}
           enabled: {type: boolean}
           pulse: {type: boolean, description: True for one second or false for toggle}
+    ThrottlePerformance:
+      type: object
+      description: Send with configure while stopped. Rates are percentage points per second.
+      required: [maximum, acceleration, braking, momentum]
+      properties:
+        maximum: {type: integer, minimum: 1, maximum: 100}
+        acceleration: {type: integer, minimum: 1, maximum: 100}
+        braking: {type: integer, minimum: 1, maximum: 100}
+        momentum: {type: boolean}
     Throttle:
       type: object
-      required: [revision, owner, mine, connected, emergency, speed, reverse, light, bell, whistle, aux, label, profile, active]
+      required: [revision, owner, mine, connected, emergency, speed, reverse, light, bell, whistle, aux, label, profile, active, target, frame, performance]
       properties:
+        target: {type: integer, minimum: 0, maximum: 100, description: Requested speed limited by performance.maximum}
+        frame: {type: integer, description: Orders speed changes within a command revision}
+        performance: {$ref: '#/components/schemas/ThrottlePerformance'}
         profile: {$ref: '#/components/schemas/FunctionProfile'}
         active:
           type: array

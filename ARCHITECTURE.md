@@ -93,6 +93,10 @@ A driver is identified by a signed-in session and a random ID generated each tim
 
 Only a stopped driver with the emergency latch cleared can save a validated profile. The server reserves the cab during the write, dropping the simulator mutex so other cabs, emergency stops and lease expiry continue. A successful save clears all active bits and publishes a throttle notification. The single server process owns the live profile after first use. Direct database edits require a restart.
 
+The optional equipment column `throttle_performance` stores a percentage ceiling and separate linear acceleration and braking rates in percentage points per second. Momentum is opt-in. Without a saved profile the maximum is 100, acceleration 10 and braking 20. The Go simulator advances whole speed points from elapsed real time on reads, commands and the 200 ms timer. A target change in the same ramp direction preserves fractional progress. A normal stop targets zero. Emergency stop, loss of control and link failure clear both readings immediately. These numbers do not model physical speed or stopping distances.
+
+Command revisions stay stable during a ramp. A separate increasing frame counter orders speed snapshots within one revision so an older HTTP response cannot rewind the display. Only the current driver can configure performance while actual and requested speeds are both zero. Saving either profile writes both settings together. Live targets and speed are never restored on startup.
+
 A visible driver renews every two seconds. A six-second wall-clock lease expires independently of the economy clock. The server checks deadlines and session revocation on access and every 200 ms. Loss clears speed, functions and ownership. A latched emergency survives release and link restoration within this process. WebSocket notifications prompt fresh reads. Observers also refresh every five seconds. No commands are replayed on reconnect.
 
 ## Future device operation

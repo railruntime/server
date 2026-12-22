@@ -29,7 +29,16 @@ const slots = [
   ["accessory2", "Accessory 2", ToggleLeft],
 ] as const;
 type FunctionSetting = { label: string; enabled: boolean; pulse: boolean };
+type Performance = {
+  maximum: number;
+  acceleration: number;
+  braking: number;
+  momentum: boolean;
+};
 type State = {
+  performance: Performance;
+  frame: number;
+  target: number;
   revision: number;
   owner: string;
   mine: boolean;
@@ -105,7 +114,13 @@ function Cab({
   const sync = useCallback(
     async (body?: object) => {
       const next = await request<State>(path, body, "POST", headers);
-      set((old) => (old && old.revision > next.revision ? old : next));
+      set((old) =>
+        old &&
+        (old.revision > next.revision ||
+          (old.revision === next.revision && old.frame > next.frame))
+          ? old
+          : next,
+      );
       fail(false);
     },
     [path, headers],
@@ -147,7 +162,7 @@ function Cab({
     }
   }
   const locked = !mine || busy || offline || state?.emergency;
-  const stopped = state?.speed === 0;
+  const stopped = state?.speed === 0 && state.target === 0;
   return (
     <section className="cab">
       <div className="flex flex-wrap items-end gap-4">
@@ -225,6 +240,18 @@ function Cab({
                 <output className="text-5xl font-semibold tabular-nums">
                   {state.speed}%
                 </output>
+                <div className="text-mist text-sm tabular-nums mt-2">
+                  Target {state.target}% · Limit {state.performance.maximum}%
+                </div>
+                {state.performance.momentum && (
+                  <div className="text-signal text-sm">
+                    {state.target > state.speed
+                      ? "Accelerating"
+                      : state.target < state.speed
+                        ? "Braking"
+                        : "Momentum on"}
+                  </div>
+                )}
               </div>
               {!viewer && (
                 <Button
@@ -239,9 +266,9 @@ function Cab({
             <div className="flex items-center gap-3 my-5">
               <Button
                 aria-label="Decrease speed"
-                disabled={locked || stopped}
+                disabled={locked || state.target === 0}
                 onClick={() =>
-                  send("speed", { speed: Math.max(0, state.speed - 5) })
+                  send("speed", { speed: Math.max(0, state.target - 5) })
                 }
               >
                 −5
@@ -250,16 +277,21 @@ function Cab({
                 aria-label="Target speed"
                 type="range"
                 min="0"
-                max="100"
+                max={state.performance.maximum}
                 disabled={locked}
-                value={draft ?? state.speed}
+                value={draft ?? state.target}
                 onChange={(e) => adjust(e.target.valueAsNumber)}
               />
               <Button
                 aria-label="Increase speed"
-                disabled={locked || state.speed === 100}
+                disabled={locked || state.target === state.performance.maximum}
                 onClick={() =>
-                  send("speed", { speed: Math.min(100, state.speed + 5) })
+                  send("speed", {
+                    speed: Math.min(
+                      state.performance.maximum,
+                      state.target + 5,
+                    ),
+                  })
                 }
               >
                 +5
@@ -270,7 +302,7 @@ function Cab({
                 disabled={locked || draft === undefined}
                 onClick={() => send("speed", { speed: draft })}
               >
-                Apply {draft ?? state.speed}%
+                Apply {draft ?? state.target}%
               </Button>
               <Button disabled={!mine} onClick={() => send("stop")}>
                 Stop
@@ -330,6 +362,12 @@ function Cab({
               </p>
               <details>
                 <summary>Simulator settings</summary>
+                <PerformanceEditor
+                  key={JSON.stringify(state.performance)}
+                  value={state.performance}
+                  disabled={!!locked || !stopped}
+                  save={(performance) => send("configure", { performance })}
+                />
                 <ProfileEditor
                   key={JSON.stringify(state.profile)}
                   profile={state.profile}
@@ -431,6 +469,96 @@ function ProfileEditor({
                 : "Unsaved changes"
               : "Current profile"}
         </span>
+      </div>
+    </form>
+  );
+}
+
+function PerformanceEditor({
+  value,
+  disabled,
+  save,
+}: {
+  value: Performance;
+  disabled: boolean;
+  save: (p: Performance) => Promise<boolean>;
+}) {
+  const [draft, set] = useState(value);
+  const dirty = JSON.stringify(value) !== JSON.stringify(draft);
+  const valid = [draft.maximum, draft.acceleration, draft.braking].every(
+    (n) => Number.isInteger(n) && n >= 1 && n <= 100,
+  );
+  return (
+    <form
+      className="my-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (dirty && valid && !disabled) void save(draft);
+      }}
+    >
+      <h3>Performance</h3>
+      <label className="momentumSwitch">
+        <input
+          type="checkbox"
+          checked={draft.momentum}
+          onChange={(e) => set({ ...draft, momentum: e.target.checked })}
+        />
+        Simulate momentum
+      </label>
+      <div className="grid gap-3 sm:grid-cols-3 my-4">
+        {(
+          [
+            ["maximum", "Speed limit (%)"],
+            ["acceleration", "Acceleration (%/s)"],
+            ["braking", "Braking (%/s)"],
+          ] as const
+        ).map(([key, title]) => (
+          <label key={key}>
+            {title}
+            <input
+              type="number"
+              required
+              min={1}
+              max={100}
+              step={1}
+              value={Number.isNaN(draft[key]) ? "" : draft[key]}
+              onChange={(e) => set({ ...draft, [key]: e.target.valueAsNumber })}
+            />
+          </label>
+        ))}
+      </div>
+      <p className="text-sm">
+        {!valid ? (
+          "Use whole numbers from 1 to 100."
+        ) : draft.momentum ? (
+          <>
+            From rest to {draft.maximum}% in{" "}
+            {(draft.maximum / draft.acceleration).toFixed(2)} s. Stop from that
+            speed in {(draft.maximum / draft.braking).toFixed(2)} s.
+          </>
+        ) : (
+          "Speed changes instantly. Enable momentum to use the acceleration and braking rates."
+        )}{" "}
+        Emergency stop is always immediate. Saving switches all functions off.
+      </p>
+      <div className="flex items-center gap-2 flex-wrap">
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={disabled || !dirty || !valid}
+        >
+          Save performance
+        </Button>
+        <Button disabled={!dirty} onClick={() => set(value)}>
+          Discard changes
+        </Button>
+        {dirty && (
+          <span className="text-sm">
+            {disabled
+              ? "Stop and clear any emergency before saving."
+              : "Unsaved changes"}
+          </span>
+        )}
       </div>
     </form>
   );

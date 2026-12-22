@@ -78,3 +78,14 @@
     grid-column: auto;
   }
 }
+.cab label.momentumSwitch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cab .momentumSwitch input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #1b3035;
+}
