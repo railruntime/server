@@ -1,3 +1,4 @@
+import { latestDetection } from "./detectionModel";
 import type { TrainState } from "./testTrain";
 import { useEffect, useRef, useState } from "react";
 import type { Drawing, Segment, Turnout } from "./geometry";
@@ -66,7 +67,7 @@ export function useDetection(revision?: number) {
         AbortSignal.timeout(5000),
       );
       if (n === seq.current) {
-        set(next);
+        set((old) => latestDetection(old, next));
         fail(false);
       }
     } catch {
@@ -94,11 +95,7 @@ export function useDetection(revision?: number) {
         headers ? "POST" : "PUT",
         headers,
       );
-      set((old) =>
-        old && old.revision === next.revision && old.version > next.version
-          ? old
-          : next,
-      );
+      set((old) => latestDetection(old, next));
     } catch (e) {
       report((e as Error).message);
       await read();
