@@ -7,6 +7,7 @@ import (
 
 // Entries are directed segment entry ports, including the first and last tracks.
 type Route struct {
+	ReleaseMode     string `json:"releaseMode,omitempty"`
 	Group           string `json:"group,omitempty"`
 	AllowUnassigned bool   `json:"allowUnassigned,omitempty"`
 	Name            string `json:"name"`
@@ -64,6 +65,9 @@ func (d Drawing) routeSettings(graph topology) (map[string]map[string]string, er
 		}
 		if len(settings) == 0 {
 			return nil, Invalid("Route " + r.Name + " must pass through a turnout.")
+		}
+		if _, err := r.sequence(d.Segments); err != nil {
+			return nil, err
 		}
 		result[r.Name] = settings
 	}

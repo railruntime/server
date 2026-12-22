@@ -73,6 +73,7 @@ type Detection struct {
 // Detectors holds simulated indications only. A restart or a new plan
 // invalidates every reading, including previously clear sections.
 type Detectors struct {
+	progress          map[string]ReleaseProgress
 	mu                sync.Mutex
 	revision, version int64
 	readings          map[sectionKey]string
@@ -121,6 +122,7 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		sim.readings = map[sectionKey]string{}
 		sim.positions = map[string]string{}
 		sim.locked = map[string]bool{}
+		sim.progress = map[string]ReleaseProgress{}
 		for _, t := range drawing.Turnouts {
 			sim.positions[t.Name] = t.Position
 		}
@@ -147,9 +149,17 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 			}
 			if move.Release {
 				delete(sim.locked, move.Name)
+				delete(sim.progress, move.Name)
 			} else {
 				maps.Copy(sim.positions, settings)
 				sim.locked[move.Name] = true
+				for _, r := range drawing.Routes {
+					if r.Name == move.Name && r.ReleaseMode != "" {
+						keys, _ := r.sequence(segments)
+						sim.progress[r.Name] = ReleaseProgress{Total: len(keys)}
+						break
+					}
+				}
 			}
 		} else {
 			if _, ok := sim.positions[move.Name]; !ok || (move.Position != "normal" && move.Position != "reverse") {
@@ -179,7 +189,13 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		if !found {
 			return Detection{}, Invalid("Select a saved detection section.")
 		}
-		sim.readings[sectionKey{in.Block, in.Section}] = in.State
+		key := sectionKey{in.Block, in.Section}
+		if sim.readings[key] != in.State {
+			sim.readings[key] = in.State
+			if len(sim.progress) > 0 {
+				sim.advance(drawing, key, in.State, sim.blockReadings(segments))
+			}
+		}
 		sim.version++
 	}
 	result := Detection{Routes: routes, Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: sim.blockReadings(segments)}
