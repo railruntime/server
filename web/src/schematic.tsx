@@ -6,23 +6,71 @@ import {
   Plus,
   Minus,
   Scan,
+  Factory,
+  Warehouse,
+  Landmark,
+  GitBranch,
+  Route,
+  Signpost,
+  ArrowLeftRight,
+  TrainFront,
+  MapPin,
+  type LucideIcon,
 } from "lucide-react";
-import type { Layout, Place, Track } from "./layout";
+import {
+  newTrack,
+  label,
+  type Layout,
+  type Place,
+  type Track,
+} from "./layoutModel";
+import type { Equipment } from "./main";
 import { Button } from "./ui";
 import "./schematic.css";
 
-import { W, H, SIZE, type Cell, bounds, fitGrid, gridCell } from "./grid";
-type DiagramProps = { layout: Layout; select: (place: Place) => void };
-export function Diagram({ layout, select }: DiagramProps) {
+import {
+  W,
+  H,
+  SIZE,
+  type Cell,
+  fitGrid,
+  gridCell,
+  trackPaths,
+  trackBounds,
+  captionPoint,
+} from "./grid";
+const symbols: Record<string, LucideIcon> = {
+  Yard: Warehouse,
+  Industry: Factory,
+  Station: Landmark,
+  Turnout: GitBranch,
+  Junction: Waypoints,
+  Mainline: Route,
+  Interchange: ArrowLeftRight,
+  Siding: Signpost,
+  "Engine terminal": TrainFront,
+};
+type DiagramProps = {
+  equipment: Equipment[];
+  layout: Layout;
+  select: (place: Place) => void;
+};
+export function Diagram({ layout, select, equipment }: DiagramProps) {
   if (!layout.locations.length) return null;
   return (
     <div className="mapWindow" tabIndex={0} aria-label="Track schematic">
-      <Layer layout={layout} select={select} {...bounds(layout.locations)} />
+      <Layer
+        equipment={equipment}
+        layout={layout}
+        select={select}
+        {...trackBounds(layout.locations, layout.tracks)}
+      />
     </div>
   );
 }
 
-function Layer({
+export function Layer({
+  equipment,
   layout,
   select,
   width,
@@ -46,46 +94,68 @@ function Layer({
       { x: (l.x - left - 0.5) * W, y: (l.y - top - 0.5) * H },
     ]),
   );
-  const pairs = new Map<string, number>();
+  const roster = new Map(equipment.map((item) => [item.id, label(item)]));
+  const at = new Map<string, string[]>();
+  for (const p of layout.positions) {
+    if (!p.locationId) continue;
+    const list = at.get(p.locationId) ?? [];
+    list.push(roster.get(p.equipmentId) ?? "Unlisted equipment");
+    at.set(p.locationId, list);
+  }
+  const captions: Cell[] = [];
   return (
     <div className="mapGrid" style={{ width, height }}>
       <svg width={width} height={height} aria-hidden="true">
-        {tracks.map((t) => {
-          const [first, last] = [t.a, t.b].sort();
-          const a = centers.get(first),
-            b = centers.get(last);
-          const key = first + last;
-          const index = pairs.get(key) ?? 0;
-          pairs.set(key, index + 1);
-          const offset = (index % 2 ? 1 : -1) * Math.ceil(index / 2) * 60;
-          if (!a || !b || a === b) return null;
-          const distance = Math.hypot(b.x - a.x, b.y - a.y);
-          const cx = (a.x + b.x) / 2 + (offset * (a.y - b.y)) / distance;
-          const cy = (a.y + b.y) / 2 + (offset * (b.x - a.x)) / distance;
-          const d = `M${a.x} ${a.y} Q${cx} ${cy} ${b.x} ${b.y}`;
+        {trackPaths(locations, tracks).map(({ track: t, curve }) => {
+          const d = curve.path;
+          const caption =
+            t.name.length > 20 ? t.name.slice(0, 19) + "…" : t.name;
+          const point =
+            t.showLabel && caption
+              ? captionPoint(
+                  { x: curve.x - left * W, y: curve.y - top * H },
+                  centers.values(),
+                  captions,
+                  width,
+                  height,
+                )
+              : undefined;
+          if (point) captions.push(point);
           return (
             <g
               key={t.id}
               className={t.id === activeTrack ? "selectedLine" : undefined}
             >
               <title>{t.name}</title>
-              <path
-                d={d}
-                stroke="#a4adb0"
-                strokeWidth="12"
-                strokeDasharray="2 7"
-              />
-              <path d={d} stroke="#384452" strokeWidth="7" />
-              <path d={d} stroke="#f9f8f4" strokeWidth="3" />
+              <g transform={`translate(${-left * W} ${-top * H})`}>
+                <path
+                  d={d}
+                  stroke="#a4adb0"
+                  strokeWidth="12"
+                  strokeDasharray="2 7"
+                />
+                <path d={d} stroke="#23353a" strokeWidth="9" />
+                <path d={d} stroke={t.color} strokeWidth="7" />
+                <path
+                  className="railCore"
+                  d={d}
+                  stroke="#f9f8f4"
+                  strokeWidth="2"
+                />
+              </g>
+              {point && (
+                <text className="lineLabel" x={point.x} y={point.y}>
+                  {caption}
+                </text>
+              )}
             </g>
           );
         })}
       </svg>
       {locations.map((l) => {
         const c = centers.get(l.id)!;
-        const count = layout.positions.filter(
-          (p) => p.locationId === l.id,
-        ).length;
+        const listed = at.get(l.id) ?? [];
+        const Symbol = symbols[l.kind] ?? MapPin;
         return (
           <button
             type="button"
@@ -94,12 +164,19 @@ function Layer({
             data-location={l.id}
             data-selected={highlight.includes(l.id) || undefined}
             style={{ left: c.x, top: c.y }}
-            title={l.name + " · " + l.x + ", " + l.y}
+            title={[l.name + " · " + l.x + ", " + l.y, ...listed].join("\n")}
             onClick={() => select(l)}
           >
             <strong>{l.name}</strong>
-            <span>
-              {l.kind} · {count} listed
+            <span className="nodeInfo">
+              <Symbol size={14} aria-hidden />
+              {l.kind}
+              {listed.length > 0 && (
+                <b aria-label={listed.length + " recorded here"}>
+                  <TrainFront size={12} />
+                  {listed.length}
+                </b>
+              )}
             </span>
           </button>
         );
@@ -124,6 +201,7 @@ type Gesture = {
   moved: boolean;
 };
 type PlannerProps = {
+  equipment: Equipment[];
   layout: Layout;
   place?: Place;
   track?: Track;
@@ -133,6 +211,7 @@ type PlannerProps = {
 };
 const same = (a: Cell, b: Cell) => a.x === b.x && a.y === b.y;
 export function Planner({
+  equipment,
   layout,
   place,
   track,
@@ -192,7 +271,12 @@ export function Planner({
   }, [zoom]);
   function fit() {
     const el = view.current!;
-    const frame = fitGrid(preview, el.clientWidth, el.clientHeight);
+    const frame = fitGrid(
+      preview,
+      el.clientWidth,
+      el.clientHeight,
+      preview.length ? trackBounds(preview, lines) : undefined,
+    );
     scaleTo(frame.scale, frame.x, frame.y);
   }
   useLayoutEffect(() => {
@@ -214,7 +298,7 @@ export function Planner({
         setNotice("Choose a different location for the second endpoint.");
         return;
       }
-      onTrack({ id: "", name: "", a: first.id, b: l.id });
+      onTrack(newTrack(first.id, l.id));
     } else onPlace(l);
     changeTool("Select");
   }
@@ -300,9 +384,11 @@ export function Planner({
       changeTool("Select");
     }
   }
-  const lines = track
-    ? [...tracks.filter((t) => t.id !== track.id), track]
-    : tracks;
+  const lines = track?.id
+    ? tracks.map((t) => (t.id === track.id ? track : t))
+    : track
+      ? [...tracks, track]
+      : tracks;
   const target =
     point ??
     (place && (!place.id || occupied(place, place.id)) ? place : undefined);
@@ -407,11 +493,13 @@ export function Planner({
         >
           <div
             style={{
+              width: SIZE * W,
               transform: "scale(" + zoom + ")",
               transformOrigin: "top left",
             }}
           >
             <Layer
+              equipment={equipment}
               layout={{ ...layout, locations: preview, tracks: lines }}
               width={W * SIZE}
               height={H * SIZE}

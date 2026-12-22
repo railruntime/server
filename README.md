@@ -90,6 +90,10 @@ Open **Track layout**. Use the schematic or enter exact coordinates in the forms
 3. In **Select**, drag a location onto a free cell. Connected lines follow the preview. Adjust the coordinates if needed, then choose **Save location** or **Cancel**. Moving a location on the drawing never records an equipment move.
 4. Drag the background to pan. Use **−** and **+** to zoom, the percentage to return to actual size and **Fit** to bring the layout into view. Press Escape while working in the schematic to leave the current tool. View settings are temporary.
 
+Set **Rail color** and **Curve** in the track form. **Reset curve** returns to the automatic spacing used for parallel tracks. Enable **Show track name on schematic** to draw a named track's label. Save the track to share these preferences with other operators. Long names are shortened on the drawing. On dense layouts, hide individual labels or adjust the bends to improve readability.
+
+Select **Full screen** for a read-only view of the saved layout. Select a location on the diagram or in the list to inspect its connecting tracks and recorded equipment. Train badges count individual equipment records, including cars in a consist. Equipment with an unknown position is omitted. This view uses the loaded snapshot. Reload Track layout to pick up edits from another operator. Press Escape or **Close** to return to editing.
+
 For keyboard operation, use the location and endpoint forms or focus a location and press Enter. Delete links and move any assigned equipment before removing a location.
 
 This is a logical diagram. Crossing lines connect only at shared endpoints. The grid does not model distance, turnout state or safe routing.

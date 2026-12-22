@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { W, H, SIZE, gridCell, fitGrid } from "../src/grid.ts";
+import {
+  W,
+  H,
+  SIZE,
+  gridCell,
+  fitGrid,
+  trackPaths,
+  trackBounds,
+  captionPoint,
+} from "../src/grid.ts";
 
 test("grid edges belong to the cell on the right and below", () => {
   assert.deepEqual(gridCell(0, 0, 1), { x: 1, y: 1 });
@@ -43,4 +52,34 @@ test("fit handles an empty railroad and a single distant location", () => {
     x: 89.5 * W,
     y: 82.5 * H,
   });
+});
+
+const stops = [
+  { id: "a", x: 2, y: 3 },
+  { id: "b", x: 5, y: 3 },
+];
+const main = { a: "a", b: "b", bend: 0 };
+test("automatic spacing separates parallel links even with reversed endpoints", () => {
+  const lines = trackPaths(stops, [main, { ...main, a: "b", b: "a" }]);
+  assert.notEqual(lines[0].curve.path, lines[1].curve.path);
+  assert.equal(trackPaths(stops, [{ a: "a", b: "a", bend: 10 }]).length, 0);
+});
+test("fit includes the control point and the complete bend", () => {
+  const links = [{ ...main, bend: -100 }];
+  const [{ curve }] = trackPaths(stops, links);
+  const box = trackBounds(stops, links);
+  assert.equal(curve.y, 2.5 * H - 100);
+  assert.ok(box.top * H < curve.cy);
+  assert.ok(box.top * H + box.height > 2.5 * H);
+});
+test("track captions clear adjacent locations and prior captions", () => {
+  const nodes = [
+    { x: 91, y: 53 },
+    { x: 273, y: 159 },
+  ];
+  const mid = { x: 182, y: 106 };
+  const first = captionPoint(mid, nodes, [], 364, 212);
+  assert.ok(nodes.every((p) => Math.abs(p.y - first.y) >= 44));
+  const second = captionPoint(mid, nodes, [first], 364, 212);
+  assert.ok(Math.abs(first.y - second.y) >= 17);
 });

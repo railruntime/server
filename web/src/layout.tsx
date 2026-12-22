@@ -1,3 +1,4 @@
+import { BoardButton } from "./board";
 import { Planner } from "./schematic";
 import { Button, PageHeading } from "./ui";
 import { useState } from "react";
@@ -5,44 +6,15 @@ import { request } from "./request";
 import type { Equipment } from "./main";
 import { Pencil, Trash2 } from "lucide-react";
 
-export type Place = {
-  id: string;
-  name: string;
-  kind: string;
-  x: number;
-  y: number;
-};
-export type Track = { id: string; name: string; a: string; b: string };
-export type Consist = {
-  id: string;
-  name: string;
-  revision: number;
-  members: string[];
-};
-export type Commodity = {
-  id: string;
-  name: string;
-  revision: number;
-  unit: string;
-};
-export type Industry = Omit<Commodity, "unit"> & {
-  locationId: string;
-  produces: string[];
-  consumes: string[];
-};
-export type Layout = {
-  commodities: Commodity[];
-  industries: Industry[];
-  consists: Consist[];
-  locations: Place[];
-  tracks: Track[];
-  positions: { equipmentId: string; locationId: string; revision: number }[];
-};
-export const label = (e: Equipment) =>
-  [e.kind, e.reportingMark, e.roadNumber].filter(Boolean).join(" ");
-export function locationName(layout: Layout, id: string) {
-  return layout.locations.find((l) => l.id === id)?.name ?? "Unknown";
-}
+import {
+  newTrack,
+  label,
+  locationName,
+  type Layout,
+  type Track,
+  type Place,
+} from "./layoutModel";
+export * from "./layoutModel";
 const kinds = [
   "Yard",
   "Siding",
@@ -81,6 +53,8 @@ export function LayoutEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const cell = freeCell(locations);
+  const line =
+    track ?? newTrack(locations[0]?.id ?? "", locations[1]?.id ?? "");
   function changeCoordinate(key: "x" | "y", value: string) {
     if (!place) return;
     const next = { ...coordinates, [key]: value };
@@ -163,8 +137,11 @@ export function LayoutEditor({
   }
   return (
     <>
-      <PageHeading title="Track layout" />
+      <PageHeading title="Track layout">
+        <BoardButton layout={layout} equipment={equipment} />
+      </PageHeading>
       <Planner
+        equipment={equipment}
         layout={layout}
         place={place}
         track={track}
@@ -272,35 +249,29 @@ export function LayoutEditor({
           ) : (
             <form
               className="stack"
-              key={track?.id ?? "new-" + tracks.length}
               onSubmit={(e) => {
                 e.preventDefault();
-                void save(
-                  "tracks",
-                  track?.id,
-                  Object.fromEntries(new FormData(e.currentTarget)),
-                );
+                const { id, ...body } = line;
+                void save("tracks", id, body);
               }}
             >
               <label>
                 Track name
                 <input
                   name="name"
-                  defaultValue={track?.name}
+                  value={line.name}
+                  onChange={(e) => setTrack({ ...line, name: e.target.value })}
                   placeholder="Main line"
                   maxLength={80}
                 />
               </label>
-              {(["a", "b"] as const).map((k, i) => (
+              {(["a", "b"] as const).map((k) => (
                 <label key={k}>
                   Endpoint {k.toUpperCase()}
                   <select
                     name={k}
-                    value={track?.[k]}
-                    defaultValue={track ? undefined : locations[i].id}
-                    onChange={(e) => {
-                      if (track) setTrack({ ...track, [k]: e.target.value });
-                    }}
+                    value={line[k]}
+                    onChange={(e) => setTrack({ ...line, [k]: e.target.value })}
                   >
                     {locations.map((l) => (
                       <option key={l.id} value={l.id}>
@@ -310,6 +281,46 @@ export function LayoutEditor({
                   </select>
                 </label>
               ))}
+              <div className="lineOptions">
+                <label>
+                  Rail color
+                  <input
+                    name="color"
+                    type="color"
+                    value={line.color}
+                    onChange={(e) =>
+                      setTrack({ ...line, color: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Curve <output>{line.bend}</output>
+                  <input
+                    type="range"
+                    min="-100"
+                    max="100"
+                    name="bend"
+                    value={line.bend}
+                    onChange={(e) =>
+                      setTrack({ ...line, bend: e.target.valueAsNumber })
+                    }
+                  />
+                </label>
+                <Button onClick={() => setTrack({ ...line, bend: 0 })}>
+                  Reset curve
+                </Button>
+              </div>
+              <label className="clear">
+                <input
+                  name="showLabel"
+                  type="checkbox"
+                  checked={line.showLabel}
+                  onChange={(e) =>
+                    setTrack({ ...line, showLabel: e.target.checked })
+                  }
+                />
+                Show track name on schematic
+              </label>
               <div className="actions">
                 <Button type="submit" variant="primary" disabled={busy}>
                   {track?.id ? "Save track" : "Add track"}
@@ -325,7 +336,10 @@ export function LayoutEditor({
           {tracks.map((t) => (
             <div className="item" key={t.id}>
               <div>
-                <strong>{t.name || "Track"}</strong>
+                <strong>
+                  <i className="railSwatch" style={{ background: t.color }} />
+                  {t.name || "Track"}
+                </strong>
                 <div className="meta">
                   {locationName(layout, t.a)} ↔ {locationName(layout, t.b)}
                 </div>

@@ -72,7 +72,7 @@
 .plot[data-tool="Select"] .node {
   cursor: move;
 }
-.plot .selectedLine path:last-child {
+.plot .selectedLine .railCore {
   stroke: #ffac57;
 }
 .cellMark {
@@ -101,5 +101,165 @@
   }
   .plannerHint {
     padding: 0 10px 10px;
+  }
+}
+
+.mapGrid .node .nodeInfo {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 18px;
+}
+.nodeInfo svg {
+  flex-shrink: 0;
+}
+.nodeInfo b {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  background: #f7c17a;
+  color: #1b3035;
+  border-radius: 3px;
+  padding: 0 4px;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.lineLabel {
+  fill: #173039;
+  stroke: #f7faf5;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font: 600 12px system-ui;
+}
+.lineOptions {
+  display: grid;
+  grid-template-columns: 80px 1fr auto;
+  gap: 14px;
+  align-items: end;
+}
+.lineOptions input[type="color"] {
+  padding: 4px;
+  cursor: pointer;
+}
+.lineOptions output {
+  font-variant-numeric: tabular-nums;
+  color: #546568;
+}
+.lineOptions input[type="range"] {
+  padding: 0;
+  accent-color: var(--color-rail);
+}
+.railSwatch {
+  display: inline-block;
+  width: 19px;
+  height: 6px;
+  border-radius: 1px;
+  vertical-align: middle;
+  margin-right: 8px;
+  box-shadow: 0 0 0 1px #1b30353d;
+}
+.layoutBoard {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  background: #f8f9f6;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  color: var(--color-rail);
+}
+.boardBody {
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.boardHeader,
+.boardZoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+}
+.boardHeader {
+  grid-column: 1/-1;
+  justify-content: space-between;
+  background: var(--color-rail);
+  color: white;
+}
+.boardMap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: #eef2ed;
+}
+.boardZoom {
+  background: white;
+  border-bottom: 1px solid #c6d1cc;
+}
+.boardScroll {
+  overflow: auto;
+  display: flex;
+  flex: 1;
+  background: radial-gradient(#c4d1ce 1px, transparent 1px) 0 0/18px 18px;
+}
+.boardScroll:focus-visible {
+  outline-offset: -3px;
+}
+.boardDetails {
+  padding: 20px;
+  overflow: auto;
+  background: white;
+  border-left: 1px solid #c6d1cc;
+  overflow-wrap: anywhere;
+}
+.boardDetails label,
+.boardDetails h2 {
+  font-weight: 700;
+  font-size: 16px;
+}
+.boardDetails h2 {
+  margin: 24px 0 8px;
+}
+.boardDetails p {
+  font-size: 13px;
+  margin: 10px 0;
+}
+.boardRow {
+  padding: 10px 0;
+  border-top: 1px solid #d8dfdf;
+  font-size: 14px;
+}
+.boardRow div {
+  margin-top: 4px;
+  color: #415762;
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .boardBody {
+    grid-template-columns: 100%;
+    grid-template-rows: auto minmax(0, 1fr) 34%;
+  }
+  .boardDetails {
+    padding: 14px;
+    border-top: 1px solid #c6d1cc;
+  }
+  .boardZoom,
+  .boardHeader {
+    padding: 7px 10px;
+  }
+}
+@media (max-width: 430px) {
+  .lineOptions {
+    grid-template-columns: 72px 1fr;
+  }
+  .lineOptions button {
+    grid-column: 2;
   }
 }

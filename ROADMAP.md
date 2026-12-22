@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Customize track colors, labels and curves and inspect recorded equipment on a read-only full-screen schematic.
 - [x] Place, reposition and connect locations on a zoomable, pannable schematic with explicit saves.
 - [x] Share page headings and action controls across the nine screens and combine roster type filtering with search.
 - [x] Group the nine screens in persistent desktop navigation and a mobile menu with bookmarkable routes.
@@ -47,5 +48,7 @@ Expect the same railroad with exactly two entries, each retaining its original i
 After trying the demo, choose the next improvement from operator feedback. See the [ecosystem roadmap](https://github.com/railruntime/architecture/blob/main/ROADMAP.md) for possibilities.
 
 Place two locations with the pointer, connect them and reload. Check that dragging onto an occupied cell leaves both locations unchanged. Drag to a free cell, cancel and reload. Repeat with Save location and verify the new position, both endpoints and an unchanged movement journal. Check Fit and touch selection at phone width.
+
+Set a track color, curve and name label, save and reload. Check that Overview, Track layout and Full screen agree. Cancel a color change. Select a location on the full-screen board and check its equipment and connections. Closing the board should leave the saved graph and movement journal unchanged.
 
 For a manual operating session, create North Yard and Coal Mine and connect them with a track. Record hopper 0204 at North Yard, then at Coal Mine. Refresh and check its location, the schematic counts and both history entries. Mark the position unknown and verify that the previous entries remain visible.

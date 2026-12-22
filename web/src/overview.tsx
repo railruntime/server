@@ -121,7 +121,11 @@ export function Overview({ go }: { go: (page: Page) => void }) {
         {heading("Recorded locations", "Track layout")}
         {layout.locations.length ? (
           <>
-            <Diagram layout={layout} select={() => go("Track layout")} />
+            <Diagram
+              equipment={roster.equipment}
+              layout={layout}
+              select={() => go("Track layout")}
+            />
             <div className="pt-3 text-xs">
               Manual position records only. Verify track occupancy on the
               railroad.

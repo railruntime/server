@@ -63,6 +63,8 @@ The single railroad has a graph of locations and undirected track links. Grid co
 
 Overview and Track layout share the same SVG track and location renderer. The editor translates the pointer position, scroll offset and zoom into one-based grid coordinates. Selection, drag previews and pending links stay in React until the operator submits the corresponding form. Existing location and track endpoints enforce constraints in PostgreSQL. The viewport is local to the screen and requires no API or schema change.
 
+Migration 010 adds the optional display fields `color`, `bend` and `showLabel` to track records. Omitted values on update retain the saved presentation. The browser draws a quadratic curve between the existing endpoints with a signed midpoint adjustment and automatic spacing for parallel tracks. The curve is bounded by the drawing area. It has no effect on connectivity, motion or scheduling. The full-screen board reads the loaded layout and roster, excluding unsaved previews. Equipment badges count recorded positions and carry no occupancy or turnout-state information.
+
 Each manual move locks the equipment row, checks its position revision, increments it and appends an observation in one PostgreSQL transaction. The empty location ID means unknown. The log keeps a snapshot of equipment and location names even after deletion. Corrections are new observations. Manual transfers can cross disconnected tracks. Neither the layout nor the journal proves occupancy, grants routes or sends hardware commands.
 
 ## Consists
