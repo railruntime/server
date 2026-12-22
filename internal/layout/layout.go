@@ -5,6 +5,7 @@ package layout
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -22,11 +23,18 @@ type Location struct {
 	X    int    `json:"x"`
 	Y    int    `json:"y"`
 }
+
+var trackColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
 type Track struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	A    string `json:"a"`
 	B    string `json:"b"`
+	// Omitted display fields preserve existing values on PUT.
+	Color     *string `json:"color,omitempty"`
+	Bend      *int    `json:"bend,omitempty"`
+	ShowLabel *bool   `json:"showLabel,omitempty"`
 }
 type Position struct {
 	EquipmentID string `json:"equipmentId"`
@@ -84,7 +92,7 @@ func (s Store) Read(ctx context.Context) (m Map, err error) {
 		if e != nil {
 			return e
 		}
-		m.Tracks, e = rows[Track](ctx, tx, "SELECT id,name,a,b FROM track ORDER BY name,id")
+		m.Tracks, e = rows[Track](ctx, tx, "SELECT id,name,a,b,color,bend,show_label FROM track ORDER BY name,id")
 		if e != nil {
 			return e
 		}
@@ -149,15 +157,24 @@ func (s Store) SaveTrack(ctx context.Context, id string, t Track) (Track, error)
 	if t.A == "" || t.B == "" || t.A == t.B || !valid(t.Name, 80) {
 		return t, Invalid("Choose two different endpoints and a track name up to 80 characters.")
 	}
-	var err error
-	if id == "" {
-		err = s.DB.QueryRow(ctx, `INSERT INTO track(name,a,b)
- SELECT $1,a.id,b.id FROM location a JOIN location b USING(railroad_id)
- WHERE a.id::text=$2 AND b.id::text=$3 RETURNING id`, t.Name, t.A, t.B).Scan(&t.ID)
-	} else {
-		err = s.DB.QueryRow(ctx, `UPDATE track SET name=$1,a=l.id,b=r.id FROM location l JOIN location r USING(railroad_id)
- WHERE l.id::text=$2 AND r.id::text=$3 AND track.id::text=$4 RETURNING track.id`, t.Name, t.A, t.B, id).Scan(&t.ID)
+	if t.Color != nil && !trackColor.MatchString(*t.Color) {
+		return t, Invalid("Use a six-digit hex track color such as #384452.")
 	}
+	if t.Bend != nil && (*t.Bend < -100 || *t.Bend > 100) {
+		return t, Invalid("Track bend must be between -100 and 100.")
+	}
+	args := []any{t.Name, t.A, t.B, t.Color, t.Bend, t.ShowLabel}
+	query := `INSERT INTO track(name,a,b,color,bend,show_label)
+ SELECT $1,a.id,b.id,coalesce($4::text,'#384452'),coalesce($5::smallint,0),coalesce($6::boolean,false)
+ FROM location a JOIN location b USING(railroad_id)
+ WHERE a.id::text=$2 AND b.id::text=$3 RETURNING id,color,bend,show_label`
+	if id != "" {
+		args = append(args, id)
+		query = `UPDATE track SET name=$1,a=l.id,b=r.id,color=coalesce($4,color),bend=coalesce($5,bend),show_label=coalesce($6,show_label)
+ FROM location l JOIN location r USING(railroad_id)
+ WHERE l.id::text=$2 AND r.id::text=$3 AND track.id::text=$7 RETURNING track.id,color,bend,show_label`
+	}
+	err := s.DB.QueryRow(ctx, query, args...).Scan(&t.ID, &t.Color, &t.Bend, &t.ShowLabel)
 	return t, check(err)
 }
 func (s Store) Delete(ctx context.Context, id string, track bool) error {

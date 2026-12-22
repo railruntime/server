@@ -29,4 +29,7 @@ var freight string
 //go:embed 009_settings.sql
 var settings string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings
+//go:embed 010_track_display.sql
+var trackDisplay string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay

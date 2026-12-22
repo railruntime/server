@@ -690,6 +690,18 @@ components:
         b:
           type: string
           format: uuid
+        color:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+          description: Rail color. Defaults to '#384452' on creation. Omit on update to preserve.
+        bend:
+          type: integer
+          minimum: -100
+          maximum: 100
+          description: Signed visual curve adjustment. Zero retains automatic parallel spacing.
+        showLabel:
+          type: boolean
+          description: Draw the track name on the schematic. Defaults to false on creation.
     Position:
       type: object
       required:

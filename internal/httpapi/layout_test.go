@@ -26,6 +26,15 @@ func exerciseLayout(t *testing.T, h http.Handler, id string) {
 	check(t, h, "locations", loc("Unknown", 3), 400)
 	track := func(a, b string) string { return fmt.Sprintf(`{"name":"Main","a":%q,"b":%q}`, a, b) }
 	link := parse[layout.Track](t, check(t, h, "tracks", track(a.ID, b.ID), 201))
+	if link.Color == nil || *link.Color != "#384452" || link.Bend == nil || *link.Bend != 0 || link.ShowLabel == nil || *link.ShowLabel {
+		t.Fatal(link)
+	}
+	style := func(color string, bend int) string {
+		return fmt.Sprintf(`{"name":"Main","a":%q,"b":%q,"color":%q,"bend":%d,"showLabel":true}`, a.ID, b.ID, color, bend)
+	}
+	checkMethod(t, h, "PUT", "tracks/"+link.ID, style("red", 10), 400)
+	checkMethod(t, h, "PUT", "tracks/"+link.ID, style("#056b71", 101), 400)
+	checkMethod(t, h, "PUT", "tracks/"+link.ID, style("#056b71", -50), 200)
 	check(t, h, "tracks", track(b.ID, a.ID), 409)
 	check(t, h, "tracks", track(a.ID, a.ID), 400)
 	checkMethod(t, h, "PUT", "tracks/"+link.ID, track(b.ID, a.ID), 200)
@@ -33,6 +42,10 @@ func exerciseLayout(t *testing.T, h http.Handler, id string) {
 	state := parse[layout.Map](t, check(t, h, "layout", "", 200))
 	if len(state.Tracks) != 1 || state.Tracks[0].A != b.ID || len(state.Positions) != 2 {
 		t.Fatal(state)
+	}
+	saved := state.Tracks[0]
+	if saved.Color == nil || *saved.Color != "#056b71" || saved.Bend == nil || *saved.Bend != -50 || saved.ShowLabel == nil || !*saved.ShowLabel {
+		t.Fatal("update lost track styling")
 	}
 	move := func(dest string, rev, code int) {
 		check(t, h, "movements", fmt.Sprintf(`{"equipmentId":%q,"destination":%q,"revision":%d,"note":"local"}`, id, dest, rev), code)
