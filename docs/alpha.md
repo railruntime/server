@@ -16,7 +16,7 @@ Review account permissions, database migrations, recovery and simulated control 
 - Passed frontend tests and production build, Go vet, database-backed race tests and backup recovery including geometry, background bytes, inventory and paused clock. Vite emitted nonfatal Lucide React module directive warnings.
 - Pending Docker-host verification of the image and container replacement. The workflow has not run remotely. A fully disconnected host trial and extended operator session remain manual checks.
 - Simulated readings and recorded locations provide no physical clearance guarantee. The [device boundary](device-boundary.md) is a proposal. No firmware, controller transport or hardware has been validated.
-- Keep the deployment private. The default HTTP listener is local. Use an SSH tunnel for remote access. Backups contain private data. Licensing remains open.
+- Keep the deployment private. The default HTTP listener is local. Use an SSH tunnel for remote access. Backups contain private data. See the [distribution checklist](licensing.md).
 
 ## Handoff
 

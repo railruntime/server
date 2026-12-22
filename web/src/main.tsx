@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import { LiveOperations } from "./liveOperations";
 import { Throttle } from "./throttle";
 import { useChanges, useConnection } from "./live";

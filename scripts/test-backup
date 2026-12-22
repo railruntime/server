@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+
 # Integration test using two disposable databases on a dedicated test cluster.
 set -euo pipefail
 [[ ${RAILRUNTIME_TEST_CLUSTER:-} == yes ]] || { echo 'Set RAILRUNTIME_TEST_CLUSTER=yes only on a disposable cluster.' >&2; exit 1; }

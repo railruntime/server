@@ -1,6 +1,7 @@
 {
   "name": "railruntime-web",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.mjs",

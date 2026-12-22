@@ -33,4 +33,12 @@ After the first successful startup, **before creating a railroad**, run `scripts
 - [Architecture](ARCHITECTURE.md), [HTTP API](api/openapi.yaml) and [device boundary proposal](docs/device-boundary.md) describe integration points.
 - [Roadmap](ROADMAP.md) and [alpha review](docs/alpha.md) cover scope, limitations and remaining checks.
 
-See the [contribution guide](https://github.com/railruntime/.github/blob/main/CONTRIBUTING.md). Licensing awaits founder approval.
+See the [contribution guide](https://github.com/railruntime/.github/blob/main/CONTRIBUTING.md).
+
+## License
+
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
+
+The Go server, web client, server API description, migrations, scripts and tests are licensed under [GNU AGPL version 3 only](LICENSE) (`AGPL-3.0-only`). If you modify the program and let users interact with it remotely, prominently offer them the corresponding source for that version over the network at no charge. See [distribution notes](docs/licensing.md).
+
+General documentation, including this README, is [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). Third-party materials retain their own terms. See the [brand policy](https://github.com/railruntime/branding/blob/main/BRAND_USAGE.md) for names and marks.

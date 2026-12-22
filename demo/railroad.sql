@@ -1,3 +1,5 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+
 -- Run through scripts/railroad demo in one transaction after initial startup.
 DO $$
 BEGIN
