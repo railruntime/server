@@ -72,7 +72,9 @@ Open **Operations → Dispatcher** or bookmark `/#/dispatcher`. All signed-in us
 - Select an order to mark its pickup, delivery and last recorded car position. The work list shows the next step or simulated handling time remaining. Operators and admins can use **Open order** to go directly to that job in Freight.
 - Use **Refresh** to retry a failed update. The previous snapshot stays visible with its update time.
 
-Dispatcher is read-only. Map badges count individual equipment records, including consist members. The locations and order markers cannot establish track occupancy, route clearance or permission to move.
+Select a named turnout on the map or in **Simulated turnout**. Operators and admins can choose **Normal** (through) or **Reverse** (branch). Viewers can inspect positions. Switching preserves detection readings and updates dependent signals on all shared maps and in **Track layout → Blocks**. A question mark indicates an unassigned junction or unavailable position. Other editor tools and path tracing preview plan positions. Saving the plan or restarting the server restores the saved starting positions and clears readings to unknown.
+
+Map badges count individual equipment records, including consist members. The locations and order markers cannot establish track occupancy, route clearance or permission to move.
 
 ## Operating sessions
 

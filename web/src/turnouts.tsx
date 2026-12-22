@@ -63,8 +63,9 @@ export function TurnoutPanel({ drawing, focus, select, update }: Props) {
         <strong>No shared three-way endpoints yet.</strong>
       )}
       <p>
-        Positions are simulated. Save the plan to share changes. Select a
-        segment to trace a path.
+        These are starting positions for the plan and trace preview. Use
+        Dispatcher to throw simulated turnouts. Saving resets all live
+        positions.
       </p>
     </>
   );

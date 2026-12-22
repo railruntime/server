@@ -447,6 +447,30 @@ paths:
               schema: {type: string, format: binary}
         '404': {description: No photo available}
         default: {$ref: '#/components/responses/Error'}
+  /api/layout/turnout:
+    put:
+      summary: Set one simulated turnout as an operator or admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, version, name, position]
+              properties:
+                revision: {type: integer, format: int64}
+                version: {type: integer, format: int64}
+                name: {type: string}
+                position: {type: string, enum: [normal, reverse]}
+      responses:
+        '200':
+          description: Updated simulation snapshot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+        '400': {description: Invalid turnout or position}
+        '403': {description: Viewer cannot change positions}
+        '409': {description: Plan or simulated state changed}
   /api/layout/detection:
     get:
       summary: Read simulated detection as any signed-in user
@@ -1110,8 +1134,12 @@ components:
       enum: [unknown, clear, occupied]
     DetectionResponse:
       type: object
-      required: [revision, version, blocks]
+      required: [revision, version, blocks, positions]
       properties:
+        positions:
+          type: object
+          description: Current simulated positions keyed by turnout name
+          additionalProperties: {type: string, enum: [normal, reverse]}
         revision: {type: integer, format: int64}
         version: {type: integer, format: int64}
         blocks:

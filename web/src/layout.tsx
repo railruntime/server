@@ -574,7 +574,7 @@ function Editor({
             {!!d.signals?.length && (
               <strong>
                 {" "}
-                · Simulated signals
+                · Simulated signals {tab === "Blocks" ? "" : "(plan positions)"}
                 {dirty
                   ? " · Draft shows Stop"
                   : monitor.warning
@@ -605,6 +605,11 @@ function Editor({
               layout={layout}
               grid={grid}
               zoom={camera.zoom}
+              livePositions={
+                tab === "Blocks" && !dirty
+                  ? (monitor.positions ?? null)
+                  : undefined
+              }
               signalMode={tool === "signals"}
               signalReadings={monitor.readings}
               selected={selected}

@@ -6,6 +6,9 @@ import { divide, geometry, junctions, type Plan } from "./geometry";
 
 export function PlanScene({
   plan,
+  livePositions,
+  chooseTurnout,
+  activeTurnout,
   layout,
   grid = false,
   zoom = 1,
@@ -22,6 +25,9 @@ export function PlanScene({
   editing = false,
 }: {
   plan: Plan;
+  livePositions?: Record<string, "normal" | "reverse"> | null;
+  chooseTurnout?: (name: string) => void;
+  activeTurnout?: string;
   layout: Layout;
   grid?: boolean;
   zoom?: number;
@@ -37,7 +43,19 @@ export function PlanScene({
   pins?: Record<string, string>;
   editing?: boolean;
 }) {
-  const d = plan.drawing;
+  const d = useMemo(
+    () =>
+      livePositions
+        ? {
+            ...plan.drawing,
+            turnouts: plan.drawing.turnouts?.map((t) => ({
+              ...t,
+              position: livePositions[t.name],
+            })),
+          }
+        : plan.drawing,
+    [plan.drawing, livePositions],
+  );
   const pattern = useId();
   const background = useMemo(
     () =>
@@ -57,6 +75,7 @@ export function PlanScene({
   const joints = useMemo(() => junctions(d), [d]);
   const routes = new Set<number>();
   for (const t of d.turnouts ?? []) {
+    if (livePositions === null) break;
     routes.add(t.common);
     routes.add(t.position === "normal" ? t.through : t.branch);
   }
@@ -205,8 +224,15 @@ export function PlanScene({
         );
       })}
       {joints.map(({ at, turnout, group: legs }, i) => {
+        const interactive = !!(turnout && chooseTurnout);
+        const indicator =
+          !turnout || livePositions === null
+            ? "?"
+            : turnout.position === "normal"
+              ? "N"
+              : "R";
         const name = turnout
-          ? turnout.name + " · " + (turnout.position === "normal" ? "N" : "R")
+          ? turnout.name + " · " + indicator
           : "J" + (i + 1) + " ?";
         const edge =
           at.x < unit * 90
@@ -218,14 +244,39 @@ export function PlanScene({
           <g
             key={i}
             data-junction={i}
-            pointerEvents={focus === undefined ? "none" : "auto"}
+            pointerEvents={
+              !interactive && focus === undefined ? "none" : "auto"
+            }
+            role={interactive ? "button" : undefined}
+            tabIndex={interactive ? 0 : undefined}
+            aria-label={
+              interactive ? "Select turnout " + turnout.name : undefined
+            }
+            aria-pressed={
+              interactive ? activeTurnout === turnout.name : undefined
+            }
+            style={interactive ? { cursor: "pointer" } : undefined}
+            onClick={() => {
+              if (interactive) chooseTurnout(turnout.name);
+            }}
+            onKeyDown={(e) => {
+              if (interactive && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                chooseTurnout(turnout.name);
+              }
+            }}
             transform={
               "translate(" + at.x + " " + at.y + ") scale(" + unit + ")"
             }
           >
             <circle
-              r={group === legs ? 14 : 9}
-              fill={turnout ? "#066959" : "#9f4d10"}
+              r={
+                group === legs ||
+                (interactive && activeTurnout === turnout.name)
+                  ? 14
+                  : 9
+              }
+              fill={turnout && livePositions !== null ? "#066959" : "#9f4d10"}
               stroke="#fff"
               strokeWidth={2}
             />
@@ -236,7 +287,7 @@ export function PlanScene({
               fill="#fff"
               fontWeight="bold"
             >
-              {turnout ? (turnout.position === "normal" ? "N" : "R") : "?"}
+              {indicator}
             </text>
             <text
               y={at.y > d.height - unit * 44 ? -38 : 38}

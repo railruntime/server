@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Drawing, Segment } from "./geometry";
+import type { Drawing, Segment, Turnout } from "./geometry";
 import { useChanges } from "./live";
 import { request } from "./request";
 import { Button } from "./ui";
@@ -12,7 +12,12 @@ type Block = {
   sections: Record<string, Indication>;
   uncovered: number;
 };
-type Detection = { revision: number; version: number; blocks: Block[] };
+type Detection = {
+  positions: Record<string, Turnout["position"]>;
+  revision: number;
+  version: number;
+  blocks: Block[];
+};
 const states = { unknown: "Unknown", occupied: "Occupied", clear: "Clear" };
 export const colors = {
   unknown: "#817099",
@@ -55,15 +60,15 @@ export function useDetection(revision?: number) {
     void read();
   }, [revision]);
   useChanges(["detection", "plan"], read);
-  async function simulate(block: string, section: string, state: Indication) {
+  async function write(path: string, fields: Record<string, string>) {
     if (!data || busy || failed || data.revision !== revision) return;
     ++seq.current;
     wait(true);
     report("");
     try {
       const next = await request<Detection>(
-        "layout/detection",
-        { revision, version: data.version, block, section, state },
+        path,
+        { revision, version: data.version, ...fields },
         "PUT",
       );
       set((old) =>
@@ -85,12 +90,17 @@ export function useDetection(revision?: number) {
   return {
     blocks,
     readings,
-    simulate,
+    positions:
+      !failed && !stale && revision !== undefined ? data?.positions : undefined,
+    simulate: (block: string, section: string, state: Indication) =>
+      write("layout/detection", { block, section, state }),
+    throwSwitch: (name: string, position: Turnout["position"]) =>
+      write("layout/turnout", { name, position }),
     busy,
     error,
     read,
     warning: failed
-      ? "Detector refresh failed. Readings unknown."
+      ? "Simulation refresh failed. Live state unavailable."
       : stale
         ? "Plan changed. Reload for current readings."
         : "",

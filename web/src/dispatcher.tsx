@@ -169,6 +169,7 @@ export function Dispatcher({ identity, openOrder }: Props) {
           </div>
           {
             <BoardMap
+              dispatch={viewer ? "view" : "operate"}
               layout={layout}
               equipment={equipment}
               id={here}

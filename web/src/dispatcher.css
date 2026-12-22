@@ -233,3 +233,33 @@ body:has(.deskExpanded) {
 .deskWork {
   scroll-margin-top: 70px;
 }
+.switchBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  gap: 8px;
+  font-size: 14px;
+  border-bottom: 1px solid #ccd7d4;
+}
+.switchBar label,
+.switchBar [role="group"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.switchBar label {
+  flex: 1 1 230px;
+}
+.switchBar select {
+  flex: 1 1 120px;
+  min-width: 0;
+  max-width: 100%;
+}
+.switchBar button[aria-pressed="true"] {
+  background: #185d55;
+  color: white;
+  opacity: 1;
+}

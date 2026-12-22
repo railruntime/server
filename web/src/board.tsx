@@ -97,7 +97,9 @@ export function BoardMap({
   id,
   select,
   pins,
+  dispatch,
 }: BoardProps & {
+  dispatch?: "view" | "operate";
   id: string;
   select: (id: string) => void;
   pins?: Record<string, string>;
@@ -145,114 +147,159 @@ export function BoardMap({
     new Set(d?.segments.flatMap((s) => (s.block ? [s.block] : [])) ?? []),
   );
   const monitor = useDetection(
-    !failed && names.length ? plan?.revision : undefined,
+    !failed && (names.length || d?.turnouts?.length)
+      ? plan?.revision
+      : undefined,
   );
+  const [picked, pick] = useState("");
+  const turnout =
+    d?.turnouts?.find((t) => t.name === picked) ?? d?.turnouts?.[0];
+  const name = turnout?.name ?? "";
+  const position = monitor.positions?.[name];
   const active = names.includes(filter) || filter === " " ? filter : "";
 
   return (
-    <div className="boardMap">
-      <div className="boardZoom">
-        <Button
-          aria-label="Zoom out"
-          disabled={zoom <= 1}
-          onClick={() => setZoom(Math.max(1, zoom / 1.5))}
-        >
-          <Minus size={15} />
-        </Button>
-        <Button aria-label="Reset zoom" onClick={() => setZoom(1)}>
-          {Math.round(zoom * 100)}%
-        </Button>
-        <Button
-          aria-label="Zoom in"
-          disabled={zoom >= 8}
-          onClick={() => setZoom(Math.min(8, zoom * 1.5))}
-        >
-          <Plus size={15} />
-        </Button>
-        <Button onClick={() => setZoom(1)}>
-          <Scan size={16} />
-          Fit
-        </Button>
-        {names.length > 0 && (
-          <select
-            className="blockFilter"
-            aria-label="Simulated block coverage"
-            value={active}
-            onChange={(e) => choose(e.target.value)}
-          >
-            <option value="">All blocks · simulated</option>
-            <option value=" ">Hide blocks</option>
-            {names.map((n) => (
-              <option key={n} value={n}>
-                {n} · {monitor.readings.get(n) ?? "unknown"}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-      {names.length > 0 && active !== " " && (
-        <div className="blockLegend">
-          Simulated
-          {(["occupied", "clear", "unknown"] as const).map((state) => (
-            <span key={state} style={{ borderColor: colors[state] }}>
-              {
-                names.filter(
-                  (name) =>
-                    (!active || name === active) &&
-                    (monitor.readings.get(name) ?? "unknown") === state,
-                ).length
-              }{" "}
-              {state}
-            </span>
-          ))}
+    <>
+      {dispatch && turnout && (
+        <div className="switchBar">
+          <label>
+            Simulated turnout
+            <select
+              aria-label="Simulated turnout"
+              value={name}
+              onChange={(e) => pick(e.target.value)}
+            >
+              {d?.turnouts?.map((t) => (
+                <option key={t.name}>{t.name}</option>
+              ))}
+            </select>
+          </label>
+          {dispatch === "operate" ? (
+            <div role="group" aria-label="Set simulated position">
+              {(["normal", "reverse"] as const).map((pos) => (
+                <Button
+                  key={pos}
+                  aria-pressed={position === pos}
+                  disabled={monitor.busy || !position || position === pos}
+                  onClick={() => void monitor.throwSwitch(name, pos)}
+                >
+                  {pos === "normal" ? "Normal" : "Reverse"}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <strong>{position ?? "Unavailable"}</strong>
+          )}
+          {monitor.error && <span role="alert">{monitor.error}</span>}
         </div>
       )}
-      {active === " " && !!d?.signals?.length && (
-        <div className="blockLegend">Simulated signals</div>
-      )}
-      {monitor.warning && names.length > 0 && (
-        <div role="alert">{monitor.warning}</div>
-      )}
-      {failed && <div role="alert">Unable to refresh the plan.</div>}
-      {d && id && id !== "unknown" && !d.pins[id] && (
-        <small>Location has no map pin.</small>
-      )}
-      <div
-        className="boardScroll"
-        ref={area}
-        role="region"
-        aria-label="Saved physical plan"
-        tabIndex={0}
-      >
-        {plan &&
-          d &&
-          (d.segments.length || plan.image || Object.keys(d.pins).length ? (
-            <svg
-              style={{
-                width: zoom * 100 + "%",
-                height: zoom * 100 + "%",
-                flexShrink: 0,
-              }}
-              viewBox={[-1, -1, d.width + 2, d.height + 2].join(" ")}
+      <div className="boardMap">
+        <div className="boardZoom">
+          <Button
+            aria-label="Zoom out"
+            disabled={zoom <= 1}
+            onClick={() => setZoom(Math.max(1, zoom / 1.5))}
+          >
+            <Minus size={15} />
+          </Button>
+          <Button aria-label="Reset zoom" onClick={() => setZoom(1)}>
+            {Math.round(zoom * 100)}%
+          </Button>
+          <Button
+            aria-label="Zoom in"
+            disabled={zoom >= 8}
+            onClick={() => setZoom(Math.min(8, zoom * 1.5))}
+          >
+            <Plus size={15} />
+          </Button>
+          <Button onClick={() => setZoom(1)}>
+            <Scan size={16} />
+            Fit
+          </Button>
+          {names.length > 0 && (
+            <select
+              className="blockFilter"
+              aria-label="Simulated block coverage"
+              value={active}
+              onChange={(e) => choose(e.target.value)}
             >
-              <PlanScene
-                signalReadings={monitor.readings}
-                plan={plan}
-                blockLayer={
-                  active === " "
-                    ? undefined
-                    : { name: active, readings: monitor.readings }
-                }
-                layout={layout}
-                location={id}
-                select={select}
-                pins={pins}
-              />
-            </svg>
-          ) : (
-            <div className="m-auto p-4">No physical plan drawn yet.</div>
-          ))}
+              <option value="">All blocks · simulated</option>
+              <option value=" ">Hide blocks</option>
+              {names.map((n) => (
+                <option key={n} value={n}>
+                  {n} · {monitor.readings.get(n) ?? "unknown"}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        {names.length > 0 && active !== " " && (
+          <div className="blockLegend">
+            Simulated
+            {(["occupied", "clear", "unknown"] as const).map((state) => (
+              <span key={state} style={{ borderColor: colors[state] }}>
+                {
+                  names.filter(
+                    (name) =>
+                      (!active || name === active) &&
+                      (monitor.readings.get(name) ?? "unknown") === state,
+                  ).length
+                }{" "}
+                {state}
+              </span>
+            ))}
+          </div>
+        )}
+        {active === " " && !!d?.signals?.length && (
+          <div className="blockLegend">Simulated signals</div>
+        )}
+        {monitor.warning && (names.length > 0 || !!turnout) && (
+          <div role="alert">{monitor.warning}</div>
+        )}
+        {failed && <div role="alert">Unable to refresh the plan.</div>}
+        {d && id && id !== "unknown" && !d.pins[id] && (
+          <small>Location has no map pin.</small>
+        )}
+        <div
+          className="boardScroll"
+          ref={area}
+          role="region"
+          aria-label="Saved physical plan"
+          tabIndex={0}
+        >
+          {plan &&
+            d &&
+            (d.segments.length || plan.image || Object.keys(d.pins).length ? (
+              <svg
+                style={{
+                  width: zoom * 100 + "%",
+                  height: zoom * 100 + "%",
+                  flexShrink: 0,
+                }}
+                viewBox={[-1, -1, d.width + 2, d.height + 2].join(" ")}
+              >
+                <PlanScene
+                  livePositions={monitor.positions ?? null}
+                  chooseTurnout={dispatch ? pick : undefined}
+                  activeTurnout={dispatch ? name : undefined}
+                  signalReadings={monitor.readings}
+                  plan={plan}
+                  blockLayer={
+                    active === " "
+                      ? undefined
+                      : { name: active, readings: monitor.readings }
+                  }
+                  layout={layout}
+                  location={id}
+                  select={select}
+                  pins={pins}
+                />
+              </svg>
+            ) : (
+              <div className="m-auto p-4">No physical plan drawn yet.</div>
+            ))}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
