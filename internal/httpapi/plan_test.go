@@ -57,9 +57,24 @@ func TestPhysicalPlan(t *testing.T) {
 	p = read()
 	b := p.Drawing.Segments[0].B
 	p.Drawing.Segments = append(p.Drawing.Segments, layout.Segment{Kind: "straight", A: b, B: layout.Point{X: 80, Y: 2}}, layout.Segment{Kind: "straight", A: b, B: layout.Point{X: 70, Y: 20}})
+	p.Drawing.Segments[0].Block = "Main"
+	p.Drawing.Segments[0].Section = "West"
 	p.Drawing.Turnouts = []layout.Turnout{{Name: "J1", Common: 1, Through: 2, Branch: 4, Position: "reverse"}}
 	put(200)
 	stored := read()
+	readings := func() layout.Detection { return parse[layout.Detection](t, check(t, h, "layout/detection", "", 200)) }
+	if got := readings(); len(got.Blocks) != 1 || got.Blocks[0].State != "unknown" {
+		t.Fatal(got)
+	}
+	data, err := json.Marshal(layout.DetectorInput{Revision: stored.Revision, Block: "Main", Section: "West", State: "occupied"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkMethod(t, h, "PUT", "layout/detection", string(data), 200)
+	checkMethod(t, h, "PUT", "layout/detection", string(data), 409)
+	if readings().Blocks[0].State != "occupied" {
+		t.Fatal("lost reading")
+	}
 	start := 0
 	payload, err := json.Marshal(layout.TraceRequest{Drawing: stored.Drawing, Start: &start})
 	if err != nil {
@@ -70,6 +85,11 @@ func TestPhysicalPlan(t *testing.T) {
 		t.Fatal(trace)
 	}
 	p = stored
+	put(200)
+	if readings().Blocks[0].State != "unknown" {
+		t.Fatal("old reading reused")
+	}
+	p = read()
 	p.Drawing.Turnouts[0].Branch = 3
 	put(400)
 }

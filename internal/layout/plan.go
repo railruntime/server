@@ -13,6 +13,8 @@ type Point struct {
 	Y float64 `json:"y"`
 }
 type Segment struct {
+	Block   string `json:"block,omitempty"`
+	Section string `json:"section,omitempty"`
 	Kind    string `json:"kind"`
 	A       Point  `json:"a"`
 	B       Point  `json:"b"`
@@ -50,6 +52,9 @@ func (d Drawing) validateGeometry() error {
 		return Invalid("Expected up to 5,000 segments and 10,000 pins.")
 	}
 	inside := func(p Point) bool { return p.X >= 0 && p.X <= d.Width && p.Y >= 0 && p.Y <= d.Height }
+	if err := d.validateBlocks(); err != nil {
+		return err
+	}
 	for _, s := range d.Segments {
 		if !inside(s.A) || !inside(s.B) || s.A == s.B {
 			return Invalid("Use distinct endpoints inside the plan.")
