@@ -1,6 +1,7 @@
+import { Button, RefreshButton, PageHeading } from "./ui";
 import type { Page } from "./navigation";
 import { useEffect, useState } from "react";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { request } from "./request";
 import { Diagram, label, type Layout } from "./layout";
 import { format, type Snapshot } from "./economy";
@@ -51,12 +52,7 @@ export function Overview({ go }: { go: (page: Page) => void }) {
       document.removeEventListener("visibilitychange", update);
     };
   }, [refresh]);
-  const retry = (
-    <button onClick={() => setRefresh((n) => n + 1)}>
-      <RefreshCw size={15} />
-      Refresh
-    </button>
-  );
+  const retry = <RefreshButton onClick={() => setRefresh((n) => n + 1)} />;
   if (!data)
     return (
       <section>
@@ -90,9 +86,10 @@ export function Overview({ go }: { go: (page: Page) => void }) {
   );
   return (
     <div className="overview">
-      <div className="overviewTop">
-        <h1>Overview</h1>Updated {updated.toLocaleTimeString()} {retry}
-      </div>
+      <PageHeading title="Overview">
+        <time className="text-xs">Updated {updated.toLocaleTimeString()}</time>
+        {retry}
+      </PageHeading>
       {failed && (
         <p role="alert">
           Refresh failed. Showing the last successful snapshot.
@@ -130,9 +127,9 @@ export function Overview({ go }: { go: (page: Page) => void }) {
             </div>
           </>
         ) : (
-          <button onClick={() => go("Track layout")}>
+          <Button onClick={() => go("Track layout")}>
             Add your first location
-          </button>
+          </Button>
         )}
       </section>
       <div className="overviewGrid grid items-start gap-x-8 md:grid-cols-2">

@@ -1,3 +1,4 @@
+import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect, useRef } from "react";
 import { Pause, Play, FastForward, Settings2 } from "lucide-react";
 import { request } from "./request";
@@ -63,7 +64,8 @@ function ClockPanel({
           </div>
         </div>
         <div className="clockActions">
-          <button
+          <Button
+            variant="primary"
             disabled={busy}
             onClick={() => {
               setSettings(false);
@@ -81,15 +83,14 @@ function ClockPanel({
                 Resume
               </>
             )}
-          </button>
-          <button
-            className="secondary"
+          </Button>
+          <Button
             disabled={busy || clock.running}
             onClick={() => setSettings(!settings)}
           >
             <Settings2 size={17} />
             Clock settings
-          </button>
+          </Button>
         </div>
       </div>
       {clock.running ? (
@@ -150,7 +151,9 @@ function ClockPanel({
             Changing the calendar sets the displayed time without changing
             stock. Use Advance to process elapsed time.
           </div>
-          <button disabled={busy}>Save clock settings</button>
+          <Button type="submit" variant="primary" disabled={busy}>
+            Save clock settings
+          </Button>
         </form>
       ) : (
         <form
@@ -163,22 +166,16 @@ function ClockPanel({
             });
           }}
         >
-          <label>
-            Simulated minutes
-            <input
-              type="number"
-              name="minutes"
-              required
-              min="1"
-              max="525600"
-              key={advanceMinutes}
-              defaultValue={advanceMinutes}
-            />
-          </label>
-          <button disabled={busy}>
+          <MinutesField
+            label="Simulated minutes"
+            name="minutes"
+            key={advanceMinutes}
+            defaultValue={advanceMinutes}
+          />
+          <Button type="submit" variant="primary" disabled={busy}>
             <FastForward size={18} />
             Advance
-          </button>
+          </Button>
         </form>
       )}
     </section>
@@ -323,20 +320,15 @@ function StockPanel({
             Enable this inventory
           </label>
           <div className="actions">
-            <button className="primary" disabled={busy}>
+            <Button type="submit" variant="primary" disabled={busy}>
               Save inventory
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setEdit(false)}
-            >
+            </Button>
+            <Button disabled={busy} onClick={() => setEdit(false)}>
               Cancel
-            </button>
+            </Button>
             {s.configured && (
-              <button
-                className="delete"
-                type="button"
+              <Button
+                variant="danger"
                 disabled={busy}
                 onClick={async () => {
                   if (
@@ -353,18 +345,18 @@ function StockPanel({
                 }}
               >
                 Remove
-              </button>
+              </Button>
             )}
           </div>
         </form>
       ) : (
-        <button
-          className="cancel"
+        <Button
+          className="mt-3"
           disabled={running || busy}
           onClick={() => setEdit(true)}
         >
           {s.configured ? "Edit inventory" : "Configure inventory"}
-        </button>
+        </Button>
       )}
     </section>
   );
@@ -425,16 +417,15 @@ export function Economy({
     <>
       {showIndustries && (
         <>
-          <h1>Economy</h1>
-          <p>
-            Run an operating session or advance by hand. Only enabled
-            inventories change.
-          </p>
+          <PageHeading
+            title="Economy"
+            description="Run an operating session or advance by hand. Only enabled inventories change."
+          />
         </>
       )}
       {error && (
         <div role="alert">
-          {error} <button onClick={() => void load()}>Refresh</button>
+          {error} <RefreshButton onClick={() => void load()} />
         </div>
       )}
       {!state && !error && <section>Loading economy…</section>}
@@ -456,13 +447,7 @@ export function Economy({
                     {state.stocks.filter((s) => s.enabled).length} enabled
                   </em>
                 </h2>
-                <button
-                  className="cancel"
-                  disabled={busy}
-                  onClick={() => void load()}
-                >
-                  Refresh
-                </button>
+                <RefreshButton disabled={busy} onClick={() => void load()} />
               </div>
               {!state.stocks.length ? (
                 <section>
@@ -470,7 +455,7 @@ export function Economy({
                     Define a commodity and link it to a producer or consumer
                     first.
                   </p>
-                  <button onClick={showIndustries}>Open industries</button>
+                  <Button onClick={showIndustries}>Open industries</Button>
                 </section>
               ) : (
                 <div className="stockGrid">

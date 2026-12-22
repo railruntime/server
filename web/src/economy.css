@@ -33,13 +33,6 @@
   font-size: 18px;
   color: #f9aa63;
 }
-.secondary {
-  background: #384452;
-  color: white;
-}
-.secondary:hover {
-  background: #505d6b;
-}
 .advance,
 .clock > .meta,
 .clock .stack {

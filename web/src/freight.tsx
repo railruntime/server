@@ -1,3 +1,4 @@
+import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect, useRef } from "react";
 import { ArrowRight } from "lucide-react";
 import { label, locationName, type Layout } from "./layout";
@@ -135,22 +136,21 @@ export function Freight({
   const assigned = (id: string) => board?.orders.some((o) => o.carId === id);
   return (
     <>
-      <h1>Freight</h1>
-      <p>
-        Plan carloads from available supply and low stock. Verify the route
-        yourself and record each physical move separately.
-      </p>
+      <PageHeading
+        title="Freight"
+        description="Plan carloads from available supply and low stock. Verify the route yourself and record each physical move separately."
+      />
       {error && <p role="alert">{error}</p>}
       {!board && !error && <section>Loading assignments…</section>}
       <div className="dispatchBar">
-        <button
+        <Button
+          variant="primary"
           disabled={!board || busy}
           onClick={() => write({ action: "generate" })}
         >
           Generate orders
-        </button>
-        <button
-          className="secondary"
+        </Button>
+        <RefreshButton
           disabled={busy}
           onClick={() => {
             setMessage("");
@@ -158,9 +158,7 @@ export function Freight({
             void refresh();
             void load();
           }}
-        >
-          Refresh
-        </button>
+        />
         {board && (
           <label className="clear">
             <input
@@ -228,8 +226,8 @@ export function Freight({
                   </div>
                   <div className="actions dispatchBar">
                     {current !== destination ? (
-                      <button
-                        className="primary"
+                      <Button
+                        variant="primary"
                         disabled={busy}
                         onClick={() => move(o.carId)}
                       >
@@ -240,23 +238,23 @@ export function Freight({
                             ? "empty car"
                             : "loaded car"}{" "}
                         at {spot}
-                      </button>
+                      </Button>
                     ) : o.remaining > 0 ? (
-                      <button className="primary" onClick={clock}>
+                      <Button variant="primary" onClick={clock}>
                         {o.remaining} simulated min left · Open clock
-                      </button>
+                      </Button>
                     ) : (
-                      <button
-                        className="primary"
+                      <Button
+                        variant="primary"
                         disabled={busy}
                         onClick={() => write({ action: code, id: o.id })}
                       >
                         {action}
-                      </button>
+                      </Button>
                     )}
                     {pickup && (
-                      <button
-                        className="delete"
+                      <Button
+                        variant="danger"
                         disabled={busy}
                         onClick={() => {
                           if (
@@ -268,7 +266,7 @@ export function Freight({
                         }}
                       >
                         Cancel order
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </article>
@@ -359,36 +357,28 @@ export function Freight({
                       defaultValue={profile?.capacity}
                     />
                   </label>
-                  <label>
-                    Loading minutes
-                    <input
-                      name="loadMinutes"
-                      type="number"
-                      min="0"
-                      max="525600"
-                      required
-                      defaultValue={
-                        profile?.loadMinutes ?? defaults.loadMinutes
-                      }
-                    />
-                  </label>
-                  <label>
-                    Unloading minutes
-                    <input
-                      name="unloadMinutes"
-                      type="number"
-                      min="0"
-                      max="525600"
-                      required
-                      defaultValue={
-                        profile?.unloadMinutes ?? defaults.unloadMinutes
-                      }
-                    />
-                  </label>
+                  <MinutesField
+                    name="loadMinutes"
+                    label="Loading minutes"
+                    allowZero
+                    defaultValue={profile?.loadMinutes ?? defaults.loadMinutes}
+                  />
+                  <MinutesField
+                    name="unloadMinutes"
+                    label="Unloading minutes"
+                    allowZero
+                    defaultValue={
+                      profile?.unloadMinutes ?? defaults.unloadMinutes
+                    }
+                  />
                 </div>
-                <button disabled={busy || assigned(carId)}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={busy || assigned(carId)}
+                >
                   Save capacity
-                </button>
+                </Button>
               </form>
             )}
             {board.capacities.map((k) => (
@@ -402,7 +392,7 @@ export function Freight({
                   </div>
                 </div>
                 <div className="actions">
-                  <button
+                  <Button
                     disabled={busy || assigned(k.carId)}
                     onClick={() => {
                       setCar(k.carId);
@@ -411,9 +401,9 @@ export function Freight({
                     }}
                   >
                     Edit
-                  </button>
-                  <button
-                    className="delete"
+                  </Button>
+                  <Button
+                    variant="danger"
                     disabled={busy || assigned(k.carId)}
                     onClick={() => {
                       if (confirm("Remove this car and commodity pairing?"))
@@ -421,7 +411,7 @@ export function Freight({
                     }}
                   >
                     Remove
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}

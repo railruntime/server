@@ -1,3 +1,4 @@
+import { Button, PageHeading } from "./ui";
 import { Overview } from "./overview";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -76,6 +77,7 @@ function EquipmentFields({ item }: { item?: Equipment }) {
       <label>
         Equipment type
         <select
+          autoFocus
           name="kind"
           value={kind}
           onChange={(e) => setKind(e.target.value)}
@@ -187,14 +189,28 @@ function App() {
   const [data, setData] = useState<Roster>();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [addKey, setAddKey] = useState(0);
-  const [editing, setEditing] = useState<Equipment>();
+  const [editor, setEditor] = useState<"new" | Equipment>();
+  const editing = editor === "new" ? undefined : editor;
+  const [filterKind, setFilterKind] = useState("");
+  const opener = useRef<HTMLButtonElement | null>(null);
+  function openEditor(button: HTMLButtonElement, item: "new" | Equipment) {
+    opener.current = button;
+    setError("");
+    setEditor(item);
+  }
+  function closeEditor() {
+    setEditor(undefined);
+    setError("");
+    requestAnimationFrame(() => opener.current?.focus());
+  }
   const [search, setSearch] = useState("");
   const [login, setLogin] = useState(false);
   useEffect(() => {
     function reset() {
       setData(undefined);
       setLogin(true);
+      setEditor(undefined);
+      setFilterKind("");
       setError("");
       setSearch("");
     }
@@ -252,20 +268,22 @@ function App() {
     ),
   );
   const rows =
-    data?.equipment.filter((e) =>
-      [
-        e.kind,
-        e.reportingMark,
-        e.roadNumber,
-        e.manufacturer,
-        e.classification,
-        e.notes,
-        places.get(e.id),
-        membership.get(e.id),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
+    data?.equipment.filter(
+      (e) =>
+        (!filterKind || e.kind === filterKind) &&
+        [
+          e.kind,
+          e.reportingMark,
+          e.roadNumber,
+          e.manufacturer,
+          e.classification,
+          e.notes,
+          places.get(e.id),
+          membership.get(e.id),
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
     ) ?? [];
   async function remove(item: Equipment) {
     if (
@@ -288,7 +306,11 @@ function App() {
         ...data,
         equipment: data.equipment.filter((e) => e.id !== item.id),
       });
-      if (editing?.id === item.id) setEditing(undefined);
+
+      if (
+        !data.equipment.some((e) => e.id !== item.id && e.kind === filterKind)
+      )
+        setFilterKind("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not delete equipment.");
     } finally {
@@ -322,13 +344,15 @@ function App() {
           ...data,
           equipment: data.equipment.map((e) => (e.id === item.id ? item : e)),
         });
-        setEditing(undefined);
+        closeEditor();
+        setFilterKind("");
         setSearch("");
       } else if (railroad) {
         const item = await request<Equipment>("equipment", body);
         setData({ ...data, equipment: [item, ...data.equipment] });
         setSearch("");
-        setAddKey((k) => k + 1);
+        closeEditor();
+        setFilterKind("");
       } else {
         const created = await request<Railroad>("railroad", body);
         setData({ ...data, railroad: created });
@@ -390,9 +414,9 @@ function App() {
                   />
                 </label>
                 {error && <p role="alert">{error}</p>}
-                <button disabled={saving}>
+                <Button type="submit" variant="primary" disabled={saving}>
                   Sign in <ArrowRight size={18} />
-                </button>
+                </Button>
               </form>
             </div>
           </section>
@@ -401,7 +425,7 @@ function App() {
             {error ? (
               <>
                 <p role="alert">{error}</p>
-                <button onClick={() => location.reload()}>Retry</button>
+                <Button onClick={() => location.reload()}>Retry</Button>
               </>
             ) : (
               "Loading roster…"
@@ -428,9 +452,9 @@ function App() {
                   />
                 </label>
                 {error && <p role="alert">{error}</p>}
-                <button disabled={saving}>
+                <Button type="submit" variant="primary" disabled={saving}>
                   Create railroad <ArrowRight size={18} />
-                </button>
+                </Button>
               </form>
             </div>
           </section>
@@ -510,40 +534,57 @@ function App() {
               />
             )}
             <div hidden={page !== "Roster"}>
-              <h1>Equipment roster</h1>
-              <section className="entry">
-                <h2>{editing ? "Edit equipment" : "Add equipment"}</h2>
-                <form key={editing?.id ?? addKey} onSubmit={submit}>
-                  <EquipmentFields item={editing} />{" "}
-                  <button disabled={saving}>
-                    {editing ? (
-                      "Save changes"
-                    ) : (
-                      <>
-                        <Plus size={18} /> Add equipment
-                      </>
-                    )}
-                  </button>
-                </form>
-                {editing && (
-                  <button
-                    className="cancel"
-                    disabled={saving}
-                    onClick={() => {
-                      setEditing(undefined);
-                      setError("");
-                    }}
-                  >
-                    Cancel
-                  </button>
-                )}
-                {error && <p role="alert">{error}</p>}
-              </section>
+              <PageHeading title="Equipment roster">
+                <Button
+                  hidden={!!editor}
+                  variant="primary"
+                  disabled={saving}
+                  onClick={(e) => openEditor(e.currentTarget, "new")}
+                >
+                  <Plus size={17} />
+                  Add equipment
+                </Button>
+              </PageHeading>
+              {editor && (
+                <section className="entry">
+                  <h2>{editing ? "Edit equipment" : "Add equipment"}</h2>
+                  <form onSubmit={submit}>
+                    <EquipmentFields item={editing} />
+                    <div className="actions wide">
+                      <Button type="submit" variant="primary" disabled={saving}>
+                        {editing ? "Save changes" : "Save equipment"}
+                      </Button>
+                      <Button disabled={saving} onClick={closeEditor}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                </section>
+              )}
+              {error && <p role="alert">{error}</p>}
               <section className="list">
-                <div className="tools">
-                  <h2>
-                    Roster <em>{data.equipment.length}</em>
-                  </h2>
+                <div className="tools rosterTools">
+                  <div
+                    aria-live="polite"
+                    className="text-sm font-semibold text-rail"
+                  >
+                    {rows.length === data.equipment.length
+                      ? rows.length
+                      : rows.length + " of " + data.equipment.length}{" "}
+                    {data.equipment.length === 1 ? "item" : "items"}
+                  </div>
+                  <select
+                    aria-label="Filter by equipment type"
+                    value={filterKind}
+                    onChange={(e) => setFilterKind(e.target.value)}
+                  >
+                    <option value="">All equipment types</option>
+                    {Array.from(new Set(data.equipment.map((e) => e.kind)))
+                      .sort()
+                      .map((kind) => (
+                        <option key={kind}>{kind}</option>
+                      ))}
+                  </select>
                   <label className="search">
                     <Search size={17} />
                     <input
@@ -554,6 +595,16 @@ function App() {
                       onChange={(e) => setSearch(e.target.value)}
                     />
                   </label>
+                  {(filterKind || search) && (
+                    <Button
+                      onClick={() => {
+                        setSearch("");
+                        setFilterKind("");
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  )}
                 </div>
                 {rows.length ? (
                   <table>
@@ -639,36 +690,34 @@ function App() {
                                 )}
                               </div>
                               <div className="actions">
-                                <button
-                                  disabled={saving}
+                                <Button
+                                  disabled={saving || !!editor}
                                   aria-label={
                                     "Edit " + e.kind + " " + e.roadNumber
                                   }
-                                  onClick={() => {
-                                    setEditing(e);
-                                    setError("");
-                                    document
-                                      .querySelector(".entry")
-                                      ?.scrollIntoView({ block: "center" });
-                                  }}
+                                  onClick={(event) =>
+                                    openEditor(event.currentTarget, e)
+                                  }
                                 >
                                   <Pencil size={17} />
-                                </button>
-                                <button
-                                  className="delete"
+                                </Button>
+                                <Button
+                                  variant="danger"
                                   title={
                                     membership.has(e.id)
                                       ? "Detach from consist first"
                                       : "Delete equipment"
                                   }
-                                  disabled={saving || membership.has(e.id)}
+                                  disabled={
+                                    saving || !!editor || membership.has(e.id)
+                                  }
                                   aria-label={
                                     "Delete " + e.kind + " " + e.roadNumber
                                   }
                                   onClick={() => remove(e)}
                                 >
                                   <Trash2 size={17} />
-                                </button>
+                                </Button>
                               </div>
                             </div>
                           </td>
@@ -679,8 +728,8 @@ function App() {
                 ) : (
                   <p className="empty">
                     {data.equipment.length
-                      ? "No equipment matches your search."
-                      : "Your roster is empty. Add your first locomotive or car above."}
+                      ? "No equipment matches these filters."
+                      : "Use Add equipment to register your first locomotive or car."}
                   </p>
                 )}
               </section>

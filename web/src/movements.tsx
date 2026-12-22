@@ -1,3 +1,4 @@
+import { Button, RefreshButton, PageHeading } from "./ui";
 import { useEffect, useState } from "react";
 import type { Equipment } from "./main";
 import { label, locationName, type Layout } from "./layout";
@@ -66,7 +67,7 @@ function Journal({ filter }: { filter: string }) {
         <p>Loading history…</p>
       ) : (
         more && (
-          <button onClick={load}>{error ? "Retry" : "Older movements"}</button>
+          <Button onClick={load}>{error ? "Retry" : "Older movements"}</Button>
         )
       )}
     </>
@@ -132,11 +133,10 @@ export function Movements({
   }
   return (
     <>
-      <h1>Movements</h1>
-      <p>
-        Record where you placed equipment. Manual entries do not indicate live
-        track occupancy or control trains.
-      </p>
+      <PageHeading
+        title="Movements"
+        description="Record where you placed equipment. Manual entries do not indicate live track occupancy or control trains."
+      />
       <div className="panels movements">
         <section>
           <h2>Record a move</h2>
@@ -145,7 +145,7 @@ export function Movements({
           ) : !layout.locations.length ? (
             <>
               <p>Define a location before recording your first move.</p>
-              <button onClick={showLayout}>Open track layout</button>
+              <Button onClick={showLayout}>Open track layout</Button>
             </>
           ) : (
             <form className="stack" onSubmit={record}>
@@ -218,7 +218,13 @@ export function Movements({
                   placeholder="Optional switching or correction details"
                 />
               </label>
-              <button disabled={!!train || !pos || busy}>Record move</button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!!train || !pos || busy}
+              >
+                Record move
+              </Button>
             </form>
           )}
           {saved && <p role="status">{saved}</p>}
@@ -237,18 +243,15 @@ export function Movements({
                 {item && <option value="selected">{label(item)}</option>}
               </select>
             </label>
-            <button
+            <RefreshButton
               disabled={busy}
-              className="cancel"
               onClick={() => {
                 void refresh();
                 setVersion((v) => v + 1);
                 setError("");
                 setSaved("");
               }}
-            >
-              Refresh
-            </button>
+            />
           </div>
           <Journal key={filter + "-" + version} filter={filter} />
         </section>

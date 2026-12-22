@@ -87,14 +87,6 @@
 .item .actions {
   flex-shrink: 0;
 }
-.actions .primary {
-  background: #ef9144;
-  height: 46px;
-  padding: 0 18px;
-}
-.actions .primary:hover {
-  background: #ffab63;
-}
 #layoutError p {
   margin-bottom: 16px;
 }

@@ -1,3 +1,4 @@
+import { Button, PageHeading } from "./ui";
 import { useState } from "react";
 import { request } from "./request";
 import type { Equipment } from "./main";
@@ -185,7 +186,7 @@ export function LayoutEditor({
     const isPlace = "x" in l;
     return (
       <div className="actions">
-        <button
+        <Button
           disabled={busy}
           aria-label={"Edit " + name}
           onClick={() => {
@@ -199,10 +200,10 @@ export function LayoutEditor({
           }}
         >
           <Pencil size={16} />
-        </button>
-        <button
+        </Button>
+        <Button
           disabled={busy}
-          className="delete"
+          variant="danger"
           aria-label={"Delete " + name}
           onClick={() => {
             if (
@@ -214,13 +215,13 @@ export function LayoutEditor({
           }}
         >
           <Trash2 size={16} />
-        </button>
+        </Button>
       </div>
     );
   }
   return (
     <>
-      <h1>Track layout</h1>
+      <PageHeading title="Track layout" />
       <section className="list">
         <div className="tools">
           <h2>Track schematic</h2>
@@ -293,13 +294,11 @@ export function LayoutEditor({
               ))}
             </div>
             <div className="actions">
-              <button className="primary" disabled={busy}>
+              <Button type="submit" variant="primary" disabled={busy}>
                 {place ? "Save location" : "Add location"}
-              </button>
+              </Button>
               {place && (
-                <button type="button" onClick={() => setPlace(undefined)}>
-                  Cancel
-                </button>
+                <Button onClick={() => setPlace(undefined)}>Cancel</Button>
               )}
             </div>
           </form>
@@ -372,13 +371,11 @@ export function LayoutEditor({
                 </label>
               ))}
               <div className="actions">
-                <button className="primary" disabled={busy}>
+                <Button type="submit" variant="primary" disabled={busy}>
                   {track ? "Save track" : "Add track"}
-                </button>
+                </Button>
                 {track && (
-                  <button type="button" onClick={() => setTrack(undefined)}>
-                    Cancel
-                  </button>
+                  <Button onClick={() => setTrack(undefined)}>Cancel</Button>
                 )}
               </div>
             </form>

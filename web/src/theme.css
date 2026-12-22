@@ -173,3 +173,91 @@ button:disabled {
     top: 76px;
   }
 }
+
+.pageHeading h1,
+.shell .pageHeading p {
+  margin: 0;
+}
+.shell .pageHeading p {
+  margin-top: 6px;
+  max-width: 76ch;
+}
+button.control[hidden] {
+  display: none;
+}
+button.control {
+  @apply inline-flex min-h-10 h-auto items-center justify-center gap-2 rounded-sm px-3 py-2 text-sm font-semibold;
+  border: 1px solid transparent;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.control svg {
+  flex-shrink: 0;
+}
+.control.primary {
+  @apply bg-signal text-rail;
+  border-color: #db8a36;
+}
+.control.primary:hover:enabled {
+  background: #ffbd79;
+}
+.control.secondary {
+  @apply bg-white border-slate-300 text-rail;
+}
+.control.secondary:hover:enabled {
+  background: #edf3f2;
+  border-color: #719491;
+}
+.control.danger {
+  color: #a12e24;
+  background: none;
+}
+.control.danger:hover:enabled {
+  background: #fbe9e6;
+  border-color: #e3b2aa;
+}
+.actions .control[aria-label] {
+  padding: 0;
+  min-width: 38px;
+}
+.actions .control.secondary[aria-label] {
+  background: transparent;
+  border-color: transparent;
+}
+.clockFace .control.secondary {
+  background: #ffffff0a;
+  color: white;
+  border-color: #ffffff66;
+}
+.clockFace .control.secondary:hover:enabled {
+  background: #ffffff20;
+}
+.rosterTools {
+  padding: 14px 18px;
+  justify-content: flex-start;
+}
+.rosterTools select {
+  width: auto;
+  margin: 0 0 0 auto;
+  height: 40px;
+  font-size: 14px;
+  max-width: 100%;
+}
+.rosterTools .search {
+  flex: 0 1 270px;
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .rosterTools {
+    padding: 12px;
+  }
+  .rosterTools .search {
+    flex-basis: 100%;
+  }
+  .rosterTools select {
+    font-size: 16px;
+  }
+  .entry .actions .control {
+    flex: 1;
+  }
+}

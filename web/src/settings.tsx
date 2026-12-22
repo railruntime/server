@@ -1,3 +1,4 @@
+import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect } from "react";
 import { Economy } from "./economy";
 import type { Board } from "./freight";
@@ -44,7 +45,7 @@ function Planning() {
       <h2>Freight planning</h2>
       {error && (
         <div role="alert">
-          {error} <button onClick={() => void load()}>Refresh</button>
+          {error} <RefreshButton onClick={() => void load()} />
         </div>
       )}
       {auto === undefined ? (
@@ -108,8 +109,10 @@ export function Settings({
   }
   return (
     <>
-      <h1>Settings</h1>
-      <p>These preferences apply to everyone using this railroad.</p>
+      <PageHeading
+        title="Settings"
+        description="These preferences apply to everyone using this railroad."
+      />
       <section>
         <h2>Railroad defaults</h2>
         <form
@@ -136,18 +139,14 @@ export function Settings({
                 ["unloadMinutes", "Unloading"],
               ] as const
             ).map(([key, title]) => (
-              <label key={key}>
-                {title} (min)
-                <input
-                  name={key}
-                  type="number"
-                  required
-                  min={key === "advanceMinutes" ? 1 : 0}
-                  max={525600}
-                  defaultValue={railroad[key]}
-                  disabled={busy}
-                />
-              </label>
+              <MinutesField
+                key={key}
+                label={title + " (min)"}
+                name={key}
+                allowZero={key !== "advanceMinutes"}
+                defaultValue={railroad[key]}
+                disabled={busy}
+              />
             ))}
           </div>
           <div className="meta">
@@ -156,7 +155,9 @@ export function Settings({
           </div>
           {error && <p role="alert">{error}</p>}
           {done && <p role="status">Railroad defaults saved.</p>}
-          <button disabled={busy}>Save defaults</button>
+          <Button type="submit" variant="primary" disabled={busy}>
+            Save defaults
+          </Button>
         </form>
       </section>
       <Planning />

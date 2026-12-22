@@ -117,14 +117,11 @@ select {
   font-weight: 400;
 }
 button {
-  background: #ef9144;
+  background: transparent;
   border: 0;
   cursor: pointer;
   font-weight: 650;
   justify-content: center;
-}
-button:hover {
-  background: #ffab63;
 }
 button:disabled {
   opacity: 0.6;
@@ -249,23 +246,9 @@ td + td {
   display: flex;
   gap: 4px;
 }
-.actions button,
-.cancel {
-  background: #f5f4ef;
-  color: #171c22;
-  height: 38px;
-  padding: 0 10px;
-}
-.actions button:hover,
-.cancel:hover {
-  background: #f4eee2;
-}
 .actions svg {
   margin: 0;
   color: inherit;
-}
-.cancel {
-  margin-top: 12px;
 }
 td:last-child {
   font: inherit;
@@ -284,18 +267,11 @@ td:last-child {
     display: none;
   }
 }
-.actions .delete {
-  color: #a02419;
-}
 .actions {
   flex-wrap: wrap;
 }
 .entry form {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.entry form button {
-  grid-column: 1/-1;
-  justify-self: start;
 }
 .details,
 .wide {
@@ -337,9 +313,6 @@ textarea {
   .entry form,
   .fields {
     grid-template-columns: 1fr;
-  }
-  .entry form button {
-    width: 100%;
   }
 }
 .photoEdit {

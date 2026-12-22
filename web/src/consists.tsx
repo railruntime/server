@@ -1,3 +1,4 @@
+import { Button, RefreshButton, PageHeading } from "./ui";
 import { useState } from "react";
 import { ArrowUp, ArrowDown, X } from "lucide-react";
 import type { Equipment } from "./main";
@@ -66,11 +67,10 @@ export function Consists({ layout, equipment, refresh }: Props) {
   }
   return (
     <>
-      <h1>Consists</h1>
-      <p>
-        Group equipment in order from front to rear. A move records the same
-        location for every member without sending commands to trains.
-      </p>
+      <PageHeading
+        title="Consists"
+        description="Group equipment in order from front to rear. A move records the same location for every member without sending commands to trains."
+      />
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       {draft ? (
@@ -146,68 +146,64 @@ export function Consists({ layout, equipment, refresh }: Props) {
                     </div>
                   </div>
                   <div className="actions">
-                    <button
-                      type="button"
+                    <Button
                       aria-label={"Move " + describe(id) + " forward"}
                       disabled={i === 0}
                       onClick={() => reorder(i, -1)}
                     >
                       <ArrowUp size={16} />
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
                       aria-label={"Move " + describe(id) + " back"}
                       disabled={i === draft.members.length - 1}
                       onClick={() => reorder(i, 1)}
                     >
                       <ArrowDown size={16} />
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
                       aria-label={"Detach " + describe(id)}
                       onClick={() => reorder(i, 0)}
                     >
                       <X size={16} />
-                    </button>
+                    </Button>
                   </div>
                 </li>
               ))}
             </ol>
             <div className="actions">
-              <button
-                className="primary"
+              <Button
+                type="submit"
+                variant="primary"
                 disabled={busy || !draft.members.length}
               >
                 Save consist
-              </button>
-              <button disabled={busy} type="button" onClick={() => edit()}>
+              </Button>
+              <Button disabled={busy} onClick={() => edit()}>
                 Cancel
-              </button>
+              </Button>
             </div>
           </form>
         </section>
       ) : (
         <>
           <div className="actions trainTools">
-            <button
-              className="primary"
+            <Button
+              variant="primary"
               disabled={busy || !available.length}
               onClick={() =>
                 edit({ id: "", members: [], name: "", revision: 0 })
               }
             >
               New consist
-            </button>
-            <button
+            </Button>
+            <RefreshButton
               disabled={busy}
               onClick={() => {
                 setError("");
                 setMessage("");
                 void refresh();
               }}
-            >
-              Refresh
-            </button>
+            />
           </div>
           {!available.length && (
             <p>
@@ -223,12 +219,12 @@ export function Consists({ layout, equipment, refresh }: Props) {
                 <div className="tools">
                   <h2>{train.name}</h2>
                   <div className="actions">
-                    <button disabled={busy} onClick={() => edit(train)}>
+                    <Button disabled={busy} onClick={() => edit(train)}>
                       Edit consist
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       disabled={busy}
-                      className="delete"
+                      variant="danger"
                       onClick={() => {
                         if (
                           confirm(
@@ -246,7 +242,7 @@ export function Consists({ layout, equipment, refresh }: Props) {
                       }}
                     >
                       Disband
-                    </button>
+                    </Button>
                   </div>
                 </div>
                 <div className="meta">
@@ -313,7 +309,9 @@ export function Consists({ layout, equipment, refresh }: Props) {
                         placeholder="Optional"
                       />
                     </label>
-                    <button disabled={busy}>Record consist move</button>
+                    <Button type="submit" variant="primary" disabled={busy}>
+                      Record consist move
+                    </Button>
                   </form>
                 ) : (
                   <p>Add a location in Track layout to record a move.</p>

@@ -6,6 +6,8 @@ After setup, the root address opens **Overview**. Use the sidebar on desktop or 
 
 The browser reads the existing roster, layout, economy, freight and movement endpoints every ten seconds while Overview is visible. These reads can reflect slightly different moments. If a refresh fails, the previous snapshot stays visible with a warning. Select **Refresh** to retry.
 
+In **Roster**, select **Add equipment**, enter the type and road number, then choose **Save equipment**. Combine the equipment type filter with text search to narrow the list. **Clear filters** restores the full roster. Saving an entry clears both filters. Canceling preserves them.
+
 Expand **Equipment details & photo** to add optional reporting marks, manufacturers, locomotive classes or car subtypes, and notes. Search covers these fields. Existing records start with empty details.
 
 Attach one JPEG or PNG per item (5 MiB and 16 megapixels maximum). Select a thumbnail to see the full image. Edit to replace or remove it. PostgreSQL stores the original file including its metadata. Deleting the equipment also removes its photo.
