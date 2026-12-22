@@ -1,4 +1,4 @@
-import { TestTrainControls } from "./testTrain";
+import { LaunchTrain, RunningTrains } from "./testTrain";
 import { useState, useRef, useLayoutEffect } from "react";
 import { Maximize2, X, Scan, Minus, Plus } from "lucide-react";
 import { colors, useDetection } from "./blocks";
@@ -158,13 +158,12 @@ export function BoardMap({
       ? plan?.revision
       : undefined,
   );
-  const cab = monitor.train?.cab;
-  const loco = equipment.find((e) => e.id === cab);
-  const cabName = cab
-    ? loco
+  function cabName(cab: string) {
+    const loco = equipment.find((e) => e.id === cab);
+    return loco
       ? label(loco)
-      : (layout.consists.find((c) => "consist:" + c.id === cab)?.name ?? "Cab")
-    : undefined;
+      : (layout.consists.find((c) => "consist:" + c.id === cab)?.name ?? "Cab");
+  }
   const [routeName, setRoute] = useState("");
   const route = dispatch
     ? d?.routes?.find((r) => r.name === routeName)
@@ -183,6 +182,11 @@ export function BoardMap({
       ([key, value]) => monitor.positions?.[key] === value,
     );
   const [picked, pick] = useState("");
+  function focusRoute(next: string) {
+    setRoute(next);
+    const first = Object.keys(monitor.routes?.[next] ?? {})[0];
+    if (first) pick(first);
+  }
   const turnout =
     d?.turnouts?.find((t) => t.name === picked) ?? d?.turnouts?.[0];
   const name = turnout?.name ?? "";
@@ -199,7 +203,7 @@ export function BoardMap({
             <select
               aria-label="Simulated route"
               value={route?.name ?? ""}
-              onChange={(e) => setRoute(e.target.value)}
+              onChange={(e) => focusRoute(e.target.value)}
             >
               <option value="">Choose a route</option>
               {d.routes.map((r) => (
@@ -286,8 +290,7 @@ export function BoardMap({
         </div>
       )}
       {dispatch && d && (
-        <TestTrainControls
-          cabName={cabName}
+        <LaunchTrain
           monitor={monitor}
           route={route}
           drawing={d}
@@ -418,7 +421,7 @@ export function BoardMap({
                 viewBox={[-1, -1, d.width + 2, d.height + 2].join(" ")}
               >
                 <PlanScene
-                  train={monitor.train}
+                  trains={monitor.trains}
                   livePositions={monitor.positions ?? null}
                   chooseTurnout={dispatch ? pick : undefined}
                   activeTurnout={dispatch ? name : undefined}
@@ -442,6 +445,16 @@ export function BoardMap({
             ))}
         </div>
       </div>
+      {dispatch && d && (
+        <RunningTrains
+          cabName={cabName}
+          choose={focusRoute}
+          monitor={monitor}
+          route={route}
+          drawing={d}
+          operate={dispatch === "operate"}
+        />
+      )}
     </>
   );
 }

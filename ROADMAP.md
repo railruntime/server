@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Run multiple engineers and test trains on independent routes with shared Dispatcher monitoring.
 - [x] Place a simulated locomotive or consist on a locked route and drive it from Throttle or Cab Mode.
 - [x] Run a finite-length test train on a locked route to exercise simulated detection, signals and route release.
 - [x] Optionally release simulated routes after ordered or overlapping section occupancy and clearance.

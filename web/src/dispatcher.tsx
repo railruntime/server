@@ -152,7 +152,7 @@ export function Dispatcher({ identity, openOrder }: Props) {
       <div className="deskGrid">
         <section className="deskMap" ref={map}>
           <div className="deskHeading">
-            <h2>Recorded positions</h2>
+            <h2>Layout and trains</h2>
             <select
               aria-label="Filter by location"
               value={here}
@@ -206,8 +206,8 @@ export function Dispatcher({ identity, openOrder }: Props) {
             </div>
           )}
           <div className="deskNote">
-            Manual records only. Verify actual occupancy and clearance on the
-            railroad.
+            Pins show manual records. Trains and detectors are simulated. Verify
+            actual occupancy and clearance on the railroad.
           </div>
         </section>
         <div className="grid gap-3.5 min-w-0">

@@ -21,7 +21,8 @@ export function useCabRoute(
   const [choice, choose] = useState("");
   const [length, setLength] = useState("12");
   const [speed, setSpeed] = useState("12");
-  const active = monitor.train?.cab === id ? monitor.train : undefined;
+  const active = monitor.trains.find((t) => t.cab === id);
+  const occupiedRoutes = new Set(monitor.trains.map((t) => t.route));
   if (!mine && !active) return null;
   if (failed || monitor.warning)
     return (
@@ -32,12 +33,19 @@ export function useCabRoute(
   if (!layout || !plan || !d?.routes?.length) return null;
   const route =
     d.routes.find((r) => r.name === (active?.route ?? choice)) ??
-    d.routes.find((r) => monitor.interlocking?.[r.name]?.locked) ??
+    d.routes.find(
+      (r) =>
+        !occupiedRoutes.has(r.name) && monitor.interlocking?.[r.name]?.locked,
+    ) ??
+    d.routes.find(
+      (r) =>
+        !occupiedRoutes.has(r.name) && !monitor.interlocking?.[r.name]?.reason,
+    ) ??
     d.routes[0];
   const status = monitor.interlocking?.[route.name];
   const busy = !ready || monitor.busy || !status;
-  const blocked = monitor.train
-    ? "Another train is already on the plan."
+  const blocked = occupiedRoutes.has(route.name)
+    ? "Another train is already on this route."
     : !routeSequence(route, d.segments).length
       ? "Use a route with continuous detector coverage."
       : status?.reason ||
@@ -70,7 +78,11 @@ export function useCabRoute(
                 {d.routes.map((r) => (
                   <option key={r.name} value={r.name}>
                     {r.name}
-                    {monitor.interlocking?.[r.name]?.locked ? " · Locked" : ""}
+                    {occupiedRoutes.has(r.name)
+                      ? " · In use"
+                      : monitor.interlocking?.[r.name]?.locked
+                        ? " · Locked"
+                        : ""}
                   </option>
                 ))}
               </select>
@@ -126,7 +138,7 @@ export function useCabRoute(
                 Align and lock
               </Button>
             )}
-            {status?.locked && !monitor.train && (
+            {status?.locked && !occupiedRoutes.has(route.name) && (
               <Button
                 disabled={monitor.busy || !!status.reason}
                 onClick={() => monitor.setLock(route.name, true)}
@@ -152,7 +164,7 @@ export function useCabRoute(
           <PlanScene
             plan={plan}
             layout={layout}
-            train={monitor.train}
+            trains={monitor.trains}
             livePositions={monitor.positions ?? null}
             signalReadings={monitor.readings}
             blockLayer={{ readings: monitor.readings }}

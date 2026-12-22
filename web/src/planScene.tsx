@@ -13,7 +13,7 @@ import {
 
 export function PlanScene({
   plan,
-  train,
+  trains,
   route,
   aligned,
   livePositions,
@@ -35,7 +35,7 @@ export function PlanScene({
   editing = false,
 }: {
   plan: Plan;
-  train?: TrainState;
+  trains?: TrainState[];
   route?: NamedRoute;
   aligned?: boolean;
   livePositions?: Record<string, "normal" | "reverse"> | null;
@@ -227,7 +227,9 @@ export function PlanScene({
           </g>
         );
       })}
-      {train && <TrainLayer train={train} drawing={d} unit={unit} />}
+      {trains?.map((train) => (
+        <TrainLayer key={train.route} train={train} drawing={d} unit={unit} />
+      ))}
       {group?.map((port) => {
         const idx = Math.floor(port / 2);
         const point = divide(d.segments[idx], port % 2 ? 0.54 : 0.46)?.mid;

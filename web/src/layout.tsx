@@ -613,7 +613,7 @@ function Editor({
                   ? (monitor.positions ?? null)
                   : undefined
               }
-              train={tab === "Blocks" ? monitor.train : undefined}
+              trains={tab === "Blocks" ? monitor.trains : undefined}
               signalMode={tool === "signals"}
               signalReadings={monitor.readings}
               selected={selected}

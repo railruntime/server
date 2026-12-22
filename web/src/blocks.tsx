@@ -14,7 +14,7 @@ type Block = {
   uncovered: number;
 };
 type Detection = {
-  train?: TrainState;
+  trains: TrainState[];
   interlocking: Record<
     string,
     {
@@ -113,7 +113,7 @@ export function useDetection(revision?: number) {
   return {
     blocks,
     readings,
-    train: snapshot?.train,
+    trains: snapshot?.trains ?? [],
     place: (
       id: string,
       headers: Record<string, string>,
@@ -170,11 +170,11 @@ export function BlockPanel({
   change,
 }: Props) {
   const { segments } = drawing;
-  const trainRoute = drawing.routes?.find(
-    (r) => r.name === monitor.train?.route,
-  );
+  const activeRoutes = new Set(monitor.trains.map((t) => t.route));
   const controlled = new Set(
-    trainRoute?.entries.map((p) => segments[Math.floor(p / 2)].block),
+    drawing.routes
+      ?.filter((r) => activeRoutes.has(r.name))
+      .flatMap((r) => r.entries.map((p) => segments[Math.floor(p / 2)].block)),
   );
   const [name, rename] = useState("");
   const [section, detect] = useState("");
@@ -291,12 +291,12 @@ export function BlockPanel({
         </Button>
       </div>
       <h2>Simulated detection</h2>
-      {trainRoute && (
-        <p>
-          {monitor.train?.cab ? "Cab train" : "Test train"} on {trainRoute.name}{" "}
-          controls its block readings.
+      {monitor.trains.map((t) => (
+        <p key={t.route}>
+          {t.cab ? "Cab train" : "Test train"} on {t.route} controls its block
+          readings.
         </p>
-      )}
+      ))}
       <p>
         {revision === undefined
           ? "Save the plan to simulate readings."

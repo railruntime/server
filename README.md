@@ -25,7 +25,15 @@ The emergency stop stays at the top for operators. Scroll down for functions, ow
 3. Enter the total train length and the speed at 100% throttle in drawing inches per second. Choose **Place on track**. The first section becomes occupied. The same route controls and map are available in **Cab mode**.
 4. Drive with the normal speed controls. The map follows actual simulated speed including momentum. Stop before reversing. Backing up returns along the same path and disables automatic release for that run. The cab stops at the entrance when backing up, retaining occupancy. Forward travel stops when the rear clears the exit. Release a remaining lock when clear.
 
-Emergency stop, simulated link loss or loss of control stops the train in place. Reclaim the same cab to resume. To abandon the run, stop and use **Remove train** in Dispatcher. This leaves affected readings unknown. Signals remain advisory. The physical map supports one cab-driven or automatic test train at a time. Recorded equipment positions do not change.
+Emergency stop, simulated link loss or loss of control stops the train in place. Reclaim the same cab to resume. To abandon the run, stop and use **Remove train** in Dispatcher. This leaves affected readings unknown. Signals remain advisory. The map supports one cab-driven or automatic test train per independently locked route. Recorded equipment positions do not change.
+
+### Run multiple trains
+
+1. Prepare separate detected routes. Routes cannot share segments, blocks, turnouts or a conflict group while locked. Assign a shared conflict group to crossings that must exclude each other.
+2. Have each engineer take a different locomotive or consist in a separate visible Throttle or Cab Mode window. Choose an available route, lock it and place the train. A dispatcher can also launch automatic test trains on other locked routes.
+3. In **Dispatcher → Layout and trains**, select a train below the map to highlight its route and inspect its switches. The train icon matches its map color. Use the route name to distinguish trains when colors repeat. Each train has independent detector progress, stop state and route release.
+
+A stopped train still occupies its route. A locomotive already placed on the layout cannot be placed a second time, including through a consist. Remove a parked train before reassigning its locomotives. If a command conflicts with another change, check the refreshed state before retrying.
 
 ### Drive a consist
 
@@ -251,9 +259,9 @@ These readings cannot identify a train or prove it traversed the route.
 
 1. Use a saved named route with a detector section on every segment. Adjacent segments can share one detector. The path cannot return to a previous detector. In **Track layout → Blocks**, initialize the route blocks to clear.
 2. Open **Dispatcher**, select the route and choose **Align and lock**. Set the train length in inches and speed in inches per second. Choose **Run test train**.
-3. Watch the amber train in Dispatcher, Overview or Blocks. Its front occupies each section and its rear clears it. Signals respond to the resulting block states. The run follows the locked path regardless of signal aspect. Automatic routes release after the rear leaves. Manual routes stay locked.
+3. Watch the train in Dispatcher, Overview or Blocks. Its front occupies each section and its rear clears it. Signals respond to the resulting block states. The run follows the locked path regardless of signal aspect. Automatic routes release after the rear leaves. Manual routes stay locked.
 
-One test train can run at a time. Operators and admins can pause and resume it. Closing a browser leaves it running. Manual detector edits on its blocks are disabled during the run. **Remove train** changes its occupied sections to unknown and leaves the lock in place. Restore simulated readings in Blocks before manual release.
+Operators and admins can pause, resume or remove each test train from its own row below the map. Closing a browser leaves it running. Manual detector edits on its blocks are disabled during the run. **Remove train** changes its occupied sections to unknown and leaves the lock in place. Restore simulated readings in Blocks before manual release.
 
 The test train uses wall-clock time, independent of the economy clock, cab throttle and roster positions. Restarting the server discards the run.
 

@@ -20,77 +20,130 @@ export type TrainState = {
   paused: boolean;
 };
 
-export function TestTrainControls({
-  cabName,
-  monitor,
-  route,
-  drawing,
-  operate,
-}: {
-  cabName?: string;
+const colors = [
+  "#ffb321",
+  "#37d3e9",
+  "#f496d6",
+  "#b8d845",
+  "#ff8255",
+  "#bcabff",
+];
+export function trainColor(d: Drawing, route: string) {
+  const index = d.routes?.findIndex((r) => r.name === route) ?? 0;
+  return colors[Math.max(0, index) % colors.length];
+}
+
+type Controls = {
+  cabName: (id: string) => string;
+  choose: (name: string) => void;
   monitor: ReturnType<typeof useDetection>;
   route?: NamedRoute;
   drawing: Drawing;
   operate: boolean;
-}) {
+};
+export function RunningTrains(props: Controls) {
+  if (!props.monitor.trains.length) return null;
+  return (
+    <div
+      className="runningTrains"
+      role="region"
+      aria-label="Trains on the layout"
+    >
+      {props.monitor.trains.map((train) => (
+        <TrainRow key={train.route} {...props} train={train} />
+      ))}
+    </div>
+  );
+}
+function TrainRow({
+  train,
+  monitor,
+  drawing,
+  operate,
+  cabName,
+  choose,
+  route,
+}: Controls & { train: TrainState }) {
+  const percent = Math.min(
+    100,
+    Math.floor((100 * train.distance) / (train.total + train.length)),
+  );
+  return (
+    <div
+      className="switchBar testTrain"
+      role="group"
+      aria-label={"Train on " + train.route}
+    >
+      <button
+        type="button"
+        className="pickTrain"
+        aria-pressed={route?.name === train.route}
+        onClick={() => choose(train.route)}
+      >
+        <TrainFront size={18} fill={trainColor(drawing, train.route)} />
+        {train.cab ? cabName(train.cab) : "Test train"} · {train.route}
+      </button>
+      <span>
+        {train.paused
+          ? train.cab
+            ? "Stopped"
+            : "Paused"
+          : (train.reverse ? "Reverse " : "") +
+            Number(train.speed.toFixed(2)) +
+            " in/s"}{" "}
+        · {train.length} in · {percent}%
+      </span>
+      {operate && (
+        <>
+          {!train.cab && (
+            <Button
+              disabled={monitor.busy}
+              onClick={() =>
+                monitor.run(train.route, train.paused ? "resume" : "pause")
+              }
+            >
+              {train.paused ? <Play size={14} /> : <Pause size={14} />}
+              {train.paused ? "Resume" : "Pause"}
+            </Button>
+          )}
+          <Button
+            variant="danger"
+            disabled={monitor.busy || (!!train.cab && !train.paused)}
+            onClick={() => {
+              if (
+                confirm(
+                  "Remove the train on " +
+                    train.route +
+                    "? Its occupied sections will become unknown. Restore their readings in Blocks before releasing the route.",
+                )
+              )
+                void monitor.run(train.route, "remove");
+            }}
+          >
+            Remove train
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function LaunchTrain({
+  monitor,
+  route,
+  drawing,
+  operate,
+}: Omit<Controls, "cabName" | "choose">) {
   const [length, setLength] = useState("12");
   const [speed, setSpeed] = useState("6");
-  const train = monitor.train;
-  if (train) {
-    const percent = Math.min(
-      100,
-      Math.floor((100 * train.distance) / (train.total + train.length)),
-    );
-    return (
-      <div className="switchBar testTrain">
-        <TrainFront size={18} />
-        <strong>
-          {cabName ?? "Test train"} · {train.route}
-        </strong>
-        <span>
-          {train.paused
-            ? train.cab
-              ? "Stopped"
-              : "Paused"
-            : (train.reverse ? "Reverse " : "") +
-              Number(train.speed.toFixed(2)) +
-              " in/s"}{" "}
-          · {train.length} in · {percent}%
-        </span>
-        {operate && (
-          <>
-            {!train.cab && (
-              <Button
-                disabled={monitor.busy}
-                onClick={() =>
-                  monitor.run(train.route, train.paused ? "resume" : "pause")
-                }
-              >
-                {train.paused ? <Play size={14} /> : <Pause size={14} />}
-                {train.paused ? "Resume" : "Pause"}
-              </Button>
-            )}
-            <Button
-              variant="danger"
-              disabled={monitor.busy || (!!train.cab && !train.paused)}
-              onClick={() => {
-                if (
-                  confirm(
-                    "Remove the simulated train? Its occupied sections will become unknown. Restore their readings in Blocks before releasing the route.",
-                  )
-                )
-                  void monitor.run(train.route, "remove");
-              }}
-            >
-              Remove train
-            </Button>
-          </>
-        )}
-      </div>
-    );
-  }
   const status = route && monitor.interlocking?.[route.name];
-  if (!operate || !route || !status?.locked) return null;
+  if (
+    !operate ||
+    !route ||
+    !status?.locked ||
+    monitor.trains.some((t) => t.route === route.name)
+  )
+    return null;
   const invalid = !routeSequence(route, drawing.segments).length;
   const partial =
     status.progress && (status.progress.entered > 0 || status.progress.fault);
@@ -224,7 +277,7 @@ export function TrainLayer({
       <path
         d={path}
         pathLength={train.total}
-        stroke="#ffb321"
+        stroke={trainColor(drawing, train.route)}
         strokeLinecap="butt"
         strokeDasharray={bodies}
         strokeWidth={unit * 11}

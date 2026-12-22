@@ -478,7 +478,7 @@ paths:
         default: {$ref: '#/components/responses/Error'}
   /api/layout/train:
     put:
-      summary: Operate the single simulated test train as an operator or admin
+      summary: Operate a test train or remove a stopped cab train on the named route
       requestBody:
         required: true
         content:
@@ -1214,21 +1214,23 @@ components:
       enum: [unknown, clear, occupied]
     DetectionResponse:
       type: object
-      required: [revision, version, blocks, positions, routes, interlocking, lockedTurnouts]
+      required: [revision, version, blocks, positions, routes, interlocking, lockedTurnouts, trains]
       properties:
-        train:
-          type: object
-          description: Present during a test or cab run. Distances use drawing inches.
-          required: [route, speed, length, distance, total, paused]
-          properties:
-            route: {type: string}
-            cab: {type: string, description: Cab ID for throttle-driven movement only}
-            reverse: {type: boolean, default: false}
-            speed: {type: number, minimum: 0, maximum: 48}
-            length: {type: number, minimum: 1, maximum: 240}
-            distance: {type: number, description: Front distance from route entrance}
-            total: {type: number, description: Track length without the train length}
-            paused: {type: boolean}
+        trains:
+          type: array
+          description: Active trains in plan route order. One per locked route. Distances use drawing inches.
+          items:
+            type: object
+            required: [route, speed, length, distance, total, paused]
+            properties:
+              route: {type: string}
+              cab: {type: string, description: Cab ID for throttle-driven movement only}
+              reverse: {type: boolean, default: false}
+              speed: {type: number, minimum: 0, maximum: 48}
+              length: {type: number, minimum: 1, maximum: 240}
+              distance: {type: number, description: Front distance from route entrance}
+              total: {type: number, description: Track length without the train length}
+              paused: {type: boolean}
         lockedTurnouts:
           type: object
           description: Locking route name keyed by turnout name

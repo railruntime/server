@@ -258,7 +258,7 @@ body:has(.deskExpanded) {
   min-width: 0;
   max-width: 100%;
 }
-.switchBar button[aria-pressed="true"] {
+.switchBar .control[aria-pressed="true"] {
   background: #185d55;
   color: white;
   opacity: 1;
@@ -280,4 +280,37 @@ body:has(.deskExpanded) {
 .testTrain input {
   width: 5rem;
   min-width: 0;
+}
+.runningTrains {
+  max-height: min(28vh, 250px);
+  overflow: auto;
+}
+.runningTrains .testTrain {
+  background: #fafbf9;
+  padding-block: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.pickTrain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: #164c51;
+  font-weight: 700;
+  padding: 6px 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.runningTrains .testTrain:has(.pickTrain[aria-pressed="true"]) {
+  background: #eaf3ef;
+}
+.pickTrain svg {
+  flex-shrink: 0;
+}
+.pickTrain:hover,
+.pickTrain[aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
