@@ -71,7 +71,7 @@ For native operation install the PostgreSQL 19 client tools, set libpq variables
 
 ## Verification
 
-After building the UI, run `go test ./...` and `go vet ./...`. Set `TEST_DATABASE_URL` to a dedicated test database to enable the persistence test. It creates and drops an isolated schema and needs permission to create schemas. Without that variable the database test skips.
+Run `npm --prefix web test` for grid geometry checks. After building the UI, run `go test ./...` and `go vet ./...`. Set `TEST_DATABASE_URL` to a dedicated test database to enable the persistence test. It creates and drops an isolated schema and needs permission to create schemas. Without that variable the database test skips.
 
 On a disposable local PostgreSQL cluster with native client tools and permission to create databases, run `RAILRUNTIME_TEST_CLUSTER=yes scripts/test-backup`. It creates and removes its own test databases.
 
@@ -83,7 +83,14 @@ Licensing awaits founder approval.
 
 ## Define the layout
 
-Open **Track layout**. Add a yard, a siding and an industry. Choose a column and row for each. Select a location on the schematic to change its name, type or position. Connect two endpoints and give the track an optional name. Use distinct names for parallel tracks. Delete links and move any assigned equipment before removing a location.
+Open **Track layout**. Use the schematic or enter exact coordinates in the forms below it. Columns and rows run from 1 to 100.
+
+1. Choose **Place**, click or tap an empty cell, then enter the name and type. Select **Add location**. Repeat for a second location.
+2. Choose **Connect** and select two different locations. Review the highlighted track and endpoints. Select **Add track** to save. Track names are optional. Use distinct names for parallel tracks.
+3. In **Select**, drag a location onto a free cell. Connected lines follow the preview. Adjust the coordinates if needed, then choose **Save location** or **Cancel**. Moving a location on the drawing never records an equipment move.
+4. Drag the background to pan. Use **−** and **+** to zoom, the percentage to return to actual size and **Fit** to bring the layout into view. Press Escape while working in the schematic to leave the current tool. View settings are temporary.
+
+For keyboard operation, use the location and endpoint forms or focus a location and press Enter. Delete links and move any assigned equipment before removing a location.
 
 This is a logical diagram. Crossing lines connect only at shared endpoints. The grid does not model distance, turnout state or safe routing.
 

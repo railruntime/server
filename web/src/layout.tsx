@@ -1,11 +1,18 @@
+import { Planner } from "./schematic";
 import { Button, PageHeading } from "./ui";
 import { useState } from "react";
 import { request } from "./request";
 import type { Equipment } from "./main";
 import { Pencil, Trash2 } from "lucide-react";
 
-type Place = { id: string; name: string; kind: string; x: number; y: number };
-type Track = { id: string; name: string; a: string; b: string };
+export type Place = {
+  id: string;
+  name: string;
+  kind: string;
+  x: number;
+  y: number;
+};
+export type Track = { id: string; name: string; a: string; b: string };
 export type Consist = {
   id: string;
   name: string;
@@ -50,93 +57,13 @@ const kinds = [
   "Other",
 ];
 
-export function Diagram({
-  layout,
-  select,
-}: {
-  layout: Layout;
-  select: (place: Place) => void;
-}) {
-  const { locations, tracks } = layout;
-  const width = Math.max(...locations.map((l) => l.x)) * 182;
-  const height = Math.max(...locations.map((l) => l.y)) * 106;
-  const centers = new Map(
-    locations.map((l) => [l.id, { x: l.x * 182 - 91, y: l.y * 106 - 53 }]),
-  );
-  const pairs = new Map<string, number>();
-  return (
-    <div className="mapWindow" tabIndex={0} aria-label="Track schematic">
-      <div className="mapGrid" style={{ width, height }}>
-        <svg width={width} height={height} aria-hidden="true">
-          {tracks.map((t) => {
-            const [first, last] = [t.a, t.b].sort();
-            const a = centers.get(first)!,
-              b = centers.get(last)!;
-            const key = first + last;
-            const index = pairs.get(key) ?? 0;
-            pairs.set(key, index + 1);
-            const offset = (index % 2 ? 1 : -1) * Math.ceil(index / 2) * 60;
-            const distance = Math.hypot(b.x - a.x, b.y - a.y);
-            const cx = (a.x + b.x) / 2 + (offset * (a.y - b.y)) / distance;
-            const cy = (a.y + b.y) / 2 + (offset * (b.x - a.x)) / distance;
-            const d =
-              "M" +
-              a.x +
-              " " +
-              a.y +
-              " Q" +
-              cx +
-              " " +
-              cy +
-              " " +
-              b.x +
-              " " +
-              b.y;
-            return (
-              <g key={t.id}>
-                <title>{t.name}</title>
-                <path
-                  d={d}
-                  stroke="#a4adb0"
-                  strokeWidth="12"
-                  strokeDasharray="2 7"
-                />
-                <path d={d} stroke="#384452" strokeWidth="7" />
-                <path d={d} stroke="#f9f8f4" strokeWidth="3" />
-              </g>
-            );
-          })}
-        </svg>
-        {locations.map((l) => {
-          const c = centers.get(l.id)!;
-          const count = layout.positions.filter(
-            (p) => p.locationId === l.id,
-          ).length;
-          return (
-            <button
-              type="button"
-              key={l.id}
-              className="node"
-              style={{ left: c.x, top: c.y }}
-              title={l.name}
-              onClick={() => select(l)}
-            >
-              <strong>{l.name}</strong>
-              <span>
-                {l.kind} · {count} listed
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 function freeCell(locations: Place[]) {
   const used = new Set(locations.map((l) => l.x + "," + l.y));
   for (let y = 1; y <= 100; y++)
     for (let x = 1; x <= 5; x++) if (!used.has(x + "," + y)) return { x, y };
-  return { x: 6, y: 1 };
+  for (let y = 1; y <= 100; y++)
+    for (let x = 6; x <= 100; x++) if (!used.has(x + "," + y)) return { x, y };
+  return { x: 1, y: 1 };
 }
 export function LayoutEditor({
   layout,
@@ -149,16 +76,34 @@ export function LayoutEditor({
 }) {
   const { locations, tracks } = layout;
   const [place, setPlace] = useState<Place>();
+  const [coordinates, setCoordinates] = useState({ x: "", y: "" });
   const [track, setTrack] = useState<Track>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const cell = freeCell(locations);
-  function editPlace(l?: Place) {
-    setPlace(l);
+  function changeCoordinate(key: "x" | "y", value: string) {
+    if (!place) return;
+    const next = { ...coordinates, [key]: value };
+    setCoordinates(next);
+    const x = Number(next.x),
+      y = Number(next.y);
+    if ([x, y].every((n) => Number.isInteger(n) && n >= 1 && n <= 100))
+      setPlace({ ...place, x, y });
+  }
+  function editTrack(t: Track) {
+    setTrack(t);
     setError("");
-    document
-      .getElementById("locationForm")
-      ?.scrollIntoView({ block: "center" });
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLInputElement>("#trackForm input")?.focus(),
+    );
+  }
+  function editPlace(l: Place) {
+    setPlace(l);
+    setCoordinates({ x: String(l.x), y: String(l.y) });
+    setError("");
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLInputElement>("#locationForm input")?.focus(),
+    );
   }
   async function save(resource: string, id: string | undefined, body?: object) {
     if (busy) return;
@@ -170,8 +115,10 @@ export function LayoutEditor({
         body ?? {},
         body ? (id ? "PUT" : "POST") : "DELETE",
       );
-      if (resource === "locations") setPlace(undefined);
-      else setTrack(undefined);
+      if (resource === "locations") {
+        setPlace(undefined);
+        if (!body && (track?.a === id || track?.b === id)) setTrack(undefined);
+      } else setTrack(undefined);
       await refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -191,12 +138,7 @@ export function LayoutEditor({
           aria-label={"Edit " + name}
           onClick={() => {
             if (isPlace) editPlace(l);
-            else {
-              setTrack(l);
-              document
-                .getElementById("trackForm")
-                ?.scrollIntoView({ block: "center" });
-            }
+            else editTrack(l);
           }}
         >
           <Pencil size={16} />
@@ -222,34 +164,21 @@ export function LayoutEditor({
   return (
     <>
       <PageHeading title="Track layout" />
-      <section className="list">
-        <div className="tools">
-          <h2>Track schematic</h2>
-          <small>
-            {locations.length}{" "}
-            {locations.length === 1 ? "location" : "locations"} ·{" "}
-            {tracks.length} {tracks.length === 1 ? "track" : "tracks"}
-          </small>
-        </div>
-        {locations.length ? (
-          <Diagram layout={layout} select={editPlace} />
-        ) : (
-          <p className="empty">
-            Start with a yard and an industry, then connect them with a track.
-          </p>
-        )}
-        <p className="caption">
-          Select a location to edit its grid position. Counts reflect manual
-          records only. Lines connect at shared endpoints.
-        </p>
-      </section>
+      <Planner
+        layout={layout}
+        place={place}
+        track={track}
+        busy={busy}
+        onPlace={editPlace}
+        onTrack={editTrack}
+      />
       <div id="layoutError">{error && <p role="alert">{error}</p>}</div>
       <div className="panels">
         <section id="locationForm">
-          <h2>{place ? "Edit location" : "Add location"}</h2>
+          <h2>{place?.id ? "Edit location" : "Add location"}</h2>
           <form
             className="stack"
-            key={place?.id ?? locations.length}
+            key={place?.id ?? "new-" + locations.length}
             onSubmit={(e) => {
               e.preventDefault();
               const f = Object.fromEntries(new FormData(e.currentTarget));
@@ -288,17 +217,21 @@ export function LayoutEditor({
                     max="100"
                     name={k}
                     required
-                    defaultValue={(place ?? cell)[k]}
+                    value={place ? coordinates[k] : undefined}
+                    defaultValue={place ? undefined : cell[k]}
+                    onChange={(e) => changeCoordinate(k, e.target.value)}
                   />
                 </label>
               ))}
             </div>
             <div className="actions">
               <Button type="submit" variant="primary" disabled={busy}>
-                {place ? "Save location" : "Add location"}
+                {place?.id ? "Save location" : "Add location"}
               </Button>
               {place && (
-                <Button onClick={() => setPlace(undefined)}>Cancel</Button>
+                <Button disabled={busy} onClick={() => setPlace(undefined)}>
+                  Cancel
+                </Button>
               )}
             </div>
           </form>
@@ -333,13 +266,13 @@ export function LayoutEditor({
           ))}
         </section>
         <section id="trackForm">
-          <h2>{track ? "Edit track" : "Connect locations"}</h2>
+          <h2>{track?.id ? "Edit track" : "Connect locations"}</h2>
           {locations.length < 2 ? (
             <p>Add two locations to define your first connection.</p>
           ) : (
             <form
               className="stack"
-              key={track?.id ?? tracks.length}
+              key={track?.id ?? "new-" + tracks.length}
               onSubmit={(e) => {
                 e.preventDefault();
                 void save(
@@ -361,7 +294,14 @@ export function LayoutEditor({
               {(["a", "b"] as const).map((k, i) => (
                 <label key={k}>
                   Endpoint {k.toUpperCase()}
-                  <select name={k} defaultValue={track?.[k] ?? locations[i].id}>
+                  <select
+                    name={k}
+                    value={track?.[k]}
+                    defaultValue={track ? undefined : locations[i].id}
+                    onChange={(e) => {
+                      if (track) setTrack({ ...track, [k]: e.target.value });
+                    }}
+                  >
                     {locations.map((l) => (
                       <option key={l.id} value={l.id}>
                         {l.name}
@@ -372,10 +312,12 @@ export function LayoutEditor({
               ))}
               <div className="actions">
                 <Button type="submit" variant="primary" disabled={busy}>
-                  {track ? "Save track" : "Add track"}
+                  {track?.id ? "Save track" : "Add track"}
                 </Button>
                 {track && (
-                  <Button onClick={() => setTrack(undefined)}>Cancel</Button>
+                  <Button disabled={busy} onClick={() => setTrack(undefined)}>
+                    Cancel
+                  </Button>
                 )}
               </div>
             </form>

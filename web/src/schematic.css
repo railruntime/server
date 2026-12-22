@@ -1,0 +1,105 @@
+.plannerBar,
+.plannerFoot,
+.plannerBar [role="group"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.plannerBar,
+.plannerFoot {
+  justify-content: space-between;
+  padding: 12px 16px;
+  gap: 10px;
+}
+.plannerBar button.control {
+  padding: 7px 10px;
+  gap: 6px;
+}
+.plannerBar .control[aria-pressed="true"] {
+  background: var(--color-rail);
+  color: white;
+  border-color: var(--color-rail);
+}
+.plannerBar .control[aria-pressed="true"]:hover:enabled {
+  background: #355159;
+}
+.plannerBar [aria-label="Reset zoom"] {
+  min-width: 62px;
+  font-variant-numeric: tabular-nums;
+}
+.plannerHint {
+  font-size: 14px;
+  color: #364d54;
+  padding: 0 16px 12px;
+}
+.plannerFoot {
+  color: #465b62;
+  font-size: 13px;
+}
+.plot {
+  overflow: auto;
+  height: clamp(286px, 42vh, 530px);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  border-block: 1px solid #c6d1cc;
+  background: #eef2ed;
+}
+.plot:focus-visible {
+  outline-offset: -3px;
+}
+.plot[data-tool="Place"] {
+  cursor: crosshair;
+}
+.plot:active {
+  cursor: grabbing;
+}
+.paper {
+  overflow: clip;
+  background-image:
+    linear-gradient(to right, #c9d4d0 1px, transparent 1px),
+    linear-gradient(to bottom, #c9d4d0 1px, transparent 1px);
+}
+.plot .node[data-selected] {
+  outline: 4px solid #ec8a2e;
+  outline-offset: 3px;
+}
+.plot .node:focus-visible {
+  outline: 4px solid #087589;
+  outline-offset: 3px;
+}
+.plot[data-tool="Select"] .node {
+  cursor: move;
+}
+.plot .selectedLine path:last-child {
+  stroke: #ffac57;
+}
+.cellMark {
+  position: absolute;
+  pointer-events: none;
+  border: 2px dashed #277069;
+  background: #27706912;
+  padding: 4px;
+  color: #104c46;
+  font: 600 13px monospace;
+}
+.cellMark[data-blocked] {
+  border-color: #aa3827;
+  background: #aa38271a;
+  color: #aa3827;
+}
+@media (max-width: 480px) {
+  .plannerBar,
+  .plannerFoot {
+    padding: 10px;
+  }
+  .plannerBar button.control {
+    padding: 6px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .plannerHint {
+    padding: 0 10px 10px;
+  }
+}

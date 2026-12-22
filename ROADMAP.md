@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Place, reposition and connect locations on a zoomable, pannable schematic with explicit saves.
 - [x] Share page headings and action controls across the nine screens and combine roster type filtering with search.
 - [x] Group the nine screens in persistent desktop navigation and a mobile menu with bookmarkable routes.
 - [x] Back up the local database and recover into a separate copy with the clock paused.
@@ -44,5 +45,7 @@ In Roster, filter for Hopper and search for 2026. Verify the empty result, then 
 Expect the same railroad with exactly two entries, each retaining its original identity and details. Verify IDs in a persistence test. No RFID tags or connected devices should be needed.
 
 After trying the demo, choose the next improvement from operator feedback. See the [ecosystem roadmap](https://github.com/railruntime/architecture/blob/main/ROADMAP.md) for possibilities.
+
+Place two locations with the pointer, connect them and reload. Check that dragging onto an occupied cell leaves both locations unchanged. Drag to a free cell, cancel and reload. Repeat with Save location and verify the new position, both endpoints and an unchanged movement journal. Check Fit and touch selection at phone width.
 
 For a manual operating session, create North Yard and Coal Mine and connect them with a track. Record hopper 0204 at North Yard, then at Coal Mine. Refresh and check its location, the schematic counts and both history entries. Mark the position unknown and verify that the previous entries remain visible.

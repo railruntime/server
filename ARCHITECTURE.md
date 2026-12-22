@@ -61,6 +61,8 @@ The equipment write accepts an optional base64 image and saves it in the same st
 
 The single railroad has a graph of locations and undirected track links. Grid coordinates control the drawing only. A named parallel track can share endpoints. Crossings have no connectivity unless they share a location. Locations with links or assigned equipment cannot be deleted.
 
+Overview and Track layout share the same SVG track and location renderer. The editor translates the pointer position, scroll offset and zoom into one-based grid coordinates. Selection, drag previews and pending links stay in React until the operator submits the corresponding form. Existing location and track endpoints enforce constraints in PostgreSQL. The viewport is local to the screen and requires no API or schema change.
+
 Each manual move locks the equipment row, checks its position revision, increments it and appends an observation in one PostgreSQL transaction. The empty location ID means unknown. The log keeps a snapshot of equipment and location names even after deletion. Corrections are new observations. Manual transfers can cross disconnected tracks. Neither the layout nor the journal proves occupancy, grants routes or sends hardware commands.
 
 ## Consists
