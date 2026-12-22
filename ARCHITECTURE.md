@@ -99,6 +99,8 @@ Command revisions stay stable during a ramp. A separate increasing frame counter
 
 A visible driver renews every two seconds. A six-second wall-clock lease expires independently of the economy clock. The server checks deadlines and session revocation on access and every 200 ms. Loss clears speed, functions and ownership. A latched emergency survives release and link restoration within this process. WebSocket notifications prompt fresh reads. Observers also refresh every five seconds. No commands are replayed on reconnect.
 
+Cab Mode is a modal view within the existing throttle component. Selection, controller ID, lease renewal, draft target and command handling stay in the parent. The browser can decline native fullscreen without disabling the viewport-sized dialog. The dial displays server snapshots and never runs a separate speed simulation.
+
 ## Simulated consist control
 
 The consist record keeps facing and trim keyed by equipment UUID. Unspecified members face front with zero trim. The throttle reads ordered locomotive members from PostgreSQL, skipping cars. It checks availability and claims every member under the simulator mutex. Each member points to the group cab while claimed. Individual reads project the group state, and individual drive commands are rejected. Emergency stop from a member reaches the group without a database lookup. Group functions use only the first locomotive's profile.

@@ -12,6 +12,12 @@ Overview reads separate endpoints that can reflect slightly different moments. I
 
 Open **Operations → Throttle** and choose an in-service locomotive. This is a software simulator. It never drives hardware, consumes inventory or moves roster markers. Viewers can watch. Operators and administrators can take control, apply a target speed or step by five percentage points, change direction at zero, switch lights and bell, and sound a one-second whistle. Under **Simulator settings**, you can also simulate a link failure.
 
+### Cab mode
+
+Choose a locomotive or consist, then select **Cab mode**. The cab fills the window and requests browser fullscreen when supported. The orange arc shows simulated speed on a 0–100% scale. The white triangle marks the current target. Drag the slider and select **Apply** to change the target, or use **−5** and **+5** for immediate steps. The speed limit still applies.
+
+The emergency stop stays at the top for operators. Scroll down for functions, ownership and consist details. Use **Exit cab** (the inward arrows on narrow screens) or Escape to return to the standard throttle. Switching views keeps the same controller and speed. To hand off, stop and select **Release control**. Hiding the tab still lets the control lease expire.
+
 ### Drive a consist
 
 1. In **Consists**, add locomotives in front-to-rear order. Cars may be anywhere in the list. Choose **Front** or **Rear** for each locomotive and enter a speed trim from −20% to +20%. Save the consist.

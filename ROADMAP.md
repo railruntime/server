@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Operate a locomotive or consist in full-screen Cab Mode with a speed dial, touch controls and a pinned emergency stop.
 - [x] Drive a saved consist with one control lease, per-engine facing and speed trim, and synchronized member displays.
 - [x] Tune speed limits, acceleration and braking per locomotive and observe shared simulated speed and target.
 - [x] Save per-locomotive simulator function names, visibility and toggle or pulse behavior.

@@ -1,5 +1,7 @@
+import { CabMode } from "./cabMode";
 import { useState, useEffect, useCallback } from "react";
 import {
+  Maximize2,
   Lamp,
   Cloud,
   Lightbulb,
@@ -36,7 +38,7 @@ type Performance = {
   momentum: boolean;
 };
 type Choice = { id: string; name: string };
-type State = {
+export type ThrottleState = {
   blocked?: string;
   units?: {
     id: string;
@@ -137,7 +139,7 @@ function Cab({
       (n) => n.toString(16).padStart(2, "0"),
     ).join(""),
   }));
-  const [state, set] = useState<State>();
+  const [state, set] = useState<ThrottleState>();
   const [error, report] = useState("");
   const [offline, fail] = useState(false);
   const [busy, pending] = useState(false);
@@ -145,7 +147,7 @@ function Cab({
   const path = "throttle?id=" + engine.id;
   const sync = useCallback(
     async (body?: object) => {
-      const next = await request<State>(path, body, "POST", headers);
+      const next = await request<ThrottleState>(path, body, "POST", headers);
       set((old) =>
         old &&
         (old.revision > next.revision ||
@@ -195,6 +197,171 @@ function Cab({
   }
   const locked = !mine || busy || offline || state?.emergency;
   const stopped = state?.speed === 0 && state.target === 0;
+  const [expanded, expand] = useState(false);
+  const owner = state && (
+    <div className="flex flex-wrap items-center gap-3">
+      <strong>
+        {mine
+          ? "You have control"
+          : state.owner
+            ? "Controlled by " + state.owner
+            : state.connected
+              ? state.blocked
+                ? "Unavailable"
+                : "Available"
+              : "Link down"}
+      </strong>
+      {viewer ? (
+        "View only"
+      ) : mine ? (
+        <Button disabled={!stopped || busy} onClick={() => send("release")}>
+          Release control
+        </Button>
+      ) : state.connected ? (
+        <Button
+          variant="primary"
+          disabled={busy || offline || !!state.owner || !!state.blocked}
+          onClick={() => send("take")}
+        >
+          Take control
+        </Button>
+      ) : (
+        <Button onClick={() => send("connect")}>Reconnect simulator</Button>
+      )}
+    </div>
+  );
+  const notice = offline ? (
+    <p role="alert">State unavailable. Controls paused while reconnecting.</p>
+  ) : (
+    error && <p role="alert">{error}</p>
+  );
+  const emergency = state && !viewer && !(state.units && state.blocked) && (
+    <Button className="cabEmergency" onClick={() => send("emergency")}>
+      <OctagonAlert size={20} />
+      Emergency stop
+    </Button>
+  );
+  const drive = state && (
+    <>
+      <div className="flex items-center gap-3 my-5">
+        <Button
+          aria-label="Decrease speed"
+          disabled={locked || state.target === 0}
+          onClick={() =>
+            send("speed", { speed: Math.max(0, state.target - 5) })
+          }
+        >
+          −5
+        </Button>
+        <input
+          aria-label="Target speed"
+          type="range"
+          min="0"
+          max={state.performance.maximum}
+          disabled={locked}
+          value={draft ?? state.target}
+          onChange={(e) => adjust(e.target.valueAsNumber)}
+        />
+        <Button
+          aria-label="Increase speed"
+          disabled={locked || state.target === state.performance.maximum}
+          onClick={() =>
+            send("speed", {
+              speed: Math.min(state.performance.maximum, state.target + 5),
+            })
+          }
+        >
+          +5
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          disabled={locked || draft === undefined}
+          onClick={() => send("speed", { speed: draft })}
+        >
+          Apply {draft ?? state.target}%
+        </Button>
+        <Button disabled={!mine} onClick={() => send("stop")}>
+          Stop
+        </Button>
+        <Button
+          aria-pressed={state.reverse}
+          disabled={locked || !stopped}
+          onClick={() => send("reverse")}
+        >
+          <ArrowLeft size={16} />
+          Reverse
+        </Button>
+        <Button
+          aria-pressed={!state.reverse}
+          disabled={locked || !stopped}
+          onClick={() => send("forward")}
+        >
+          Forward
+          <ArrowRight size={16} />
+        </Button>
+      </div>
+      {state.emergency && mine && (
+        <Button
+          className="mt-3"
+          disabled={busy || offline}
+          onClick={() => send("reset")}
+        >
+          Reset emergency stop
+        </Button>
+      )}
+    </>
+  );
+  const units = state && state.units && (
+    <div className="my-4">
+      <h3>Locomotives</h3>
+      {state.units.map((u, i) => (
+        <div
+          key={u.id}
+          className="flex flex-wrap items-center justify-between gap-2 py-2"
+        >
+          <div>
+            <strong>
+              {engines.find((e) => e.id === u.id)?.name ?? "Locomotive"}
+            </strong>
+            <div className="text-sm">
+              {i === 0 ? "Lead · " : ""}Faces {u.reversed ? "rear" : "front"} ·
+              Trim {u.trim > 0 ? "+" : ""}
+              {u.trim}%
+            </div>
+          </div>
+          <div className="text-sm tabular-nums">
+            {u.reverse ? "Reverse" : "Forward"} · {u.speed}% → {u.target}%
+          </div>
+        </div>
+      ))}
+      <p className="text-sm">
+        Function buttons operate the lead locomotive. Edit facing and trim in
+        Consists.
+      </p>
+    </div>
+  );
+  const functions = state && (
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      {slots.map(([action, , Icon], i) => {
+        const f = state.profile[i];
+        return (
+          f.enabled && (
+            <Button
+              key={action}
+              aria-pressed={state.active[i]}
+              disabled={locked}
+              title={f.pulse ? "One-second pulse" : "Toggle on or off"}
+              onClick={() => send(action)}
+            >
+              <Icon size={17} />
+              {f.label}
+            </Button>
+          )
+        );
+      })}
+    </div>
+  );
   return (
     <section className="cab">
       <div className="flex flex-wrap items-end gap-4">
@@ -212,244 +379,99 @@ function Cab({
             ))}
           </select>
         </label>
-        {state && (
-          <div className="flex flex-wrap items-center gap-3">
-            <strong>
-              {mine
-                ? "You have control"
-                : state.owner
-                  ? "Controlled by " + state.owner
-                  : state.connected
-                    ? state.blocked
-                      ? "Unavailable"
-                      : "Available"
-                    : "Link down"}
-            </strong>
-            {viewer ? (
-              "View only"
-            ) : mine ? (
-              <Button
-                disabled={!stopped || busy}
-                onClick={() => send("release")}
-              >
-                Release control
-              </Button>
-            ) : state.connected ? (
-              <Button
-                variant="primary"
-                disabled={busy || offline || !!state.owner || !!state.blocked}
-                onClick={() => send("take")}
-              >
-                Take control
-              </Button>
-            ) : (
-              <Button onClick={() => send("connect")}>
-                Reconnect simulator
-              </Button>
-            )}
-          </div>
-        )}
+        {!expanded && owner}
+        <Button disabled={!state} onClick={() => expand(true)}>
+          <Maximize2 size={17} />
+          Cab mode
+        </Button>
       </div>
-      {offline ? (
-        <p role="alert">
-          State unavailable. Controls paused while reconnecting.
-        </p>
+      {expanded && state ? (
+        <CabMode
+          name={engine.name}
+          state={state}
+          offline={offline}
+          close={() => expand(false)}
+          owner={owner}
+          emergency={emergency}
+          drive={drive}
+          units={units}
+          functions={functions}
+          notice={notice}
+        />
       ) : (
-        error && <p role="alert">{error}</p>
-      )}
-      {state && (
         <>
-          {state.blocked && <p role="status">{state.blocked}</p>}
-          <div className="cabPanel">
-            <div className="flex justify-between items-center gap-2 flex-wrap">
-              <div>
-                <div className="text-mist text-sm">
-                  {offline
-                    ? "Last known speed"
-                    : state.emergency
-                      ? "Emergency stop latched"
-                      : state.reverse
-                        ? "Reverse"
-                        : "Forward"}
-                </div>
-                <output className="text-5xl font-semibold tabular-nums">
-                  {state.speed}%
-                </output>
-                <div className="text-mist text-sm tabular-nums mt-2">
-                  Target {state.target}% · Limit {state.performance.maximum}%
-                </div>
-                {state.performance.momentum && (
-                  <div className="text-signal text-sm">
-                    {state.target > state.speed
-                      ? "Accelerating"
-                      : state.target < state.speed
-                        ? "Braking"
-                        : "Momentum on"}
-                  </div>
-                )}
-              </div>
-              {!viewer && !(state.units && state.blocked) && (
-                <Button
-                  className="cabEmergency"
-                  onClick={() => send("emergency")}
-                >
-                  <OctagonAlert size={20} />
-                  Emergency stop
-                </Button>
-              )}
-            </div>
-            <div className="flex items-center gap-3 my-5">
-              <Button
-                aria-label="Decrease speed"
-                disabled={locked || state.target === 0}
-                onClick={() =>
-                  send("speed", { speed: Math.max(0, state.target - 5) })
-                }
-              >
-                −5
-              </Button>
-              <input
-                aria-label="Target speed"
-                type="range"
-                min="0"
-                max={state.performance.maximum}
-                disabled={locked}
-                value={draft ?? state.target}
-                onChange={(e) => adjust(e.target.valueAsNumber)}
-              />
-              <Button
-                aria-label="Increase speed"
-                disabled={locked || state.target === state.performance.maximum}
-                onClick={() =>
-                  send("speed", {
-                    speed: Math.min(
-                      state.performance.maximum,
-                      state.target + 5,
-                    ),
-                  })
-                }
-              >
-                +5
-              </Button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                disabled={locked || draft === undefined}
-                onClick={() => send("speed", { speed: draft })}
-              >
-                Apply {draft ?? state.target}%
-              </Button>
-              <Button disabled={!mine} onClick={() => send("stop")}>
-                Stop
-              </Button>
-              <Button
-                aria-pressed={state.reverse}
-                disabled={locked || !stopped}
-                onClick={() => send("reverse")}
-              >
-                <ArrowLeft size={16} />
-                Reverse
-              </Button>
-              <Button
-                aria-pressed={!state.reverse}
-                disabled={locked || !stopped}
-                onClick={() => send("forward")}
-              >
-                Forward
-                <ArrowRight size={16} />
-              </Button>
-            </div>
-            {state.emergency && mine && (
-              <Button
-                className="mt-3"
-                disabled={busy || offline}
-                onClick={() => send("reset")}
-              >
-                Reset emergency stop
-              </Button>
-            )}
-          </div>
-          {state.units && (
-            <div className="my-4">
-              <h3>Locomotives</h3>
-              {state.units.map((u, i) => (
-                <div
-                  key={u.id}
-                  className="flex flex-wrap items-center justify-between gap-2 py-2"
-                >
-                  <div>
-                    <strong>
-                      {engines.find((e) => e.id === u.id)?.name ?? "Locomotive"}
-                    </strong>
-                    <div className="text-sm">
-                      {i === 0 ? "Lead · " : ""}Faces{" "}
-                      {u.reversed ? "rear" : "front"} · Trim{" "}
-                      {u.trim > 0 ? "+" : ""}
-                      {u.trim}%
-                    </div>
-                  </div>
-                  <div className="text-sm tabular-nums">
-                    {u.reverse ? "Reverse" : "Forward"} · {u.speed}% →{" "}
-                    {u.target}%
-                  </div>
-                </div>
-              ))}
-              <p className="text-sm">
-                Function buttons operate the lead locomotive. Edit facing and
-                trim in Consists.
-              </p>
-            </div>
-          )}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {slots.map(([action, , Icon], i) => {
-              const f = state.profile[i];
-              return (
-                f.enabled && (
-                  <Button
-                    key={action}
-                    aria-pressed={state.active[i]}
-                    disabled={locked}
-                    title={f.pulse ? "One-second pulse" : "Toggle on or off"}
-                    onClick={() => send(action)}
-                  >
-                    <Icon size={17} />
-                    {f.label}
-                  </Button>
-                )
-              );
-            })}
-          </div>
-          {mine && (
+          {notice}
+          {state && (
             <>
-              <p className="text-sm">
-                Stop before changing direction or releasing control. Leaving
-                this screen or hiding the tab for six seconds stops the
-                simulator and releases control.
-              </p>
-              <details>
-                <summary>Simulator settings</summary>
-                {!state.units && (
-                  <>
-                    <PerformanceEditor
-                      key={JSON.stringify(state.performance)}
-                      value={state.performance}
-                      disabled={!!locked || !stopped}
-                      save={(performance) => send("configure", { performance })}
-                    />
-                    <ProfileEditor
-                      key={JSON.stringify(state.profile)}
-                      profile={state.profile}
-                      disabled={!!locked || !stopped}
-                      save={(profile) => send("configure", { profile })}
-                    />
-                  </>
-                )}
-                <Button disabled={busy} onClick={() => send("disconnect")}>
-                  Simulate link loss
-                </Button>
-              </details>
+              {state.blocked && <p role="status">{state.blocked}</p>}
+              <div className="cabPanel">
+                <div className="flex justify-between items-center gap-2 flex-wrap">
+                  <div>
+                    <div className="text-mist text-sm">
+                      {offline
+                        ? "Last known speed"
+                        : state.emergency
+                          ? "Emergency stop latched"
+                          : state.reverse
+                            ? "Reverse"
+                            : "Forward"}
+                    </div>
+                    <output className="text-5xl font-semibold tabular-nums">
+                      {state.speed}%
+                    </output>
+                    <div className="text-mist text-sm tabular-nums mt-2">
+                      Target {state.target}% · Limit {state.performance.maximum}
+                      %
+                    </div>
+                    {state.performance.momentum && (
+                      <div className="text-signal text-sm">
+                        {state.target > state.speed
+                          ? "Accelerating"
+                          : state.target < state.speed
+                            ? "Braking"
+                            : "Momentum on"}
+                      </div>
+                    )}
+                  </div>
+                  {emergency}
+                </div>
+                {drive}
+              </div>
+              {units}
+              {functions}
             </>
           )}
+        </>
+      )}
+      {state && mine && (
+        <>
+          <p className="text-sm">
+            Stop before changing direction or releasing control. Leaving this
+            screen or hiding the tab for six seconds stops the simulator and
+            releases control.
+          </p>
+          <details>
+            <summary>Simulator settings</summary>
+            {!state.units && (
+              <>
+                <PerformanceEditor
+                  key={JSON.stringify(state.performance)}
+                  value={state.performance}
+                  disabled={!!locked || !stopped}
+                  save={(performance) => send("configure", { performance })}
+                />
+                <ProfileEditor
+                  key={JSON.stringify(state.profile)}
+                  profile={state.profile}
+                  disabled={!!locked || !stopped}
+                  save={(profile) => send("configure", { profile })}
+                />
+              </>
+            )}
+            <Button disabled={busy} onClick={() => send("disconnect")}>
+              Simulate link loss
+            </Button>
+          </details>
         </>
       )}
     </section>
