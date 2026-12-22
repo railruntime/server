@@ -59,6 +59,16 @@ Open **Railroad → Preset library** as an operator or administrator. The page w
 
 Use **Roster** to apply a saved preset to a locomotive. The library never sends commands, changes roster settings or applies edits to active controllers.
 
+### Import and export JSON
+
+Select a preset and choose **Export JSON** to download a single entry, including a built-in. **Export shared** downloads the shared library across all three categories. Files contain names and settings only. They omit database IDs, revisions, locomotive assignments and live state.
+
+Choose **Import JSON** and open a file such as the [three-preset example](examples/railruntime-presets.json). The browser sends the file contents to your local server for validation. Review the proposed names, rename or deselect entries, then confirm. Cancel leaves the library unchanged.
+
+Imports create shared copies. Function names are independent of driving names. Performance and combined locomotive presets share a name space. The review suggests new names for collisions, including built-ins. If any selected name becomes unavailable before the save completes, the whole import rolls back. Apply imported presets separately in the roster.
+
+Version 1 uses UTF-8 JSON with `format` set to `railruntime.presets`, numeric `version` set to 1 and a `presets` array of 1–500 entries. The file limit is 2 MiB. Each entry has a `name` of up to 48 characters and either an eight-slot `profile`, a `performance` object or both. See the [API schemas](../api/openapi.yaml) for field ranges.
+
 ### Shared driving templates
 
 1. In **Throttle → Layout simulator**, select a single locomotive, take control and open **Simulator settings**.

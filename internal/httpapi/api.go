@@ -61,6 +61,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		limit = 7 << 20
 	}
 	switch v.(type) {
+	case *presetFile:
+		limit = 2 << 20
 	case *layout.Plan, *layout.TraceRequest:
 		limit = 10 << 20
 	case *layout.Consist, *layout.Industry:

@@ -157,6 +157,10 @@ func drivingTemplates(store roster.Store, w http.ResponseWriter, r *http.Request
 	templateResult(w, 200, t, err)
 }
 
+func validTemplateName(name string) bool {
+	return name != "" && utf8.RuneCountInString(name) <= 48 && strings.IndexFunc(name, unicode.IsControl) < 0
+}
+
 func templateMetadata(w http.ResponseWriter, method, id string, revision int, name *string) bool {
 	if method == "POST" {
 		if id != "" || revision != 0 {
@@ -169,7 +173,7 @@ func templateMetadata(w http.ResponseWriter, method, id string, revision int, na
 	}
 	if method != "DELETE" {
 		*name = strings.TrimSpace(*name)
-		if *name == "" || utf8.RuneCountInString(*name) > 48 || strings.IndexFunc(*name, unicode.IsControl) >= 0 {
+		if !validTemplateName(*name) {
 			send(w, 400, "Use 1–48 printable characters for the template name.")
 			return false
 		}

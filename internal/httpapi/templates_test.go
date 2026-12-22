@@ -167,4 +167,50 @@ func TestFunctionTemplates(t *testing.T) {
 	if len(templates(admin)) != 4 {
 		t.Fatal("delete failed")
 	}
+
+	t.Run("portable preset import", func(t *testing.T) {
+		const path = "preset-import"
+		perf := throttle.DefaultPerformance()
+		profile := throttle.Presets()[2].Profile
+		file := presetFile{Format: "railruntime.presets", Version: 1, Presets: []portablePreset{
+			{Name: "Imported lights", Profile: profile},
+			{Name: "Imported yard", Performance: &perf},
+			{Name: "Imported diesel", Performance: &perf, Profile: profile},
+		}}
+		payload := func() string {
+			b, err := json.Marshal(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(b)
+		}
+		beforeF, beforeD := len(templates(op)), len(driving())
+		checkCounts := func(f, d int) {
+			t.Helper()
+			if len(templates(op)) != beforeF+f || len(driving()) != beforeD+d {
+				t.Fatal("unexpected partial import")
+			}
+		}
+		call(op, "POST", path+"/preview", payload(), 200)
+		checkCounts(0, 0)
+		call(op, "POST", path, strings.Replace(payload(), `"version":1`, `"version":2`, 1), 400)
+		call(op, "POST", path, strings.Replace(payload(), `"name":`, `"id":"unexpected","name":`, 1), 400)
+		file.Presets[2].Profile = profile[:7]
+		call(op, "POST", path, payload(), 400)
+		file.Presets[2].Profile = profile
+		file.Presets[2].Name = "Steam"
+		call(op, "POST", path, payload(), 409)
+		file.Presets[2].Name = "IMPORTED YARD"
+		call(op, "POST", path, payload(), 409)
+		checkCounts(0, 0)
+		file.Presets[2].Name = "Imported diesel"
+		response := parse[[]throttle.DrivingTemplate](t, call(op, "POST", path, payload(), 201).Body.Bytes())
+		if len(response) != 3 || response[0].ID == "" || response[1].Profile != nil || response[2].Revision != 1 || response[2].Profile[4].Partner != 8 {
+			t.Fatal(response)
+		}
+		checkCounts(1, 2)
+		file.Presets[0].Name = "Rollback lights"
+		call(op, "POST", path, payload(), 409)
+		checkCounts(1, 2)
+	})
 }

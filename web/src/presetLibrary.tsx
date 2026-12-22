@@ -24,6 +24,7 @@ import {
   type Kind,
   type Preset,
 } from "./presetModel";
+import { ImportButton, ImportReview, ExportPresets } from "./presetTransfer";
 import "./presetLibrary.css";
 
 const kinds = [
@@ -117,6 +118,7 @@ export function PresetLibrary() {
   const [error, fail] = useState("");
   const [notice, announce] = useState("");
   const [editor, edit] = useState<Edit>();
+  const [incoming, review] = useState<Preset[]>();
   const [saving, busy] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -173,6 +175,31 @@ export function PresetLibrary() {
       busy(false);
     }
   }
+  if (incoming)
+    return (
+      <ImportReview
+        incoming={incoming}
+        library={items}
+        preview={(item) => <Summary item={item} />}
+        cancel={() => {
+          review(undefined);
+          open();
+        }}
+        saved={(saved) => {
+          update(catalog(items, saved));
+          search("");
+          select(keyOf(saved[0]));
+          filter(kindOf(saved[0]));
+          review(undefined);
+          open();
+          announce(
+            "Imported " +
+              saved.length +
+              (saved.length === 1 ? " preset." : " presets."),
+          );
+        }}
+      />
+    );
   if (editor)
     return (
       <PresetEditor
@@ -200,6 +227,23 @@ export function PresetLibrary() {
         title="Preset library"
         description="Browse and build shared settings for your locomotives."
       >
+        <ImportButton
+          disabled={saving || loading || !items.length}
+          review={(presets) => {
+            open();
+            review(presets);
+          }}
+          fail={(message) => {
+            fail(message);
+            announce("");
+          }}
+        />
+        <ExportPresets
+          library
+          items={items.filter((t) => t.revision)}
+          disabled={loading || saving}
+          fail={fail}
+        />
         <RefreshButton
           disabled={loading || saving}
           onClick={() => {
@@ -302,6 +346,11 @@ export function PresetLibrary() {
                       <Copy size={15} />
                       Duplicate
                     </Button>
+                    <ExportPresets
+                      items={[current]}
+                      disabled={saving}
+                      fail={fail}
+                    />
                     {current.revision && (
                       <>
                         <Button

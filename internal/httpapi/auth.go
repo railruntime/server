@@ -144,6 +144,14 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			}
 		}
 
+		if r.URL.Path == "/api/preset-import" || r.URL.Path == "/api/preset-import/preview" {
+			if login.identity.Role != "admin" && login.identity.Role != "operator" {
+				send(w, 403, "Operator required.")
+				return
+			}
+			importPresets(s, w, r, r.URL.Path == "/api/preset-import/preview")
+			return
+		}
 		if r.URL.Path == "/api/decoder-cabs" || r.URL.Path == "/api/function-templates" || r.URL.Path == "/api/driving-templates" {
 			if login.identity.Role != "admin" && login.identity.Role != "operator" {
 				send(w, 403, "Operator required.")

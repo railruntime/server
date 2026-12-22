@@ -28,6 +28,43 @@ paths:
                     name: {type: string}
                     performance: {$ref: '#/components/schemas/ThrottlePerformance'}
         default: {$ref: '#/components/responses/Error'}
+  /api/preset-import/preview:
+    post:
+      summary: Validate and normalize presets without saving
+      description: Requires operator or administrator access. Maximum body size is 2 MiB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PresetFile'}
+      responses:
+        '200':
+          description: Presets in request order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PortablePreset'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/preset-import:
+    post:
+      summary: Create shared presets in one transaction
+      description: Requires operator or administrator access. Maximum body size is 2 MiB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PresetFile'}
+      responses:
+        '201':
+          description: Presets in request order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ImportedPreset'}
+        '409': {description: Reserved or duplicate name. No entries saved.}
+        default: {$ref: '#/components/responses/Error'}
   /api/function-templates:
     get:
       summary: List built-in presets and shared function templates for operators and administrators
@@ -1381,6 +1418,38 @@ components:
         profile: {$ref: '#/components/schemas/FunctionProfile'}
         id: {type: string, format: uuid, description: Omitted on built-in presets and creation}
         revision: {type: integer, minimum: 1, description: Omitted on built-in presets and creation}
+    PresetFile:
+      type: object
+      additionalProperties: false
+      required: [format, version, presets]
+      properties:
+        format: {type: string, enum: [railruntime.presets]}
+        version: {type: integer, enum: [1]}
+        presets:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: {$ref: '#/components/schemas/PortablePreset'}
+    PortablePreset:
+      type: object
+      additionalProperties: false
+      required: [name]
+      anyOf:
+        - required: [profile]
+        - required: [performance]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 48}
+        profile: {$ref: '#/components/schemas/FunctionProfile'}
+        performance: {$ref: '#/components/schemas/ThrottlePerformance'}
+    ImportedPreset:
+      type: object
+      required: [id, revision, name]
+      properties:
+        id: {type: string}
+        revision: {type: integer}
+        name: {type: string}
+        profile: {$ref: '#/components/schemas/FunctionProfile'}
+        performance: {$ref: '#/components/schemas/ThrottlePerformance'}
     FunctionProfile:
       type: array
       description: Configure all eight slots in order (light, bell, whistle, aux, smoke, sound, accessory1, accessory2). Enabled names must be unique.
