@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/throttle"
 )
 
@@ -15,6 +16,7 @@ import (
 // A slow browser can have at most one pending message. A broader refresh
 // covers every change when two different topics arrive before the next read.
 type Server struct {
+	detectors layout.Detectors
 	simulator throttle.Simulator
 	http.Handler
 	mu      sync.Mutex
@@ -37,6 +39,21 @@ func (s *Server) publish(topic string) {
 		default:
 		}
 		ch <- next
+	}
+}
+
+func (s *Server) RunTestTrain(ctx context.Context) {
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			if s.detectors.TickTrain(now) {
+				s.publish("detection")
+			}
+		}
 	}
 }
 
@@ -64,7 +81,7 @@ func (s *Server) mutation(app http.Handler, w http.ResponseWriter, r *http.Reque
 	switch {
 	case r.URL.Path == "/api/layout/trace":
 		return // A read-only preview of an unsaved drawing.
-	case r.URL.Path == "/api/layout/detection" || r.URL.Path == "/api/layout/turnout" || r.URL.Path == "/api/layout/route":
+	case r.URL.Path == "/api/layout/train" || r.URL.Path == "/api/layout/detection" || r.URL.Path == "/api/layout/turnout" || r.URL.Path == "/api/layout/route":
 		s.publish("detection")
 	case r.URL.Path == "/api/layout/plan":
 		s.publish("plan")

@@ -73,9 +73,9 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	}
 	return true
 }
-func routes(s roster.Store, assets http.Handler) http.Handler {
+func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	layoutRoutes(mux, layout.Store{DB: s.DB})
+	layoutRoutes(mux, layout.Store{DB: s.DB}, &server.detectors)
 	maintenanceRoutes(mux, s)
 	operatingRoutes(mux, operations.Store{DB: s.DB})
 	sim := economy.Store{DB: s.DB}

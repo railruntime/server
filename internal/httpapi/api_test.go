@@ -21,7 +21,7 @@ import (
 )
 
 func TestRejectedRequests(t *testing.T) {
-	h := routes(roster.Store{}, http.NotFoundHandler())
+	h := new(Server).routes(roster.Store{}, http.NotFoundHandler())
 	for _, tc := range []struct {
 		path, body string
 		status     int
@@ -89,7 +89,7 @@ func database(t *testing.T) func() (*pgxpool.Pool, http.Handler) {
 			db.Close()
 			t.Fatal(err)
 		}
-		return db, routes(roster.Store{DB: db}, http.NotFoundHandler())
+		return db, new(Server).routes(roster.Store{DB: db}, http.NotFoundHandler())
 	}
 }
 func TestPersistence(t *testing.T) {

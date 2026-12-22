@@ -1,0 +1,197 @@
+package layout
+
+import (
+	"math"
+	"sort"
+	"time"
+)
+
+// The test train is independent of roster equipment and cab commands.
+// Distance, speed and length use drawing inches and wall-clock seconds.
+type TrainInput struct {
+	Revision int64   `json:"revision"`
+	Version  int64   `json:"version"`
+	Route    string  `json:"route"`
+	Action   string  `json:"action"`
+	Speed    float64 `json:"speed"`
+	Length   float64 `json:"length"`
+}
+type TrainState struct {
+	Route    string  `json:"route"`
+	Speed    float64 `json:"speed"`
+	Length   float64 `json:"length"`
+	Distance float64 `json:"distance"`
+	Total    float64 `json:"total"`
+	Paused   bool    `json:"paused"`
+}
+type crossing struct {
+	at    float64
+	key   sectionKey
+	state string
+}
+type testTrain struct {
+	TrainState
+	drawing        Drawing
+	events         []crossing
+	blocks         map[string]bool
+	last, reported time.Time
+}
+
+// Match the editor's circular arc and 64-step quadratic length calculations.
+func trackLength(s Segment) float64 {
+	dist := func(a, b Point) float64 { return math.Hypot(a.X-b.X, a.Y-b.Y) }
+	a, b := s.A, s.B
+	chord := dist(a, b)
+	if s.Control == nil {
+		return chord
+	}
+	c := *s.Control
+	if s.Kind == "arc" {
+		cross := math.Abs((c.X-a.X)*(b.Y-a.Y) - (c.Y-a.Y)*(b.X-a.X))
+		if cross <= 1e-7 {
+			return chord
+		}
+		radius := dist(a, c) * dist(b, c) * chord / (2 * cross)
+		angle := 2 * math.Asin(math.Min(1, chord/(2*radius)))
+		if (a.X-c.X)*(b.X-c.X)+(a.Y-c.Y)*(b.Y-c.Y) > 0 {
+			angle = 2*math.Pi - angle
+		}
+		return radius * angle
+	}
+	length, last := 0.0, a
+	for i := 1; i <= 64; i++ {
+		t := float64(i) / 64
+		u := 1 - t
+		next := Point{u*u*a.X + 2*u*t*c.X + t*t*b.X, u*u*a.Y + 2*u*t*c.Y + t*t*b.Y}
+		length += dist(last, next)
+		last = next
+	}
+	return length
+}
+
+func newTrain(d Drawing, r Route, in TrainInput, now time.Time) (*testTrain, error) {
+	if in.Speed < 0.5 || in.Speed > 48 || in.Length < 1 || in.Length > 240 {
+		return nil, Invalid("Use 0.5–48 inches per second and a length of 1–240 inches.")
+	}
+	t := &testTrain{TrainState: TrainState{Route: r.Name, Speed: in.Speed, Length: in.Length}, drawing: d, blocks: map[string]bool{}, last: now, reported: now}
+	seen := map[sectionKey]bool{}
+	var prev sectionKey
+	for i, port := range r.Entries {
+		s := d.Segments[port/2]
+		key := sectionKey{s.Block, s.Section}
+		if s.Section == "" || s.Block == "" || key != prev && seen[key] {
+			return nil, Invalid("The test train needs continuous detection with no return to a previous section.")
+		}
+		if key != prev {
+			if i > 0 {
+				t.events = append(t.events, crossing{t.Total + t.Length, prev, "clear"})
+			}
+			t.events = append(t.events, crossing{t.Total, key, "occupied"})
+			seen[key] = true
+			t.blocks[s.Block] = true
+			prev = key
+		}
+		t.Total += trackLength(s)
+	}
+	t.events = append(t.events, crossing{t.Total + t.Length, prev, "clear"})
+	// A single tick may span several boundaries. Enter before clearing on ties.
+	sort.SliceStable(t.events, func(i, j int) bool {
+		a, b := t.events[i], t.events[j]
+		return a.at < b.at || a.at == b.at && a.state == "occupied" && b.state == "clear"
+	})
+	return t, nil
+}
+
+func (sim *Detectors) commandTrain(d Drawing, in TrainInput, guard RouteStatus, now time.Time) error {
+	t := sim.train
+	if in.Action == "start" {
+		if t != nil {
+			return Conflict("A test train is already on the plan.")
+		}
+		if !guard.Locked || guard.Reason != "" {
+			return Conflict("Lock a clear route first.")
+		}
+		if p := guard.Progress; p != nil && (p.Entered != 0 || p.Fault != "") {
+			return Conflict("Release and lock the route again before starting a test.")
+		}
+		for _, r := range d.Routes {
+			if r.Name != in.Route {
+				continue
+			}
+			next, err := newTrain(d, r, in, now)
+			if err != nil {
+				return err
+			}
+			sim.train = next
+			sim.crossings()
+			return nil
+		}
+		return Invalid("Choose a saved route.")
+	}
+	if t == nil || t.Route != in.Route {
+		return Conflict("The test train is no longer on this route.")
+	}
+	switch in.Action {
+	case "pause":
+		t.Paused = true
+	case "resume":
+		t.Paused = false
+		t.last = now
+	case "remove":
+		// Removing a train is not evidence of clearance. Keep the lock.
+		for k, v := range sim.readings {
+			if t.blocks[k.block] && v == "occupied" {
+				sim.setReading(d, k, "unknown")
+			}
+		}
+		sim.train = nil
+	default:
+		return Invalid("Choose start, pause, resume or remove.")
+	}
+	return nil
+}
+
+func (sim *Detectors) setReading(d Drawing, key sectionKey, state string) {
+	if sim.readings[key] == state {
+		return
+	}
+	sim.readings[key] = state
+	if len(sim.progress) > 0 {
+		sim.advance(d, key, state, sim.blockReadings(d.Segments))
+	}
+}
+func (sim *Detectors) crossings() bool {
+	t := sim.train
+	changed := false
+	for len(t.events) > 0 && t.events[0].at <= t.Distance {
+		e := t.events[0]
+		t.events = t.events[1:]
+		sim.setReading(t.drawing, e.key, e.state)
+		changed = true
+	}
+	if len(t.events) == 0 {
+		sim.train = nil
+	}
+	return changed
+}
+
+// TickTrain runs independently of open browser tabs and never queries PostgreSQL.
+func (sim *Detectors) TickTrain(now time.Time) bool {
+	sim.mu.Lock()
+	defer sim.mu.Unlock()
+	t := sim.train
+	if t == nil || t.Paused || !now.After(t.last) {
+		return false
+	}
+	t.Distance += now.Sub(t.last).Seconds() * t.Speed
+	t.last = now
+	changed := sim.crossings()
+	if changed {
+		sim.version++
+	}
+	if changed || now.Sub(t.reported) >= time.Second {
+		t.reported = now
+		return true
+	}
+	return false
+}

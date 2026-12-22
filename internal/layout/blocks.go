@@ -6,6 +6,7 @@ import (
 	"maps"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	"github.com/jackc/pgx/v5"
@@ -53,14 +54,16 @@ type BlockReading struct {
 	Sections  map[string]string `json:"sections"`
 }
 type TurnoutInput struct {
-	Release  bool   `json:"-"`
-	Route    bool   `json:"-"`
-	Revision int64  `json:"revision"`
-	Version  int64  `json:"version"`
-	Name     string `json:"name"`
-	Position string `json:"position"`
+	Train    *TrainInput `json:"-"`
+	Release  bool        `json:"-"`
+	Route    bool        `json:"-"`
+	Revision int64       `json:"revision"`
+	Version  int64       `json:"version"`
+	Name     string      `json:"name"`
+	Position string      `json:"position"`
 }
 type Detection struct {
+	Train          *TrainState                  `json:"train,omitempty"`
 	Interlocking   map[string]RouteStatus       `json:"interlocking"`
 	LockedTurnouts map[string]string            `json:"lockedTurnouts"`
 	Routes         map[string]map[string]string `json:"routes"`
@@ -73,6 +76,7 @@ type Detection struct {
 // Detectors holds simulated indications only. A restart or a new plan
 // invalidates every reading, including previously clear sections.
 type Detectors struct {
+	train             *testTrain
 	progress          map[string]ReleaseProgress
 	mu                sync.Mutex
 	revision, version int64
@@ -123,6 +127,7 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		sim.positions = map[string]string{}
 		sim.locked = map[string]bool{}
 		sim.progress = map[string]ReleaseProgress{}
+		sim.train = nil
 		for _, t := range drawing.Turnouts {
 			sim.positions[t.Name] = t.Position
 		}
@@ -135,7 +140,11 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 			return Detection{}, Invalid("Choose a single simulation action.")
 		}
 		guards, switches := sim.interlocking(drawing, routes, sim.blockReadings(segments))
-		if move.Route {
+		if move.Train != nil {
+			if err := sim.commandTrain(drawing, *move.Train, guards[move.Train.Route], time.Now()); err != nil {
+				return Detection{}, err
+			}
+		} else if move.Route {
 			settings, ok := routes[move.Name]
 			if !ok {
 				return Detection{}, Invalid("Choose a saved route.")
@@ -179,6 +188,9 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		if in.State != "unknown" && in.State != "occupied" && in.State != "clear" {
 			return Detection{}, Invalid("Choose unknown, occupied or clear.")
 		}
+		if sim.train != nil && sim.train.blocks[in.Block] {
+			return Detection{}, Conflict("The test train controls readings on this block.")
+		}
 		found := false
 		for _, s := range segments {
 			if s.Block == in.Block && s.Section == in.Section && s.Section != "" {
@@ -190,15 +202,14 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 			return Detection{}, Invalid("Select a saved detection section.")
 		}
 		key := sectionKey{in.Block, in.Section}
-		if sim.readings[key] != in.State {
-			sim.readings[key] = in.State
-			if len(sim.progress) > 0 {
-				sim.advance(drawing, key, in.State, sim.blockReadings(segments))
-			}
-		}
+		sim.setReading(drawing, key, in.State)
 		sim.version++
 	}
 	result := Detection{Routes: routes, Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: sim.blockReadings(segments)}
+	if sim.train != nil {
+		state := sim.train.TrainState
+		result.Train = &state
+	}
 	result.Interlocking, result.LockedTurnouts = sim.interlocking(drawing, routes, result.Blocks)
 	return result, nil
 }

@@ -6,10 +6,17 @@ import (
 	"strconv"
 )
 
-func layoutRoutes(m *http.ServeMux, s layout.Store) {
-	var detectors layout.Detectors
+func layoutRoutes(m *http.ServeMux, s layout.Store, detectors *layout.Detectors) {
+	m.HandleFunc("PUT /api/layout/train", func(w http.ResponseWriter, r *http.Request) {
+		var input layout.TrainInput
+		if !decode(w, r, &input) {
+			return
+		}
+		v, err := s.Detect(r.Context(), detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Train: &input})
+		result(w, 200, v, err)
+	})
 	m.HandleFunc("GET /api/layout/detection", func(w http.ResponseWriter, r *http.Request) {
-		v, err := s.Detect(r.Context(), &detectors, nil, nil)
+		v, err := s.Detect(r.Context(), detectors, nil, nil)
 		result(w, 200, v, err)
 	})
 	m.HandleFunc("PUT /api/layout/detection", func(w http.ResponseWriter, r *http.Request) {
@@ -17,7 +24,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 		if !decode(w, r, &input) {
 			return
 		}
-		v, err := s.Detect(r.Context(), &detectors, &input, nil)
+		v, err := s.Detect(r.Context(), detectors, &input, nil)
 		result(w, 200, v, err)
 	})
 	m.HandleFunc("PUT /api/layout/route", func(w http.ResponseWriter, r *http.Request) {
@@ -30,7 +37,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 		if !decode(w, r, &input) {
 			return
 		}
-		v, err := s.Detect(r.Context(), &detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Name: input.Name, Route: true, Release: input.Release})
+		v, err := s.Detect(r.Context(), detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Name: input.Name, Route: true, Release: input.Release})
 		result(w, 200, v, err)
 	})
 	m.HandleFunc("PUT /api/layout/turnout", func(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +45,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 		if !decode(w, r, &input) {
 			return
 		}
-		v, err := s.Detect(r.Context(), &detectors, nil, &input)
+		v, err := s.Detect(r.Context(), detectors, nil, &input)
 		result(w, 200, v, err)
 	})
 	m.HandleFunc("POST /api/layout/trace", func(w http.ResponseWriter, r *http.Request) {
@@ -58,7 +65,7 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 		if !decode(w, r, &p) {
 			return
 		}
-		v, err := s.SavePlan(r.Context(), p, &detectors)
+		v, err := s.SavePlan(r.Context(), p, detectors)
 		result(w, 200, v, err)
 	})
 	m.HandleFunc("GET /api/layout", func(w http.ResponseWriter, r *http.Request) {

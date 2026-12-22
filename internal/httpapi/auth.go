@@ -21,7 +21,7 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 		panic("operator password must contain at least 16 bytes")
 	}
 	expected := sha256.Sum256([]byte(password))
-	app := routes(s, assets)
+	app := server.routes(s, assets)
 	var mu sync.Mutex
 	// Serialize credential checks with account edits without blocking session reads.
 	var credentials sync.Mutex

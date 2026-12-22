@@ -51,6 +51,7 @@ func run() error {
 	defer cancelWorker()
 	app := httpapi.New(roster.Store{DB: db}, web.Assets(), password)
 	go app.RunThrottle(worker)
+	go app.RunTestTrain(worker)
 	go sim.Run(worker, app.SimulationChanged)
 	addr := os.Getenv("LISTEN_ADDR")
 	if addr == "" {
