@@ -46,28 +46,28 @@ func (s *Server) throttleRequest(db roster.Store, w http.ResponseWriter, r *http
 		send(w, 405, "Use GET or POST")
 		return
 	}
-	var profile throttle.Profile
+	var settings throttle.Settings
 	eligible := false
 	if cmd == nil || cmd.Action != "emergency" {
-		err := db.DB.QueryRow(r.Context(), `SELECT throttle_profile FROM equipment WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service`, id).Scan(&profile)
+		err := db.DB.QueryRow(r.Context(), `SELECT throttle_profile, throttle_performance FROM equipment WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service`, id).Scan(&settings.Profile, &settings.Performance)
 		eligible = err == nil
-		if (err != nil && !errors.Is(err, pgx.ErrNoRows)) || (profile != nil && profile.Validate() != nil) {
+		if (err != nil && !errors.Is(err, pgx.ErrNoRows)) || (settings.Profile != nil && settings.Profile.Validate() != nil) || (settings.Performance != nil && settings.Performance.Validate() != nil) {
 			send(w, 503, "Cannot load locomotive profile")
 			return
 		}
 	}
 	if cmd != nil && cmd.Action == "configure" {
-		cmd.Save = func(p throttle.Profile) error {
+		cmd.Save = func(p throttle.Profile, perf throttle.Performance) error {
 			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 			defer cancel()
-			result, err := db.DB.Exec(ctx, `UPDATE equipment SET throttle_profile=$2 WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service`, id, p)
+			result, err := db.DB.Exec(ctx, `UPDATE equipment SET throttle_profile=$2, throttle_performance=$3 WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service`, id, p, perf)
 			if err != nil || result.RowsAffected() != 1 {
 				return errors.New("Could not save locomotive profile")
 			}
 			return nil
 		}
 	}
-	state, changed, err := s.simulator.Apply(id, throttle.Controller{User: login.identity.Username, Tab: tab, Revoked: login.revoked, Expiry: login.expiry}, cmd, eligible, profile)
+	state, changed, err := s.simulator.Apply(id, throttle.Controller{User: login.identity.Username, Tab: tab, Revoked: login.revoked, Expiry: login.expiry}, cmd, eligible, settings)
 	if changed {
 		s.publish("throttle")
 	}

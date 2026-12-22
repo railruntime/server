@@ -15,7 +15,7 @@ func TestControl(t *testing.T) {
 	speed := 40
 	act := func(actor Controller, action string, ok bool) {
 		t.Helper()
-		next, _, err := sim.Apply("77", actor, &Command{Action: action, Revision: state.Revision, Speed: &speed}, true, nil)
+		next, _, err := sim.Apply("77", actor, &Command{Action: action, Revision: state.Revision, Speed: &speed}, true, Settings{})
 		if (err == nil) != ok {
 			t.Fatalf("%s: %v", action, err)
 		}
@@ -59,7 +59,7 @@ func TestControl(t *testing.T) {
 			sim.cabs["77"].deadline = time.Now()
 			sim.Tick()
 		case "maintenance":
-			sim.Apply("77", a, nil, false, nil)
+			sim.Apply("77", a, nil, false, Settings{})
 		case "logout":
 			close(revoked)
 			sim.Tick()
@@ -77,7 +77,7 @@ func TestConcurrentTake(t *testing.T) {
 	for _, tab := range []string{"first", "second"} {
 		go func() {
 			actor := Controller{User: "alex", Tab: tab, Expiry: time.Now().Add(time.Hour)}
-			state, _, err := sim.Apply("77", actor, &Command{Action: "take"}, true, nil)
+			state, _, err := sim.Apply("77", actor, &Command{Action: "take"}, true, Settings{})
 			wins <- err == nil && state.Mine
 		}()
 	}
@@ -93,7 +93,7 @@ func TestFunctions(t *testing.T) {
 	apply := func(cmd Command, ok bool) {
 		t.Helper()
 		cmd.Revision = state.Revision
-		next, _, err := sim.Apply("a", driver, &cmd, true, nil)
+		next, _, err := sim.Apply("a", driver, &cmd, true, Settings{})
 		if (err == nil) != ok {
 			t.Fatalf("%s: %v", cmd.Action, err)
 		}
@@ -104,7 +104,7 @@ func TestFunctions(t *testing.T) {
 	p := DefaultProfile()
 	p[4] = Function{"Bell", true, true}
 	saves := 0
-	config := Command{Action: "configure", Profile: p, Save: func(Profile) error { saves++; return nil }}
+	config := Command{Action: "configure", Profile: p, Save: func(Profile, Performance) error { saves++; return nil }}
 	apply(config, false)
 	p[4].Label = "Steam"
 	speed := 10

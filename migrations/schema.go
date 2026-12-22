@@ -50,4 +50,7 @@ var switching string
 //go:embed 016_throttle_profiles.sql
 var profiles string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles
+//go:embed 017_performance.sql
+var performance string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance

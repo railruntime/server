@@ -3,7 +3,6 @@ package throttle
 
 import (
 	"errors"
-
 	"sync"
 	"time"
 )
@@ -23,31 +22,41 @@ func (c Controller) active(now time.Time) bool {
 	}
 }
 
+type Settings struct {
+	Profile     Profile
+	Performance *Performance
+}
 type Command struct {
-	Profile  Profile             `json:"profile,omitempty"`
-	Save     func(Profile) error `json:"-"`
-	Action   string              `json:"action"`
-	Revision uint64              `json:"revision"`
-	Speed    *int                `json:"speed,omitempty"`
-	Label    string              `json:"label,omitempty"`
+	Performance *Performance                     `json:"performance,omitempty"`
+	Profile     Profile                          `json:"profile,omitempty"`
+	Save        func(Profile, Performance) error `json:"-"`
+	Action      string                           `json:"action"`
+	Revision    uint64                           `json:"revision"`
+	Speed       *int                             `json:"speed,omitempty"`
+	Label       string                           `json:"label,omitempty"`
 }
 type State struct {
-	Profile   Profile            `json:"profile"`
-	Active    [len(actions)]bool `json:"active"`
-	Revision  uint64             `json:"revision"`
-	Owner     string             `json:"owner"`
-	Mine      bool               `json:"mine"`
-	Connected bool               `json:"connected"`
-	Emergency bool               `json:"emergency"`
-	Speed     int                `json:"speed"`
-	Reverse   bool               `json:"reverse"`
-	Light     bool               `json:"light"`
-	Bell      bool               `json:"bell"`
-	Whistle   bool               `json:"whistle"`
-	Aux       bool               `json:"aux"`
-	Label     string             `json:"label"`
+	Performance Performance        `json:"performance"`
+	Target      int                `json:"target"`
+	Frame       uint64             `json:"frame"`
+	Profile     Profile            `json:"profile"`
+	Active      [len(actions)]bool `json:"active"`
+	Revision    uint64             `json:"revision"`
+	Owner       string             `json:"owner"`
+	Mine        bool               `json:"mine"`
+	Connected   bool               `json:"connected"`
+	Emergency   bool               `json:"emergency"`
+	Speed       int                `json:"speed"`
+	Reverse     bool               `json:"reverse"`
+	Light       bool               `json:"light"`
+	Bell        bool               `json:"bell"`
+	Whistle     bool               `json:"whistle"`
+	Aux         bool               `json:"aux"`
+	Label       string             `json:"label"`
 }
 type cab struct {
+	started    time.Time
+	startSpeed int
 	State
 	driver   Controller
 	deadline time.Time
@@ -60,7 +69,7 @@ type Simulator struct {
 }
 
 func (c *cab) stop() {
-	c.Speed = 0
+	c.Speed, c.Target = 0, 0
 	clear(c.Active[:])
 	clear(c.until[:])
 }
@@ -74,6 +83,7 @@ func (c *cab) expire(now time.Time) {
 		c.release()
 		c.Revision++
 	}
+	c.advance(now)
 	for i, t := range c.until {
 		if !t.IsZero() && !now.Before(t) {
 			c.Active[i] = false
@@ -88,9 +98,9 @@ func (s *Simulator) Tick() bool {
 	changed := false
 	now := time.Now()
 	for _, c := range s.cabs {
-		before := c.Revision
+		before, frame := c.Revision, c.Frame
 		c.expire(now)
-		changed = changed || before != c.Revision
+		changed = changed || before != c.Revision || frame != c.Frame
 	}
 	return changed
 }
@@ -100,7 +110,7 @@ var denied = errors.New("Control unavailable. Check the link and current operato
 
 // Apply linearizes commands and lease expiry. A nil command reads a snapshot.
 // Emergency stops can reach existing cabs even during a database outage.
-func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bool, initial Profile) (State, bool, error) {
+func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bool, initial Settings) (State, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
@@ -112,13 +122,17 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 		if s.cabs == nil {
 			s.cabs = make(map[string]*cab)
 		}
-		if initial == nil {
-			initial = DefaultProfile()
+		if initial.Profile == nil {
+			initial.Profile = DefaultProfile()
 		}
-		c = &cab{State: State{Connected: true, Profile: initial}}
+		performance := DefaultPerformance()
+		if initial.Performance != nil {
+			performance = *initial.Performance
+		}
+		c = &cab{State: State{Connected: true, Profile: initial.Profile, Performance: performance}}
 		s.cabs[id] = c
 	}
-	before := c.Revision
+	before, frame := c.Revision, c.Frame
 	c.expire(now)
 	var err error
 	switch {
@@ -140,7 +154,7 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 	state.Light, state.Bell, state.Whistle, state.Aux = state.Active[0], state.Active[1], state.Active[2], state.Active[3]
 	state.Label = state.Profile[3].Label
 	state.Mine = c.Owner != "" && actor == c.driver
-	return state, c.Revision != before, err
+	return state, c.Revision != before || c.Frame != frame, err
 }
 func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time) error {
 	if !actor.active(now) || actor.Tab == "" || actor.User == "" {
@@ -177,7 +191,7 @@ func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time
 		if !mine {
 			return denied
 		}
-		if c.Speed != 0 && (cmd.Action == "reverse" || cmd.Action == "forward" || cmd.Action == "configure" || cmd.Action == "release") {
+		if (c.Speed != 0 || c.Target != 0) && (cmd.Action == "reverse" || cmd.Action == "forward" || cmd.Action == "configure" || cmd.Action == "release") {
 			return errors.New("Stop first")
 		}
 		switch cmd.Action {
@@ -189,17 +203,17 @@ func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time
 		case "reset":
 			c.Emergency = false
 		case "stop":
-			c.Speed = 0
+			c.aim(0, now)
 		default:
 			if c.Emergency {
 				return errors.New("Reset emergency stop first")
 			}
 			switch cmd.Action {
 			case "speed":
-				if cmd.Speed == nil || *cmd.Speed < 0 || *cmd.Speed > 100 {
-					return errors.New("Choose a speed from 0 to 100")
+				if cmd.Speed == nil || *cmd.Speed < 0 || *cmd.Speed > c.Performance.Maximum {
+					return errors.New("Choose a speed within the locomotive limit")
 				}
-				c.Speed = *cmd.Speed
+				c.aim(*cmd.Speed, now)
 			case "forward", "reverse":
 				c.Reverse = cmd.Action == "reverse"
 			case "configure":

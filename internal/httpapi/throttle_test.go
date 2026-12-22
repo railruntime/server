@@ -50,14 +50,15 @@ func TestProfileRestart(t *testing.T) {
 	call("POST", a, `{"action":"take"}`, 200)
 	call("POST", a, string(body), 200)
 	call("POST", a, `{"action":"smoke","revision":2}`, 200)
+	call("POST", a, `{"action":"configure","revision":3,"performance":{"maximum":65,"acceleration":7,"braking":12,"momentum":true}}`, 200)
 	start()
 	read := func(path string) throttle.State {
 		return parse[throttle.State](t, call("GET", path, "", 200).Body.Bytes())
 	}
-	if s := read(a); s.Profile[4] != p[4] || s.Active[4] || s.Owner != "" {
+	if s := read(a); s.Performance.Maximum != 65 || !s.Performance.Momentum || s.Profile[4] != p[4] || s.Active[4] || s.Owner != "" {
 		t.Fatal(s)
 	}
-	if read(b).Profile[4].Enabled {
+	if read(b).Performance != throttle.DefaultPerformance() || read(b).Profile[4].Enabled {
 		t.Fatal("profile leaked")
 	}
 }

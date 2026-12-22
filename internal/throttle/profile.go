@@ -70,6 +70,16 @@ func (s *Simulator) configure(c *cab, cmd Command) error {
 		p = append(Profile(nil), c.Profile...)
 		p[3].Label = cmd.Label
 	}
+	perf := c.Performance
+	if cmd.Performance != nil {
+		if p == nil {
+			p = append(Profile(nil), c.Profile...)
+		}
+		perf = *cmd.Performance
+		if err := perf.Validate(); err != nil {
+			return err
+		}
+	}
 	if err := p.Validate(); err != nil {
 		return err
 	}
@@ -78,7 +88,7 @@ func (s *Simulator) configure(c *cab, cmd Command) error {
 	}
 	c.saving = true
 	s.mu.Unlock()
-	err := cmd.Save(p)
+	err := cmd.Save(p, perf)
 	s.mu.Lock()
 	c.saving = false
 	c.expire(time.Now())
@@ -86,6 +96,7 @@ func (s *Simulator) configure(c *cab, cmd Command) error {
 		return err
 	}
 	c.stop()
+	c.Performance = perf
 	c.Profile = p
 	c.Revision++
 	return nil
