@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -228,10 +229,7 @@ func (m *Monitor) Run(ctx context.Context, db *pgxpool.Pool) {
 		}
 		if len(events) > 0 {
 			save, cancel := context.WithTimeout(ctx, time.Second)
-			_, err := db.Exec(save, `INSERT INTO bench_event(device,message) SELECT $1,unnest($2::text[])`, m.device, events)
-			if err == nil {
-				_, err = db.Exec(save, `DELETE FROM bench_event WHERE device=$1 AND id IN (SELECT id FROM bench_event WHERE device=$1 ORDER BY id DESC OFFSET 100)`, m.device)
-			}
+			err := RecordEvents(save, db, m.device, events)
 			cancel()
 			if err != nil {
 				log.Printf("bench history: %v", err)
@@ -243,4 +241,15 @@ func (m *Monitor) Run(ctx context.Context, db *pgxpool.Pool) {
 		case <-tick.C:
 		}
 	}
+}
+
+// RecordEvents keeps the same bounded history for observations and registration changes.
+func RecordEvents(ctx context.Context, db interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, device string, events []string) error {
+	_, err := db.Exec(ctx, `INSERT INTO bench_event(device,message) SELECT $1,unnest($2::text[])`, device, events)
+	if err == nil {
+		_, err = db.Exec(ctx, `DELETE FROM bench_event WHERE device=$1 AND id IN (SELECT id FROM bench_event WHERE device=$1 ORDER BY id DESC OFFSET 100)`, device)
+	}
+	return err
 }

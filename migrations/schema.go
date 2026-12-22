@@ -70,4 +70,7 @@ var templates string
 //go:embed 022_driving_templates.sql
 var drivingTemplates string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates + drivingTemplates
+//go:embed 023_bench_pairing.sql
+var pairing string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates + drivingTemplates + pairing

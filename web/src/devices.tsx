@@ -29,6 +29,8 @@ type Reading = {
 };
 type State = {
   name: string;
+  pairedAt: string | null;
+  configuredName: string;
   port: number;
   device: string;
   equipmentId: string;
@@ -96,7 +98,7 @@ export function Devices({ equipment }: { equipment: Equipment[] }) {
     <>
       <PageHeading
         title="Devices"
-        description="Simulated locomotives · Monitor here. Use Throttle → Decoder bench for enabled simulators."
+        description="Pair configured simulators and assign roster locomotives. Drive from Throttle → Decoder bench."
       />
       {failed ? (
         <p role="alert">Device monitor unavailable. Retrying…</p>
@@ -139,7 +141,13 @@ export function Devices({ equipment }: { equipment: Equipment[] }) {
                     {sample ? sample.demand / 10 + "%" : "—"}
                   </span>
                   <span className="truncate text-sm font-normal">
-                    {e ? name(e) : "Unassigned"}
+                    {e
+                      ? name(e)
+                      : d.pairedAt
+                        ? "Paired · Unassigned"
+                        : d.online
+                          ? "Ready to pair"
+                          : "Unpaired"}
                   </span>
                   <span
                     className={
@@ -155,7 +163,7 @@ export function Devices({ equipment }: { equipment: Equipment[] }) {
             })}
           </section>
           <Details
-            key={current.device}
+            key={current.device + current.pairedAt + current.equipmentId}
             state={current}
             locos={locos}
             used={
@@ -182,6 +190,8 @@ function Details({
   used: Set<string>;
   refresh: () => void;
 }) {
+  const [label, setLabel] = useState("");
+  const [forget, setForget] = useState(false);
   const [draft, setDraft] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -192,13 +202,15 @@ function Details({
   const status = health(state);
   const invalid =
     !!selected && (used.has(selected) || !locos.some((e) => e.id === selected));
-  async function save() {
+  async function save(paired?: boolean) {
     setSaving(true);
     setError("");
     try {
       await request(
         "devices",
-        { device, equipmentId: selected },
+        paired === undefined
+          ? { device, equipmentId: selected }
+          : { device, paired, label: paired ? label.trim() : "" },
         "PUT",
         undefined,
         AbortSignal.timeout(5000),
@@ -227,41 +239,115 @@ function Details({
         </strong>
       </div>
       <p className="meta">
-        Loopback port {state.port} · Device {device.slice(0, 12)}
+        {state.configuredName} · Port {state.port} ·{" "}
+        <code>{device.slice(0, 12)}</code>
       </p>
-      <div className="my-4 flex flex-wrap items-end gap-3">
-        <label className="min-w-0 flex-1">
-          Roster locomotive
-          <select
-            value={selected}
-            disabled={saving}
-            onChange={(e) => setDraft(e.target.value)}
-          >
-            <option value="">Unassigned</option>
-            {locos.map((e) => (
-              <option key={e.id} value={e.id} disabled={used.has(e.id)}>
-                {name(e)}
-                {used.has(e.id) ? " · Assigned" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          disabled={
-            saving ||
-            invalid ||
-            selected === equipmentId ||
-            (!state.online && !!selected)
-          }
-          onClick={() => void save()}
-        >
-          {selected || !equipmentId ? "Bind locomotive" : "Remove binding"}
-        </Button>
-      </div>
-      {!locos.length && (
-        <p className="meta">
-          Add a locomotive to the roster to bind this device.
-        </p>
+      {!state.pairedAt ? (
+        <div className="my-5 border-y border-stone-200 py-4">
+          <h3>Pair simulator</h3>
+          <p className="meta">
+            {state.online
+              ? "Check the bench name and port above. Pairing saves this identity on your railroad. Choose a locomotive next."
+              : "Waiting for a signed response from the configured bench."}
+          </p>
+          <div className="mt-3 flex flex-wrap items-end gap-3">
+            <label className="min-w-0 flex-1">
+              Device name (optional)
+              <input
+                maxLength={48}
+                placeholder={state.configuredName}
+                value={label}
+                disabled={saving}
+                onChange={(e) => setLabel(e.target.value)}
+              />
+            </label>
+            <Button
+              variant="primary"
+              disabled={saving || !state.online}
+              onClick={() => void save(true)}
+            >
+              Confirm pairing
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm text-teal-800">
+              Paired {new Date(state.pairedAt).toLocaleDateString()}
+            </span>
+            {!equipmentId && !forget && (
+              <Button disabled={saving} onClick={() => setForget(true)}>
+                Unpair…
+              </Button>
+            )}
+          </div>
+          {forget ? (
+            <div className="my-4">
+              <p>
+                Forget this device name and pairing? Monitoring and event
+                history will remain. The simulator key stays configured.
+              </p>
+              <div className="mt-3 flex gap-2">
+                <Button
+                  variant="danger"
+                  disabled={saving}
+                  onClick={() => void save(false)}
+                >
+                  Confirm unpair
+                </Button>
+                <Button disabled={saving} onClick={() => setForget(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {equipmentId && (
+                <p className="meta">
+                  Stop the locomotive before changing its assignment. Select
+                  Unassigned and remove the binding to unpair.
+                </p>
+              )}
+              <div className="my-4 flex flex-wrap items-end gap-3">
+                <label className="min-w-0 flex-1">
+                  Roster locomotive
+                  <select
+                    value={selected}
+                    disabled={saving}
+                    onChange={(e) => setDraft(e.target.value)}
+                  >
+                    <option value="">Unassigned</option>
+                    {locos.map((e) => (
+                      <option key={e.id} value={e.id} disabled={used.has(e.id)}>
+                        {name(e)}
+                        {used.has(e.id) ? " · Assigned" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button
+                  disabled={
+                    saving ||
+                    invalid ||
+                    selected === equipmentId ||
+                    (!state.online && !!selected)
+                  }
+                  onClick={() => void save()}
+                >
+                  {selected || !equipmentId
+                    ? "Bind locomotive"
+                    : "Remove binding"}
+                </Button>
+              </div>
+              {!locos.length && (
+                <p className="meta">
+                  Add a locomotive to the roster to bind this device.
+                </p>
+              )}
+            </>
+          )}
+        </>
       )}
       {error && <p role="alert">{error}</p>}
       <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">

@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -12,10 +13,12 @@ import (
 
 type deviceView struct {
 	bench.Status
-	Name        string `json:"name"`
-	Port        int    `json:"port"`
-	EquipmentID string `json:"equipmentId"`
-	Events      []struct {
+	PairedAt       *time.Time `json:"pairedAt"`
+	ConfiguredName string     `json:"configuredName"`
+	Name           string     `json:"name"`
+	Port           int        `json:"port"`
+	EquipmentID    string     `json:"equipmentId"`
+	Events         []struct {
 		At      time.Time `json:"at"`
 		Message string    `json:"message"`
 	} `json:"events"`
@@ -28,26 +31,29 @@ func (server *Server) devices(s roster.Store, r *http.Request) ([]deviceView, er
 		return views, nil
 	}
 	rows, err := s.DB.Query(r.Context(), `
- SELECT coalesce(b.equipment_id::text,''),coalesce((
+ SELECT p.paired_at,coalesce(p.label,''),coalesce(b.equipment_id::text,''),coalesce((
  SELECT json_agg(recent ORDER BY recent.id DESC) FROM (
  SELECT id, observed AS "at", message FROM bench_event WHERE device=d.device ORDER BY id DESC LIMIT 20
  ) recent),'[]')
  FROM unnest($1::text[]) WITH ORDINALITY AS d(device,position)
- LEFT JOIN bench_binding b ON b.device=d.device ORDER BY d.position`, server.Devices.IDs())
+ LEFT JOIN bench_pairing p USING(device) LEFT JOIN bench_binding b ON b.device=d.device ORDER BY d.position`, server.Devices.IDs())
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		device := server.Devices[len(views)]
-		view := deviceView{Name: device.Name, Port: device.Port, Status: device.Monitor.Status(time.Now())}
+		view := deviceView{ConfiguredName: device.Name, Port: device.Port, Status: device.Monitor.Status(time.Now())}
 		if view.Reading != nil && view.Reading.Control != nil {
 			c := *view.Reading.Control
 			c.Actor = ""
 			view.Reading.Control = &c
 		}
-		if err := rows.Scan(&view.EquipmentID, &view.Events); err != nil {
+		if err := rows.Scan(&view.PairedAt, &view.Name, &view.EquipmentID, &view.Events); err != nil {
 			return nil, err
+		}
+		if view.Name == "" {
+			view.Name = device.Name
 		}
 		views = append(views, view)
 	}
@@ -74,6 +80,8 @@ func (server *Server) benchRequest(s roster.Store, w http.ResponseWriter, r *htt
 	}
 	var in struct {
 		Device      string
+		Paired      *bool
+		Label       string
 		EquipmentID *string
 	}
 	if !decode(w, r, &in) {
@@ -82,6 +90,14 @@ func (server *Server) benchRequest(s roster.Store, w http.ResponseWriter, r *htt
 	for _, d := range server.Devices {
 		status := d.Monitor.Status(time.Now())
 		if status.Device == in.Device {
+			if in.Paired != nil {
+				if in.EquipmentID != nil {
+					send(w, 400, "Pair and assign separately.")
+					return
+				}
+				savePairing(s, w, r, status, *in.Paired, strings.TrimSpace(in.Label))
+				return
+			}
 			saveBinding(s, w, r, status, server.Devices.IDs(), in.EquipmentID)
 			return
 		}
@@ -122,6 +138,13 @@ func saveBinding(s roster.Store, w http.ResponseWriter, r *http.Request, status 
 		result(w, 200, nil, err)
 		return
 	}
+	if err = tx.QueryRow(ctx, "SELECT device FROM bench_pairing WHERE device=$1 FOR UPDATE", device).Scan(&device); err == pgx.ErrNoRows {
+		send(w, 409, "Pair this simulator before assigning a locomotive.")
+		return
+	} else if err != nil {
+		result(w, 200, nil, err)
+		return
+	}
 	var taken bool
 	err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM bench_binding WHERE equipment_id=$1 AND device<>$2 AND device=ANY($3::text[]))", id, device, configured).Scan(&taken)
 	if err != nil {
@@ -142,4 +165,56 @@ func saveBinding(s roster.Store, w http.ResponseWriter, r *http.Request, status 
 		err = tx.Commit(ctx)
 	}
 	result(w, 200, "Bound", err)
+}
+
+// Pairing registers an already authenticated simulator. No radio keys are exchanged.
+func savePairing(s roster.Store, w http.ResponseWriter, r *http.Request, status bench.Status, pair bool, label string) {
+	ctx := r.Context()
+	if pair && !status.Online {
+		send(w, 409, "Connect the simulator before pairing.")
+		return
+	}
+	if label != "" && !validShortName(label) {
+		send(w, 400, "Use a device name of up to 48 printable characters.")
+		return
+	}
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		result(w, 200, nil, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	device := status.Device
+	event := "Simulator paired"
+	if pair {
+		tag, e := tx.Exec(ctx, "INSERT INTO bench_pairing(device,label) VALUES($1,$2) ON CONFLICT DO NOTHING", device, label)
+		err = e
+		if err == nil && tag.RowsAffected() == 0 {
+			send(w, 409, "Simulator already paired. Refresh Devices.")
+			return
+		}
+	} else {
+		// Serialize against assignment before checking for a binding in a fresh snapshot.
+		err = tx.QueryRow(ctx, "SELECT device FROM bench_pairing WHERE device=$1 FOR UPDATE", device).Scan(&device)
+		if err == pgx.ErrNoRows {
+			send(w, 409, "Simulator already unpaired.")
+			return
+		}
+		if err == nil {
+			tag, e := tx.Exec(ctx, "DELETE FROM bench_pairing WHERE device=$1 AND NOT EXISTS (SELECT FROM bench_binding WHERE device=$1)", device)
+			err = e
+			if err == nil && tag.RowsAffected() == 0 {
+				send(w, 409, "Remove the locomotive binding before unpairing.")
+				return
+			}
+		}
+		event = "Simulator unpaired"
+	}
+	if err == nil {
+		err = bench.RecordEvents(ctx, tx, device, []string{event})
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	result(w, 200, event, err)
 }

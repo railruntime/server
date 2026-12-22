@@ -39,10 +39,16 @@ For a single bench the original setup still works. Leave `RAILRUNTIME_BENCHES` u
 
 ## Use the Devices page
 
-1. Sign in as administrator at [Devices](http://127.0.0.1:8080/#/devices). Create a railroad and roster locomotives first. Pick a simulator, select its locomotive and choose **Bind locomotive**. Repeat for the second simulator. The loopback port identifies the corresponding bench window.
+1. Sign in as administrator at [Devices](http://127.0.0.1:8080/#/devices). Create a railroad and roster locomotives first. Pick a simulator marked **Ready to pair**. Verify the configured name and port, optionally enter a display name and select **Confirm pairing**. Select its locomotive and choose **Bind locomotive**. Repeat for the second simulator. The loopback port identifies the corresponding bench window.
 2. In each bench offer control, claim it and apply different targets. Compare both demand readings in the list. Select a device for motion, counters and recent events. The direct console and telemetry can disagree while a radio sample is in flight.
 3. Drop telemetry on one bench. Its readings become unknown after expiry. Confirm the other continues reporting. Trip one decoder and check its history. Restart it, then issue a new offer and claim to restore telemetry and authority.
 4. Use **Local stop** in each bench and confirm inhibition. Stop Go with Ctrl+C. Close both simulators using `kill "$yard_pid" "$main_pid"` in the same shell if still running.
+
+### Reconnect or replace a simulator
+
+Devices lists only configured simulators. A recent signed response enables pairing, even if the simulated radio has no fresh sample. The optional name appears here and in the decoder cab. Existing assignments are paired automatically on upgrade.
+
+To replace a simulator, stop it and confirm zero motion first. Remove its binding, then choose **Unpair…** and **Confirm unpair**. You can remove an offline registration, but that cannot stop the simulator. Pair the replacement and bind it to the original locomotive. Unpairing removes the display name and registration. It preserves history and monitoring. Remove the key from server configuration and restart to stop monitoring. Registration does not change radio credentials or reset the decoder.
 
 A configured device retains its locomotive while offline. Select **Unassigned** and **Remove binding** to release it. A locomotive can be bound to only one configured device at a time. Removing a device from the configuration hides it and preserves its history. Explicitly binding its locomotive elsewhere retires the old binding. Changing a name or port preserves identity when the key stays the same. Changing a key creates a new identity. Removing a roster entry or changing its kind clears the binding. Never reuse a radio key or login password.
 
@@ -110,6 +116,6 @@ These are simulated outputs. The running host bench retains its applied profile 
 
 The server polls the numeric loopback address every 500 ms, verifies each response with a fresh challenge and rejects redirects. A failed poll drops the live view. The simulator process has a random instance ID and its decoder has a boot ID and increasing sample sequence. A repeated sample cannot extend its two-second lifetime. The browser refreshes separately, so changes can take another refresh to appear.
 
-PostgreSQL stores the device fingerprint, optional roster binding and up to 100 recent device events per fingerprint. Devices shows the newest 20. These are sampled transitions. An event shorter than a poll interval or a database outage can leave gaps. A direct decoder trip can appear before the last radio sample expires. Live samples stay in memory.
+PostgreSQL stores the device fingerprint, pairing time, optional display name and roster binding and up to 100 recent device events per fingerprint. Devices shows the newest 20. These are sampled transitions. An event shorter than a poll interval or a database outage can leave gaps. A direct decoder trip can appear before the last radio sample expires. Live samples stay in memory.
 
 Only use this on a trusted local workstation. The signed response lets the server verify the bench. The local bench itself has no user login. No server credentials are required by the simulator. Container loopback is isolated from the host, so the standard Compose configuration does not enable this integration.

@@ -43,18 +43,19 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 			send(w, 200, views)
 			return
 		}
-		rows, err := store.DB.Query(ctx, `SELECT b.device,b.equipment_id::text,e.throttle_profile FROM bench_binding b JOIN equipment e ON e.id=b.equipment_id WHERE b.device=ANY($1::text[]) AND e.kind='Locomotive' AND NOT e.out_of_service`, s.Devices.IDs())
+		rows, err := store.DB.Query(ctx, `SELECT b.device,b.equipment_id::text,e.throttle_profile,p.label FROM bench_binding b JOIN bench_pairing p USING(device) JOIN equipment e ON e.id=b.equipment_id WHERE b.device=ANY($1::text[]) AND e.kind='Locomotive' AND NOT e.out_of_service`, s.Devices.IDs())
 		if err != nil {
 			result(w, 200, nil, err)
 			return
 		}
 		defer rows.Close()
+		labels := map[string]string{}
 		bindings := map[string]string{}
 		profiles := map[string]throttle.Profile{}
 		for rows.Next() {
-			var d, id string
+			var d, id, label string
 			var profile throttle.Profile
-			if err := rows.Scan(&d, &id, &profile); err != nil {
+			if err := rows.Scan(&d, &id, &profile, &label); err != nil {
 				result(w, 200, nil, err)
 				return
 			}
@@ -65,6 +66,7 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 				profiles[id] = profile
 			}
 			bindings[d] = id
+			labels[d] = label
 		}
 		for _, d := range s.Devices {
 			status := d.Monitor.Status(time.Now())
@@ -73,6 +75,9 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 				continue
 			}
 			v := decoderView{Profile: profiles[id], ProfileID: bench.ProfileID(id, profiles[id]), Name: d.Name, Device: status.Device, EquipmentID: id}
+			if labels[status.Device] != "" {
+				v.Name = labels[status.Device]
+			}
 			if o := status.Reading; o != nil {
 				v.Instance, v.Sample, v.Trip = o.Instance, o.Sample, o.Trip
 				if o.Control != nil && o.Ready {

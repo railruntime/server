@@ -4,6 +4,8 @@ The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0
 
 The [device boundary](docs/device-boundary.md) includes the [bench monitor and optional web throttle](docs/bench.md). Each configured simulator has a dedicated Go worker that verifies signed loopback observations independently of the economic clock. Bench observations never feed layout interlocking or occupancy. A separate decoder cab endpoint authorizes signed-in operators and administrators, checks the in-service binding under a database row lock and forwards one signed command at a time per request. It never renews in the background.
 
+Administrator pairing records local approval for a configured simulator fingerprint after a fresh signed observation. A foreign key requires each roster binding to reference a pairing. Assignment and unpairing lock the pairing row to serialize concurrent changes. Existing bindings acquire a pairing at upgrade. Monitoring continues before pairing and after unpairing. A pairing grants no control lease and exchanges no credentials.
+
 The host C++ simulator arbitrates both interfaces to a single paired cab. A browser actor is derived from the authenticated session, tab ID, device and equipment. An explicit offer and claim establish authority. Handoff needs a confirmed zero and a confirmed stop before a fresh offer. The simulator independently checks the actor and revision, runs the watchdog and retains local stop authority. The layout simulator's leases, functions, momentum and consist controls stay separate. See the [host command contract](https://github.com/railruntime/protocol/blob/main/reference/bench/README.md#browser-control-and-handoff).
 
 ## Runtime

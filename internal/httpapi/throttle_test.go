@@ -80,6 +80,9 @@ func TestProfileRestart(t *testing.T) {
 	}
 	edit(item.ProfileVersion, "preset:Passenger", 409)
 	next = parse[roster.Equipment](t, edit(next.ProfileVersion, "", 200).Body.Bytes())
+	if _, err := db.Exec(t.Context(), "INSERT INTO bench_pairing(device) VALUES('offline')"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(t.Context(), "INSERT INTO bench_binding(device,equipment_id) VALUES('offline',$1)", item.ID); err != nil {
 		t.Fatal(err)
 	}

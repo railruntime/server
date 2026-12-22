@@ -245,30 +245,35 @@ paths:
       summary: List configured simulated devices (admin only)
       responses:
         '200':
-          description: Array in configuration order. Each entry includes name, port, device fingerprint, online status, nullable reading, equipmentId and up to 20 recent events. Empty array when disabled.
+          description: Array in configuration order. Each entry includes name, configuredName, nullable pairedAt timestamp, port, device fingerprint, online status, nullable reading, equipmentId and up to 20 recent events. Empty array when disabled.
         '403':
           description: Administrator required
     put:
-      summary: Bind a roster locomotive or clear the bench binding (admin only)
+      summary: Pair or unpair a simulator, or change its roster binding (admin only)
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [device, equipmentId]
+              required: [device]
+              oneOf:
+                - required: [paired]
+                - required: [equipmentId]
               properties:
+                paired: {type: boolean, description: Pair an online simulator or unpair an unassigned one}
+                label: {type: string, maxLength: 48, description: Optional display name when pairing}
                 device: {type: string, description: Current bench fingerprint}
                 equipmentId: {type: string, description: Locomotive UUID or empty string to unbind}
       responses:
         '200':
-          description: Binding saved
+          description: Pairing or binding saved
         '400':
           description: Invalid locomotive or request
         '403':
           description: Administrator required
         '409':
-          description: Device changed, unavailable or locomotive already bound
+          description: Device changed, unavailable, pairing conflict or locomotive already bound
   /api/bench:
     get:
       summary: Inspect the first configured simulator for compatibility (admin only)
@@ -278,26 +283,31 @@ paths:
         '403':
           description: Administrator required
     put:
-      summary: Bind a roster locomotive or clear the bench binding (admin only)
+      summary: Pair or unpair a simulator, or change its roster binding (admin only)
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [device, equipmentId]
+              required: [device]
+              oneOf:
+                - required: [paired]
+                - required: [equipmentId]
               properties:
+                paired: {type: boolean, description: Pair an online simulator or unpair an unassigned one}
+                label: {type: string, maxLength: 48, description: Optional display name when pairing}
                 device: {type: string, description: Current bench fingerprint}
                 equipmentId: {type: string, description: Locomotive UUID or empty string to unbind}
       responses:
         '200':
-          description: Binding saved
+          description: Pairing or binding saved
         '400':
           description: Invalid locomotive or request
         '403':
           description: Administrator required
         '409':
-          description: Device changed, unavailable or locomotive already bound
+          description: Device changed, unavailable, pairing conflict or locomotive already bound
   /api/activity:
     get:
       summary: Read the latest saved changes (admin only)

@@ -35,7 +35,7 @@ func (f *presetFile) validate() error {
 	for i := range f.Presets {
 		p := &f.Presets[i]
 		p.Name = strings.TrimSpace(p.Name)
-		if !validTemplateName(p.Name) {
+		if !validShortName(p.Name) {
 			return fmt.Errorf("Preset %d needs a name of 1–48 printable characters.", i+1)
 		}
 		if p.Performance == nil && p.Profile == nil {
