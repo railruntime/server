@@ -47,7 +47,15 @@ The demo uses Go’s standard HTTP library, pgx and an embedded idempotent SQL s
 
 Migration 011 stores named accounts with a random 16-byte salt and PBKDF2-HMAC-SHA256 verifier per password (600,000 iterations). The reserved admin identity stays outside PostgreSQL. Older password-only requests select admin. Role and username come from the server session. The API permits only admin to manage accounts or write the railroad resource. Operators can write the remaining railroad data. Viewers can read operational data. These roles confer no hardware authority.
 
-Credential checks and account edits serialize within one process. An edit invalidates that account's sessions and WebSockets. Requests already admitted can finish. Usernames cannot be renamed or reused through the API. Each manual movement stores the username in the same transaction as its position change. All members of a consist move receive the same attribution. A blank value preserves unattributed history. Other writes have no persistent actor log yet.
+Credential checks and account edits serialize within one process. An edit invalidates that account's sessions and WebSockets. Requests already admitted can finish. Usernames cannot be renamed or reused through the API. Each manual movement stores the username in the same transaction as its position change. All members of a consist move receive the same attribution. A blank value preserves unattributed history. See Activity for the wider change history.
+
+## Activity
+
+Migration 012 adds an admin-only activity feed. The Go activity package sets a transaction-local actor before a write, so pooled connections cannot pass the previous username to another request. Background processing uses the reserved `@system` label. Database triggers copy specific display fields on inserts, updates and deletes. Manual clock commands add an explicit entry in their transaction. If recording fails, the change rolls back. This includes worker-generated freight assignments.
+
+Movement inserts cover position changes. Equipment updates limited to position and revision skip the roster trigger. Routine stock accrual and handling transfers skip the quantity-only inventory update path in the log. Freight stages capture handling instead. Account changes notify admin subscribers only. Other changes use the existing WebSocket topics.
+
+Entries sort by descending sequence with an exclusive cursor. Concurrent transactions may commit out of sequence. Refresh the first page to see newly committed changes. This is a local change history, with no tamper protection against database administrators. Direct SQL outside application transactions is outside its scope. Retention remains open.
 
 ## Browser updates
 

@@ -1,12 +1,13 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Search saved changes by actor, action or subject and filter by area from the admin Activity screen.
 - [x] Manage named local operators and viewers, revoke sessions and attribute individual and consist moves.
 - [x] Refresh signed-in browsers after local changes and simulation ticks, including recovery after disconnects.
 - [x] Customize track colors, labels and curves and inspect recorded equipment on a read-only full-screen schematic.
 - [x] Place, reposition and connect locations on a zoomable, pannable schematic with explicit saves.
-- [x] Share page headings and action controls across the nine screens and combine roster type filtering with search.
-- [x] Group the nine screens in persistent desktop navigation and a mobile menu with bookmarkable routes.
+- [x] Share page headings and action controls across the screens and combine roster type filtering with search.
+- [x] Group the screens in persistent desktop navigation and a mobile menu with bookmarkable routes.
 - [x] Back up the local database and recover into a separate copy with the clock paused.
 - [x] Manage railroad identity, operating defaults, freight planning and clock preferences in Settings.
 - [x] Open on a railroad overview with recorded positions, simulation time, freight, inventory and recent activity.

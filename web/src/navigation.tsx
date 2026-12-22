@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  History,
   BookOpen,
   Clock3,
   Container,
@@ -33,7 +34,13 @@ const groups = [
       ["Economy", Clock3],
     ],
   },
-  { title: "System", items: [["Settings", Settings2]] },
+  {
+    title: "System",
+    items: [
+      ["Activity", History],
+      ["Settings", Settings2],
+    ],
+  },
 ] as const;
 export type Page = (typeof groups)[number]["items"][number][0];
 const href = (page: Page) => "#/" + page.toLowerCase().replaceAll(" ", "-");
@@ -61,7 +68,7 @@ export function usePage() {
 type Identity = import("./accounts").Identity;
 export function canVisit(role: Identity["role"], page: Page) {
   if (role === "viewer") return page === "Overview" || page === "Movements";
-  return role === "admin" || page !== "Settings";
+  return role === "admin" || (page !== "Settings" && page !== "Activity");
 }
 type Props = {
   identity: Identity;

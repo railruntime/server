@@ -1,5 +1,6 @@
 import { useChanges, useConnection } from "./live";
 import { Button, PageHeading } from "./ui";
+import { Activity } from "./activity";
 import { Overview } from "./overview";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -264,6 +265,8 @@ function App() {
       });
   }, []);
   const railroad = data?.railroad;
+  const needsLayout =
+    page !== "Overview" && page !== "Settings" && page !== "Activity";
   const connection = useConnection(!!data);
   const rosterRead = useRef(0);
   const [stale, setStale] = useState(false);
@@ -281,8 +284,7 @@ function App() {
         .catch(() => {
           if (seq === rosterRead.current) setStale(true);
         });
-      if (railroad && page !== "Overview" && page !== "Settings")
-        void refreshLayout();
+      if (railroad && needsLayout) void refreshLayout();
     },
     saving,
   );
@@ -515,17 +517,14 @@ function App() {
                 Roster refresh failed. Reload before making changes.
               </p>
             )}
-            {page !== "Settings" && page !== "Overview" && layoutError && (
-              <p role="alert">{layoutError}</p>
+            {needsLayout && layoutError && <p role="alert">{layoutError}</p>}
+            {needsLayout && !layout && !layoutError && page !== "Roster" && (
+              <section>Loading layout…</section>
             )}
-            {page !== "Settings" &&
-              page !== "Overview" &&
-              !layout &&
-              !layoutError &&
-              page !== "Roster" && <section>Loading layout…</section>}
             {page === "Overview" && (
               <Overview viewer={identity?.role === "viewer"} go={navigate} />
             )}
+            {page === "Activity" && <Activity />}
             {page === "Settings" && (
               <>
                 {" "}

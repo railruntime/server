@@ -22,9 +22,17 @@ Sign in as **admin** using the existing `RAILRUNTIME_PASSWORD`. Create the railr
 | --- | --- |
 | Viewer | Read railroad data, including photos, through the API. The browser shows Overview, the full-screen board and movement history. |
 | Operator | Also create, edit and delete equipment, consists, locations and industries, record moves and manage freight, inventory and simulation time. |
-| Admin | Also create the railroad, edit its name and defaults, and manage accounts. |
+| Admin | Also create the railroad, edit its name and defaults, manage accounts and inspect the activity log. |
 
 Usernames are stored in lowercase. Editing an account signs out its active sessions. Leave the password blank to keep it, or enter a replacement to reset it. Disable an account to remove access while preserving its name in the journal. Individual and consist moves record the signed-in username. Earlier moves have no attribution. Browser tabs in one profile share a login. Use separate profiles or devices for different people.
+
+## Activity
+
+As admin, open **System → Activity**. Search for part of a username, action or item, or choose an area such as Freight or Layout. Search ignores case. The latest page refreshes automatically. Use **Older changes** to inspect earlier entries in groups of 50. **Back to latest** returns to the live list.
+
+Times use the browser's local time. Automatic worker assignments appear under `@system`. A consist move records one entry per member. Account changes show the affected username and role. Passwords, notes and photo contents stay out of the log.
+
+History starts when migration 012 is installed. The log includes saved changes, excludes sign-in attempts and routine clock ticks, and has no automatic expiry. Database backups include this history. Protect the archive accordingly.
 
 ## Docker Compose
 

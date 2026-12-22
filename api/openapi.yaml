@@ -5,12 +5,46 @@ info:
 security:
   - operator: []
 paths:
+  /api/activity:
+    get:
+      summary: Read the latest saved changes (admin only)
+      parameters:
+        - name: before
+          in: query
+          description: Exclusive sequence cursor
+          schema: {type: integer, format: int64, minimum: 1}
+        - name: area
+          in: query
+          schema: {type: string, enum: [Accounts, Economy, Freight, Layout, Movements, Railroad, Roster]}
+        - name: q
+          in: query
+          description: Literal case-insensitive search of username, action and subject
+          schema: {type: string}
+      responses:
+        '200':
+          description: Up to 50 changes in descending sequence order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [seq, at, actor, area, action, subject]
+                  properties:
+                    seq: {type: integer, format: int64}
+                    at: {type: string, format: date-time}
+                    actor: {type: string}
+                    area: {type: string}
+                    action: {type: string}
+                    subject: {type: string}
+        '403': {description: Administrator required}
+        default: {$ref: '#/components/responses/Error'}
   /api/updates:
     get:
       summary: Subscribe to local changes through a same-origin WebSocket
       description: |
         Receive text frames only. The initial all frame requests a full refresh.
-        Subsequent frames contain railroad, simulation, freight or all.
+        Subsequent frames contain railroad, simulation, freight, activity (admin only) or all.
         Read current records through the HTTP endpoints after each notification.
       responses:
         '101': {description: Switching protocols to WebSocket}

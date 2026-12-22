@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
-export type Change = "railroad" | "freight" | "simulation" | "all";
+export type Change = "activity" | "railroad" | "freight" | "simulation" | "all";
 type Listener = (change: Change) => void;
 const listeners = new Set<Listener>();
 export type Connection = "Connecting" | "Live" | "Reconnecting";
