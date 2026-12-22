@@ -10,7 +10,7 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 
 ## Next integration
 
-Agree on the [device boundary](docs/device-boundary.md) with the protocol and controller projects. Start with a simulated peer that can disconnect and reboot. Exercise one locomotive with independent local safety controls before extending to other devices.
+The [read-only bench monitor](docs/bench.md) connects one simulated peer to Settings and records observed faults. Review longer operating sessions, interrupted connections and registration before considering additional devices or command routing.
 
 ## Later possibilities
 

@@ -27,6 +27,8 @@ After the first successful startup, **before creating a railroad**, run `scripts
 
 ## Guides
 
+- [Monitor a simulated locomotive](docs/bench.md) in Settings using the optional local desktop bench.
+
 - [Operator guide](docs/operations.md) covers layout editing, cab controls, sessions, accounts and freight.
 - [Installation and recovery](docs/install.md) includes native builds, upgrades, backups and rollback.
 - [Verification](docs/verification.md) describes automated checks and [manual scenarios](docs/checklist.md).

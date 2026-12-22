@@ -1,6 +1,6 @@
 # Connecting a future controller
 
-**Proposal only.** No device transport, firmware or physical control is implemented here. Coordinate wire formats and shared semantics in the protocol and architecture repositories before implementation.
+The [desktop bench monitor](bench.md) implements read-only simulated observations. Physical devices, command transport and shared ownership remain proposals.
 
 ## What exists
 

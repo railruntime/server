@@ -39,6 +39,7 @@ import { Consists } from "./consists";
 import { Movements } from "./movements";
 
 import { Settings, type Railroad } from "./settings";
+import { BenchMonitor } from "./bench";
 import { Accounts, type Identity } from "./accounts";
 import { Navigation, usePage, navigate, canVisit } from "./navigation";
 import "./theme.css";
@@ -598,6 +599,7 @@ function App() {
                     )
                   }
                 />
+                <BenchMonitor equipment={data.equipment} />
                 <Accounts />
               </>
             )}

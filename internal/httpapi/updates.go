@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/railruntime/server/internal/bench"
 	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/throttle"
 )
@@ -16,6 +17,7 @@ import (
 // A slow browser can have at most one pending message. A broader refresh
 // covers every change when two different topics arrive before the next read.
 type Server struct {
+	Monitor   *bench.Monitor
 	detectors layout.Detectors
 	simulator throttle.Simulator
 	http.Handler

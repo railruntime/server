@@ -101,6 +101,14 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			return
 		}
 		r = r.WithContext(activity.WithActor(r.Context(), login.identity.Username))
+		if r.URL.Path == "/api/bench" {
+			if login.identity.Role != "admin" {
+				send(w, 403, "Administrator required.")
+				return
+			}
+			server.benchRequest(s, w, r)
+			return
+		}
 		if r.URL.Path == "/api/activity" {
 			if login.identity.Role != "admin" {
 				send(w, 403, "Administrator required.")

@@ -2,7 +2,7 @@
 
 The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0002-local-server.md) is accepted. The roster is the first implementation. Docker Compose deployment remains to be verified.
 
-See the [proposed device boundary](docs/device-boundary.md) before connecting a controller or designing a device protocol.
+The [device boundary](docs/device-boundary.md) includes a [read-only bench monitor](docs/bench.md). A Go worker verifies signed loopback observations independently of the economic clock. No simulator data enters control, interlocking or occupancy paths.
 
 ## Runtime
 

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/railruntime/server/internal/bench"
 	"github.com/railruntime/server/internal/economy"
 	"github.com/railruntime/server/internal/httpapi"
 	"github.com/railruntime/server/internal/roster"
@@ -52,6 +53,13 @@ func run() error {
 	worker, cancelWorker := context.WithCancel(ctx)
 	defer cancelWorker()
 	app := httpapi.New(roster.Store{DB: db}, web.Assets(), password)
+	app.Monitor, err = bench.New(os.Getenv("RAILRUNTIME_BENCH_KEY"), os.Getenv("RAILRUNTIME_BENCH_PORT"))
+	if err != nil {
+		return err
+	}
+	if app.Monitor != nil {
+		go app.Monitor.Run(worker, db)
+	}
 	go app.RunThrottle(worker)
 	go app.RunTestTrain(worker)
 	go sim.Run(worker, app.SimulationChanged)

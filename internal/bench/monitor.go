@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package bench
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Sample struct {
+	Boot   uint64 `json:"boot,string"`
+	Seq    uint64 `json:"seq,string"`
+	Demand int    `json:"demand"`
+	Motion int    `json:"motion"`
+	Trip   bool   `json:"trip"`
+}
+type Counters struct {
+	Watchdog     uint32 `json:"watchdog"`
+	Rejected     uint32 `json:"rejected"`
+	StorageError bool   `json:"storageError"`
+	Dropped      uint32 `json:"dropped"`
+}
+type Observation struct {
+	Instance    string  `json:"instance"`
+	Ready       bool    `json:"ready"`
+	Trip        bool    `json:"trip"`
+	Link        string  `json:"link"`
+	Age         *int    `json:"age,omitempty"`
+	Sample      *Sample `json:"sample"`
+	Diagnostics struct {
+		Decoder Counters `json:"decoder"`
+		Cab     Counters `json:"cab"`
+	} `json:"diagnostics"`
+}
+type Status struct {
+	Device  string       `json:"device"`
+	Online  bool         `json:"online"`
+	Reading *Observation `json:"reading"`
+}
+type Monitor struct {
+	key           []byte
+	url           string
+	client        http.Client
+	device        string
+	mu            sync.Mutex
+	current       *Observation
+	last, expires time.Time
+	instance      string
+	boot, seq     uint64
+}
+
+func New(key, port string) (*Monitor, error) {
+	if key == "" {
+		return nil, nil
+	}
+	raw, err := hex.DecodeString(key)
+	if err != nil || len(raw) != 32 || hex.EncodeToString(raw) != key {
+		return nil, errors.New("RAILRUNTIME_BENCH_KEY requires 64 lowercase hex characters")
+	}
+	if port == "" {
+		port = "8765"
+	}
+	n, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || n == 0 {
+		return nil, errors.New("invalid RAILRUNTIME_BENCH_PORT")
+	}
+	id := sha256.Sum256(raw)
+	return &Monitor{key: raw, device: hex.EncodeToString(id[:16]), url: fmt.Sprintf("http://127.0.0.1:%d/observation", n),
+		client: http.Client{Timeout: 450 * time.Millisecond, Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+
+func (m *Monitor) poll(ctx context.Context) *Observation {
+	challenge := make([]byte, 16)
+	if _, err := rand.Read(challenge); err != nil {
+		return nil
+	}
+	nonce := hex.EncodeToString(challenge)
+	req, err := http.NewRequestWithContext(ctx, "GET", m.url, nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("X-Rail-Challenge", nonce)
+	res, err := m.client.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return nil
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, 8193))
+	if err != nil || len(data) > 8192 {
+		return nil
+	}
+	proof, err := hex.DecodeString(res.Header.Get("X-Rail-Proof"))
+	mac := hmac.New(sha256.New, m.key)
+	mac.Write([]byte(nonce))
+	mac.Write(data)
+	if err != nil || !hmac.Equal(mac.Sum(nil), proof) {
+		return nil
+	}
+	var o Observation
+	if json.Unmarshal(data, &o) != nil || len(o.Instance) != 32 {
+		return nil
+	}
+	return &o
+}
+
+// The first receipt sets the deadline. Polling the same sample never extends it.
+func (m *Monitor) update(o *Observation, now time.Time) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var events []string
+	old := m.current
+	if o == nil {
+		if old != nil {
+			events = append(events, "Bench disconnected")
+		}
+		m.current = nil
+		return events
+	}
+	if m.instance != o.Instance {
+		m.instance = o.Instance
+		m.boot, m.seq = 0, 0
+		old = nil
+		events = append(events, "Bench started")
+	} else if old == nil {
+		events = append(events, "Bench reconnected")
+	}
+	d := o.Diagnostics.Decoder
+	if d.StorageError && (old == nil || !old.Diagnostics.Decoder.StorageError) {
+		events = append(events, "Storage failure")
+	}
+	if o.Trip && (old == nil || !old.Trip) {
+		events = append(events, "Decoder trip")
+	}
+	if old != nil {
+		prev := old.Diagnostics.Decoder
+		if old.Trip && o.Ready && !o.Trip {
+			events = append(events, "Trip cleared")
+		}
+		if d.Watchdog > prev.Watchdog {
+			events = append(events, "Watchdog stop")
+		}
+		if d.Rejected > prev.Rejected {
+			events = append(events, "Command rejected")
+		}
+		if old.Link != o.Link {
+			events = append(events, "Radio mode · "+o.Link)
+		}
+	}
+	s := o.Sample
+	valid := o.Ready && !d.StorageError && s != nil && o.Age != nil && *o.Age >= 0 && *o.Age < 2000 &&
+		s.Boot > 0 && s.Seq > 0 && s.Motion >= 0 && s.Motion <= 2 && s.Demand >= -1000 && s.Demand <= 1000
+	switch {
+	case !valid || s.Boot < m.boot || (s.Boot == m.boot && s.Seq < m.seq):
+		o.Sample = nil
+	case s.Boot == m.boot && s.Seq == m.seq:
+		o.Sample = nil
+		if old != nil {
+			o.Sample = old.Sample
+		}
+	default:
+		if m.boot != 0 && s.Boot != m.boot {
+			events = append(events, "Decoder rebooted")
+		}
+		m.boot, m.seq = s.Boot, s.Seq
+		m.expires = now.Add(time.Duration(2000-*o.Age) * time.Millisecond)
+	}
+	o.Age = nil
+	m.current = o
+	m.last = now
+	return events
+}
+
+func (m *Monitor) Status(now time.Time) Status {
+	if m == nil {
+		return Status{}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	status := Status{Device: m.device}
+	if m.current == nil || now.Sub(m.last) >= 2*time.Second {
+		return status
+	}
+	o := *m.current
+	if !now.Before(m.expires) {
+		o.Sample = nil
+	}
+	status.Online = true
+	status.Reading = &o
+	return status
+}
+
+func (m *Monitor) Run(ctx context.Context, db *pgxpool.Pool) {
+	tick := time.NewTicker(500 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		start := time.Now()
+		o := m.poll(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		events := m.update(o, start)
+		if len(events) > 0 {
+			save, cancel := context.WithTimeout(ctx, time.Second)
+			_, err := db.Exec(save, `INSERT INTO bench_event(device,message) SELECT $1,unnest($2::text[])`, m.device, events)
+			if err == nil {
+				_, err = db.Exec(save, `DELETE FROM bench_event WHERE device=$1 AND id IN (SELECT id FROM bench_event WHERE device=$1 ORDER BY id DESC OFFSET 100)`, m.device)
+			}
+			cancel()
+			if err != nil {
+				log.Printf("bench history: %v", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
