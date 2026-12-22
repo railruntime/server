@@ -180,7 +180,7 @@ func (s *Server) saveDecoderProfile(store roster.Store, w http.ResponseWriter, r
 			send(w, 409, "Binding or profile changed. Reload before saving.")
 			return
 		}
-		err = s.simulator.SaveIdleProfile(in.EquipmentID, settings, in.Profile, func(p throttle.Profile, _ throttle.Performance) error {
+		err = s.simulator.SaveIdleSettings(in.EquipmentID, settings, throttle.Settings{Profile: in.Profile}, func(p throttle.Profile, _ throttle.Performance) error {
 			if _, err := tx.Exec(ctx, "UPDATE equipment SET throttle_profile=$1 WHERE id::text=$2", p, in.EquipmentID); err != nil {
 				return err
 			}

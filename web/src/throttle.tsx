@@ -1,3 +1,8 @@
+import {
+  PerformancePicker,
+  PerformanceSummary,
+  type Performance,
+} from "./performancePresets";
 import { ProfileEditor, type FunctionSetting } from "./functionProfile";
 import { DecoderCab } from "./decoderCab";
 import { useCabRoute } from "./cabRoute";
@@ -34,12 +39,6 @@ const slots = [
   ["accessory2", "Accessory 2", ToggleLeft],
 ] as const;
 
-type Performance = {
-  maximum: number;
-  acceleration: number;
-  braking: number;
-  momentum: boolean;
-};
 type Choice = { id: string; name: string };
 export type ThrottleState = {
   blocked?: string;
@@ -567,13 +566,13 @@ function Cab({
             {!state.units && (
               <>
                 <PerformanceEditor
-                  key={JSON.stringify(state.performance)}
+                  key={engine.id + JSON.stringify(state.performance)}
                   value={state.performance}
                   disabled={!!locked || !stopped}
                   save={(performance) => send("configure", { performance })}
                 />
                 <ProfileEditor
-                  key={engine.id+JSON.stringify(state.profile)}
+                  key={engine.id + JSON.stringify(state.profile)}
                   profile={state.profile}
                   disabled={!!locked || !stopped}
                   save={(profile) => send("configure", { profile })}
@@ -613,6 +612,7 @@ function PerformanceEditor({
       }}
     >
       <h3>Performance</h3>
+      <PerformancePicker draft={draft} change={set} />
       <label className="momentumSwitch">
         <input
           type="checkbox"
@@ -646,14 +646,12 @@ function PerformanceEditor({
       <p className="text-sm">
         {!valid ? (
           "Use whole numbers from 1 to 100."
-        ) : draft.momentum ? (
-          <>
-            From rest to {draft.maximum}% in{" "}
-            {(draft.maximum / draft.acceleration).toFixed(2)} s. Stop from that
-            speed in {(draft.maximum / draft.braking).toFixed(2)} s.
-          </>
         ) : (
-          "Speed changes instantly. Enable momentum to use the acceleration and braking rates."
+          <>
+            <PerformanceSummary value={draft} />
+            {!draft.momentum &&
+              " Enable momentum to use the acceleration and braking rates."}
+          </>
         )}{" "}
         Emergency stop is always immediate. Saving switches all functions off.
       </p>

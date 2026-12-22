@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"encoding/json"
-
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -44,24 +43,39 @@ func TestProfileRestart(t *testing.T) {
 	}
 	call("POST", "equipment", `{"roadNumber":"9","kind":"Hopper","functionTemplate":"preset:Steam"}`, 400)
 	call("POST", "equipment", `{"roadNumber":"9","kind":"Locomotive","functionTemplate":"preset:Missing"}`, 400)
-	item := parse[roster.Equipment](t, call("POST", "equipment", `{"roadNumber":"9","kind":"Locomotive","functionTemplate":"preset:Diesel"}`, 201).Body.Bytes())
+	presets := parse[[]throttle.PerformancePreset](t, call("GET", "performance-presets", "", 200).Body.Bytes())
+	if len(presets) != 5 {
+		t.Fatal(presets)
+	}
+	for _, preset := range presets {
+		if err := preset.Performance.Validate(); err != nil {
+			t.Fatal(preset)
+		}
+	}
+	call("POST", "equipment", `{"roadNumber":"9","kind":"Hopper","performancePreset":"steam"}`, 400)
+	call("POST", "equipment", `{"roadNumber":"9","kind":"Locomotive","performancePreset":"unknown"}`, 400)
+	item := parse[roster.Equipment](t, call("POST", "equipment", `{"roadNumber":"9","kind":"Locomotive","functionTemplate":"preset:Diesel","performancePreset":"switcher"}`, 201).Body.Bytes())
 	route := "equipment/" + item.ID
 	cab := "throttle?id=" + item.ID
 	state := func() throttle.State { return parse[throttle.State](t, call("GET", cab, "", 200).Body.Bytes()) }
-	if state().Profile[2].Label != "Horn" || item.ProfileVersion == "" {
+	if state().Performance.Maximum != 40 || !state().Performance.Momentum || state().Profile[2].Label != "Horn" || item.ProfileVersion == "" {
 		t.Fatal(item)
 	}
 	edit := func(version, template string, status int) *httptest.ResponseRecorder {
 		return call("PUT", route, fmt.Sprintf(`{"roadNumber":"10","kind":"Locomotive","functionTemplate":%q,"profileVersion":%q}`, template, version), status)
 	}
+	performance := func(version, preset string, status int) *httptest.ResponseRecorder {
+		return call("PUT", route, fmt.Sprintf(`{"roadNumber":"10","kind":"Locomotive","performancePreset":%q,"profileVersion":%q}`, preset, version), status)
+	}
 	call("POST", cab, `{"action":"take"}`, 200)
+	performance(item.ProfileVersion, "steam", 409)
 	edit(item.ProfileVersion, "preset:Steam", 409)
 	if got := parse[roster.Roster](t, call("GET", "roster", "", 200).Body.Bytes()).Equipment[0]; got.Number != "9" {
 		t.Fatal("partial edit", got)
 	}
 	call("POST", cab, fmt.Sprintf(`{"action":"release","revision":%d}`, state().Revision), 200)
 	next := parse[roster.Equipment](t, edit(item.ProfileVersion, "preset:Steam", 200).Body.Bytes())
-	if state().Profile[5].Label != "Chuff" {
+	if state().Performance.Maximum != 40 || state().Profile[5].Label != "Chuff" {
 		t.Fatal("cached cab not updated")
 	}
 	edit(item.ProfileVersion, "preset:Passenger", 409)
@@ -70,7 +84,20 @@ func TestProfileRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	edit(next.ProfileVersion, "preset:Passenger", 409)
+	// A simulator-only change can proceed with an offline hardware binding.
+	changed := parse[roster.Equipment](t, performance(next.ProfileVersion, "steam", 200).Body.Bytes())
+	if state().Performance.Maximum != 75 || state().Profile[5].Label != "Chuff" || changed.ProfileVersion == next.ProfileVersion {
+		t.Fatal(state())
+	}
+	performance(next.ProfileVersion, "default", 409)
 	start()
+	if state().Performance.Acceleration != 5 || state().Performance.Braking != 10 {
+		t.Fatal(state())
+	}
+	performance(changed.ProfileVersion, "default", 200)
+	if state().Performance != throttle.DefaultPerformance() {
+		t.Fatal("default reset failed")
+	}
 	if state().Profile[5].Label != "Chuff" {
 		t.Fatal("profile lost after restart")
 	}

@@ -10,6 +10,24 @@ info:
 security:
   - operator: []
 paths:
+  /api/performance-presets:
+    get:
+      summary: List built-in layout simulator performance presets
+      responses:
+        '200':
+          description: Presets in display order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, performance]
+                  properties:
+                    id: {type: string, enum: [default, steam, switcher, diesel, passenger]}
+                    name: {type: string}
+                    performance: {$ref: '#/components/schemas/ThrottlePerformance'}
+        default: {$ref: '#/components/responses/Error'}
   /api/function-templates:
     get:
       summary: List built-in presets and shared function templates for operators and administrators
@@ -539,6 +557,7 @@ paths:
               properties:
                 kind: {type: string, minLength: 1, maxLength: 48}
                 roadNumber: {type: string, minLength: 1, maxLength: 32}
+                performancePreset: {type: string, enum: ['', default, steam, switcher, diesel, passenger], description: "Layout simulator only. Omit or use an empty string to preserve existing tuning or use instant response on creation."}
                 functionTemplate: {type: string, description: "Locomotives only. Use preset:Steam, preset:Diesel, preset:Passenger, preset:Default or the shared template UUID and revision separated by a colon. Empty or omitted uses defaults on creation and preserves functions on edit."}
                 reportingMark: {type: string, maxLength: 16}
                 manufacturer: {type: string, maxLength: 100}
@@ -629,7 +648,8 @@ paths:
               properties:
                 kind: {type: string, minLength: 1, maxLength: 48}
                 roadNumber: {type: string, minLength: 1, maxLength: 32}
-                profileVersion: {type: string, description: "Required for template replacement. Echo the equipment profileVersion."}
+                profileVersion: {type: string, description: "Required when replacing functions or performance. Echo the equipment profileVersion."}
+                performancePreset: {type: string, enum: ['', default, steam, switcher, diesel, passenger], description: "Layout simulator only. Omit or use an empty string to preserve existing tuning or use instant response on creation."}
                 functionTemplate: {type: string, description: "Locomotives only. Use preset:Steam, preset:Diesel, preset:Passenger, preset:Default or the shared template UUID and revision separated by a colon. Empty or omitted uses defaults on creation and preserves functions on edit."}
                 reportingMark: {type: string, maxLength: 16}
                 manufacturer: {type: string, maxLength: 100}
@@ -1769,7 +1789,7 @@ components:
       required: [id, kind, roadNumber]
       properties:
         id: {type: string, format: uuid}
-        profileVersion: {type: string, description: Opaque version of the saved function profile}
+        profileVersion: {type: string, description: Opaque version of the saved functions and performance settings}
         photoVersion: {type: string, description: Empty if no photo is attached}
         kind: {type: string}
         roadNumber: {type: string}

@@ -261,7 +261,7 @@ function TemplatePreview({ selected }: { selected: Template }) {
   );
 }
 
-export function RosterTemplate({ version }: { version?: string }) {
+export function RosterTemplate({ editing }: { editing: boolean }) {
   const [items, setItems] = useState<Template[]>([]);
   const [selection, choose] = useState("");
   const [failed, fail] = useState(false);
@@ -290,11 +290,11 @@ export function RosterTemplate({ version }: { version?: string }) {
             onChange={(e) => choose(e.target.value)}
           >
             <option value="">
-              {version ? "Keep current functions" : "Default"}
+              {editing ? "Keep current functions" : "Default"}
             </option>
             <TemplateOptions
               items={
-                version
+                editing
                   ? items
                   : items.filter((t) => t.name !== "Default" || t.id)
               }
@@ -320,11 +320,8 @@ export function RosterTemplate({ version }: { version?: string }) {
       )}
       {selected && (
         <div className="mt-2 text-sm">
-          {version && (
-            <input type="hidden" name="profileVersion" value={version} />
-          )}
           <p className="meta">
-            {version
+            {editing
               ? "Saving replaces all eight function slots. Release throttle control first."
               : "Saving copies all eight slots. You can customize them later in Throttle."}
           </p>

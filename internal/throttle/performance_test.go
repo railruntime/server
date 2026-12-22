@@ -74,3 +74,42 @@ func TestPerformanceGuards(t *testing.T) {
 		t.Fatal(state)
 	}
 }
+
+func TestPresetResponse(t *testing.T) {
+	seen := map[string]bool{}
+	for _, preset := range PerformancePresets() {
+		p := preset.Performance
+		if seen[preset.ID] || preset.ID == "" || preset.Name == "" || p.Validate() != nil {
+			t.Fatal(preset)
+		}
+		seen[preset.ID] = true
+		c := cab{State: State{Performance: p}}
+		start := time.Unix(0, 0)
+		c.aim(p.Maximum, start)
+		if preset.ID == "default" {
+			if p != DefaultPerformance() || c.Speed != 100 {
+				t.Fatal("default should be instant")
+			}
+			continue
+		}
+		c.advance(start.Add(time.Second))
+		if !p.Momentum || c.Speed != p.Acceleration {
+			t.Fatal("acceleration", preset, c.Speed)
+		}
+		limit := start.Add(100 * time.Second)
+		c.advance(limit)
+		if c.Speed != p.Maximum {
+			t.Fatal("limit", preset, c.Speed)
+		}
+		c.aim(0, limit)
+		c.advance(limit.Add(time.Second))
+		if c.Speed != max(0, p.Maximum-p.Braking) {
+			t.Fatal("braking", preset, c.Speed)
+		}
+		c.stop()
+		c.advance(limit.Add(2 * time.Second))
+		if c.Speed != 0 || c.Target != 0 {
+			t.Fatal("emergency stop", preset)
+		}
+	}
+}

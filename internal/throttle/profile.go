@@ -160,9 +160,9 @@ func (s *Simulator) configure(c *cab, cmd Command) error {
 	return nil
 }
 
-// SaveIdleProfile shares profile storage with the decoder editor without taking
+// SaveIdleSettings applies roster or decoder settings without taking
 // a layout lease. An active layout cab retains exclusive editing rights.
-func (s *Simulator) SaveIdleProfile(id string, initial Settings, profile Profile, save func(Profile, Performance) error) error {
+func (s *Simulator) SaveIdleSettings(id string, initial, changes Settings, save func(Profile, Performance) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.cabs[id]
@@ -173,5 +173,5 @@ func (s *Simulator) SaveIdleProfile(id string, initial Settings, profile Profile
 	if c.parent != nil || c.Owner != "" || c.saving || c.Emergency || c.Speed != 0 || c.Target != 0 {
 		return errors.New("Release the layout throttle and clear any emergency before editing here.")
 	}
-	return s.configure(c, Command{Profile: profile, Save: save})
+	return s.configure(c, Command{Profile: changes.Profile, Performance: changes.Performance, Save: save})
 }

@@ -64,10 +64,29 @@ func (s *Server) saveEquipment(store roster.Store, w http.ResponseWriter, r *htt
 		return
 	}
 	id := r.PathValue("id")
-	apply := in.FunctionTemplate != ""
+	apply := in.FunctionTemplate != "" || in.PerformancePreset != ""
 	if apply && item.Kind != "Locomotive" {
-		send(w, 400, "Only locomotives accept function templates.")
+		send(w, 400, "Only locomotives accept function templates or performance presets.")
 		return
+	}
+	var changes throttle.Settings
+	var settings roster.ThrottleUpdate
+	if in.PerformancePreset != "" {
+		for _, preset := range throttle.PerformancePresets() {
+			if preset.ID == in.PerformancePreset {
+				changes.Performance = &preset.Performance
+				break
+			}
+		}
+		if changes.Performance == nil {
+			send(w, 400, "Unknown performance preset.")
+			return
+		}
+		settings.Performance, err = json.Marshal(changes.Performance)
+		if err != nil {
+			result(w, 200, nil, err)
+			return
+		}
 	}
 	ctx := r.Context()
 	tx, err := store.DB.Begin(ctx)
@@ -80,10 +99,8 @@ func (s *Server) saveEquipment(store roster.Store, w http.ResponseWriter, r *htt
 		result(w, 200, nil, err)
 		return
 	}
-	var profile throttle.Profile
-	var data []byte
-	if apply {
-		profile, err = rosterTemplate(ctx, tx, in.FunctionTemplate)
+	if in.FunctionTemplate != "" {
+		changes.Profile, err = rosterTemplate(ctx, tx, in.FunctionTemplate)
 		if errors.Is(err, pgx.ErrNoRows) {
 			send(w, 409, "Template changed or removed. Refresh and select it again.")
 			return
@@ -92,11 +109,11 @@ func (s *Server) saveEquipment(store roster.Store, w http.ResponseWriter, r *htt
 			result(w, 200, nil, err)
 			return
 		}
-		if err = profile.Validate(); err != nil {
+		if err = changes.Profile.Validate(); err != nil {
 			send(w, 400, err.Error())
 			return
 		}
-		data, err = json.Marshal(profile)
+		settings.Profile, err = json.Marshal(changes.Profile)
 		if err != nil {
 			result(w, 200, nil, err)
 			return
@@ -106,9 +123,9 @@ func (s *Server) saveEquipment(store roster.Store, w http.ResponseWriter, r *htt
 	save := func() error {
 		if id == "" {
 			status = 201
-			item, err = roster.Add(ctx, tx, item, in.Photo, data)
+			item, err = roster.Add(ctx, tx, item, in.Photo, settings)
 		} else {
-			item, err = roster.Update(ctx, tx, id, item, in.Photo, data)
+			item, err = roster.Update(ctx, tx, id, item, in.Photo, settings)
 		}
 		if err != nil {
 			return err
@@ -132,7 +149,7 @@ func (s *Server) saveEquipment(store roster.Store, w http.ResponseWriter, r *htt
 			return
 		}
 		if version != in.ProfileVersion {
-			send(w, 409, "The locomotive functions changed. Reload the roster before replacing functions.")
+			send(w, 409, "Locomotive settings changed. Reload the roster before replacing them.")
 			return
 		}
 		var device string
@@ -141,12 +158,12 @@ func (s *Server) saveEquipment(store roster.Store, w http.ResponseWriter, r *htt
 			result(w, 200, nil, err)
 			return
 		}
-		if device != "" && !s.decoderIdle(device) {
+		if changes.Profile != nil && device != "" && !s.decoderIdle(device) {
 			send(w, 409, "Connect and release the bound decoder and clear any trip before changing functions.")
 			return
 		}
 		var writeErr error
-		err = s.simulator.SaveIdleProfile(id, initial, profile, func(throttle.Profile, throttle.Performance) error {
+		err = s.simulator.SaveIdleSettings(id, initial, changes, func(throttle.Profile, throttle.Performance) error {
 			writeErr = save()
 			return writeErr
 		})

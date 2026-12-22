@@ -50,7 +50,7 @@ func (s Store) UpdateRailroad(ctx context.Context, r Railroad) (Railroad, error)
 
 // Only profile changes invalidate an open template preview. A photo or
 // maintenance update must not look like a competing throttle edit.
-const ProfileVersionSQL = `encode(sha256(convert_to(coalesce(throttle_profile::text,'null'),'UTF8')),'hex')`
+const ProfileVersionSQL = `encode(sha256(convert_to(jsonb_build_array(throttle_profile,throttle_performance)::text,'UTF8')),'hex')`
 
 type Equipment struct {
 	ProfileVersion string `json:"profileVersion"`
@@ -143,13 +143,20 @@ func equipment(fields Fields) (Equipment, error) {
 	}
 	return e, nil
 }
-func Add(ctx context.Context, tx pgx.Tx, e Equipment, photo, profile []byte) (Equipment, error) {
+
+// Nil fields preserve the corresponding settings on an existing locomotive.
+type ThrottleUpdate struct {
+	Profile     []byte
+	Performance []byte
+}
+
+func Add(ctx context.Context, tx pgx.Tx, e Equipment, photo []byte, settings ThrottleUpdate) (Equipment, error) {
 	err := tx.QueryRow(ctx, `
- INSERT INTO equipment(railroad_id,kind,road_number,reporting_mark,manufacturer,classification,notes,photo,photo_version,throttle_profile)
+ INSERT INTO equipment(railroad_id,kind,road_number,reporting_mark,manufacturer,classification,notes,photo,photo_version,throttle_profile,throttle_performance)
  SELECT id,$1,$2,$3,$4,$5,$6,NULLIF($7::bytea,''::bytea),
-        CASE WHEN octet_length($7::bytea)>0 THEN gen_random_uuid() END,$8::jsonb
+        CASE WHEN octet_length($7::bytea)>0 THEN gen_random_uuid() END,$8::jsonb,$9::jsonb
  FROM railroad RETURNING id,coalesce(photo_version::text,''),out_of_service,inspection_days,coalesce(to_char(next_inspection,'YYYY-MM-DD'),''),service_revision,`+ProfileVersionSQL,
-		e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, photo, profile).Scan(&e.ID, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision, &e.ProfileVersion)
+		e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, photo, settings.Profile, settings.Performance).Scan(&e.ID, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision, &e.ProfileVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return e, ErrMissing
 	}
@@ -158,7 +165,7 @@ func Add(ctx context.Context, tx pgx.Tx, e Equipment, photo, profile []byte) (Eq
 
 var ErrNotFound = errors.New("Equipment no longer exists. Reload the roster.")
 
-func Update(ctx context.Context, tx pgx.Tx, id string, e Equipment, photo, profile []byte) (Equipment, error) {
+func Update(ctx context.Context, tx pgx.Tx, id string, e Equipment, photo []byte, settings ThrottleUpdate) (Equipment, error) {
 	if e.Kind != "" {
 		var busy bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM freight f JOIN equipment e ON e.id=f.car_id WHERE e.id::text=$1 AND e.kind<>$2)`, id, e.Kind).Scan(&busy); err != nil {
@@ -171,10 +178,11 @@ func Update(ctx context.Context, tx pgx.Tx, id string, e Equipment, photo, profi
 	err := tx.QueryRow(ctx, `
  UPDATE equipment SET kind=$2,road_number=$3, reporting_mark=$4,manufacturer=$5,classification=$6,notes=$7,
  throttle_profile=COALESCE($9::jsonb,throttle_profile),
+ throttle_performance=COALESCE($10::jsonb,throttle_performance),
  photo=CASE WHEN $8::bytea IS NULL THEN photo ELSE NULLIF($8::bytea,''::bytea) END,
  photo_version=CASE WHEN $8::bytea IS NULL THEN photo_version WHEN octet_length($8::bytea)>0 THEN gen_random_uuid() END
  WHERE id::text=$1 RETURNING id,coalesce(photo_version::text,''),out_of_service,inspection_days,coalesce(to_char(next_inspection,'YYYY-MM-DD'),''),service_revision,`+ProfileVersionSQL,
-		id, e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, photo, profile).Scan(&e.ID, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision, &e.ProfileVersion)
+		id, e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, photo, settings.Profile, settings.Performance).Scan(&e.ID, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision, &e.ProfileVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return e, ErrNotFound
 	}

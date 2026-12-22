@@ -10,7 +10,7 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 
 ## Next integration
 
-The web throttle and simulated handheld now share eight decoder-reported function states. Per-locomotive profiles synchronize labels, enabled slots, pulse durations, simulated output assignments, directional lighting, flashing and alternating pairs on web-enabled host benches. The roster and both throttle editors support built-in presets and reusable templates stored in PostgreSQL. Hardware provisioning remains open.
+The web throttle and simulated handheld now share eight decoder-reported function states. Per-locomotive profiles synchronize labels, enabled slots, pulse durations, simulated output assignments, directional lighting, flashing and alternating pairs on web-enabled host benches. The roster and both throttle editors support built-in presets and reusable templates stored in PostgreSQL. Independent locomotive performance presets are available in the roster and layout throttle. Hardware provisioning remains open.
 
 The [Devices page](docs/bench.md) monitors multiple simulated locomotives with separate signed observations, roster bindings and per-device histories. The [web throttle](docs/bench.md#drive-from-the-web-throttle) can claim a host simulator and pass control back to its simulated handheld. Exercise longer sessions and review handoff policy before any physical control work.
 

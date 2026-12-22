@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { LiveOperations } from "./liveOperations";
+import { RosterPerformance } from "./performancePresets";
 import { RosterTemplate } from "./functionTemplates";
 import { Throttle } from "./throttle";
 import { useChanges, useConnection } from "./live";
@@ -116,7 +117,19 @@ function EquipmentFields({ item }: { item?: Equipment }) {
           maxLength={32}
         />
       </label>
-      {loco && <RosterTemplate version={item?.profileVersion} />}
+      {loco && (
+        <>
+          {item && (
+            <input
+              type="hidden"
+              name="profileVersion"
+              value={item.profileVersion}
+            />
+          )}
+          <RosterTemplate editing={!!item} />
+          <RosterPerformance editing={!!item} />
+        </>
+      )}
       <details className="details" open={Boolean(item)}>
         <summary>Equipment details &amp; photo</summary>
         <div className="fields">

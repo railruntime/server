@@ -48,7 +48,23 @@ An operator viewing an individual member can emergency-stop its active consist. 
 
 ### Tune a locomotive
 
-To change how a locomotive drives, take control while stopped and open **Simulator settings → Performance**. Set a speed limit from 1 to 100%. Turn on **Simulate momentum** to ramp speed gradually. Acceleration and braking are percentage points per second. For example, a 60% limit with acceleration 10 and braking 20 takes six seconds to reach the limit and three to stop. Save the settings to PostgreSQL with **Save performance**. Saving switches all functions off. The default is a 100% limit and instant response.
+### Performance presets
+
+In **Roster → Add equipment** or **Edit equipment**, choose **Locomotive** and select a performance preset independently of the function template. For example, pair Diesel lights and sounds with Diesel switcher handling for yard work. The preview estimates the time from rest to the limit and from that speed to a normal stop.
+
+| Preset | Speed limit | Acceleration | Braking |
+| --- | ---: | ---: | ---: |
+| Default | 100% | Instant | Instant |
+| Steam | 75% | 5%/s | 10%/s |
+| Diesel switcher | 40% | 12%/s | 24%/s |
+| Road diesel | 80% | 8%/s | 16%/s |
+| Passenger | 100% | 10%/s | 15%/s |
+
+Rates are percentage points per second. The four named train types enable momentum. These are illustrative layout simulator settings. They do not limit motor commands on the decoder bench or handheld.
+
+Release the layout cab or consist before replacing settings in the roster. **Keep current performance** preserves existing tuning. Choosing **Default** explicitly restores instant response. Each save copies values for this locomotive only.
+
+To change how a locomotive drives, take control while stopped and open **Simulator settings → Performance**. Pick a preset to load its values, then adjust any field before saving. Set a speed limit from 1 to 100%. Turn on **Simulate momentum** to ramp speed gradually. Acceleration and braking are percentage points per second. For example, a 60% limit with acceleration 10 and braking 20 takes six seconds to reach the limit and three to stop. Save the settings to PostgreSQL with **Save performance**. Saving switches all functions off. The default is a 100% limit and instant response.
 
 The large reading shows simulated speed. The slider and step buttons change the target. **Stop** sets the target to zero and applies braking when momentum is on. Wait for both readings to reach zero before reversing, releasing control or saving settings. **Emergency stop** immediately clears both readings.
 

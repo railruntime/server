@@ -198,14 +198,14 @@ func TestIdleProfileSave(t *testing.T) {
 	p := DefaultProfile()
 	p[0].Label = "Ditch lights"
 	save := func(Profile, Performance) error { return nil }
-	if err := sim.SaveIdleProfile("loco", Settings{}, p, save); err != nil {
+	if err := sim.SaveIdleSettings("loco", Settings{}, Settings{Profile: p}, save); err != nil {
 		t.Fatal(err)
 	}
 	if sim.cabs["loco"].Profile[0].Label != "Ditch lights" {
 		t.Fatal("cached profile stale")
 	}
 	sim.cabs["loco"].saving = true
-	if sim.SaveIdleProfile("loco", Settings{}, p, save) == nil {
+	if sim.SaveIdleSettings("loco", Settings{}, Settings{Profile: p}, save) == nil {
 		t.Fatal("simultaneous edits")
 	}
 }

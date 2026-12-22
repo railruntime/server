@@ -77,7 +77,7 @@ In either throttle editor, choose **Function templates** to preview the enabled 
 | Diesel | Directional lights, bell, horn, dim cab, engine sound and alternating ditch lights on OUT 5 and OUT 8 |
 | Passenger | Directional lights, bell, horn, dim cab, engine sound, coach lights and door chime |
 
-Choose **Copy to editor** to replace the draft, including disabled slots. Review all output assignments before choosing **Save profile**. The stopped locomotive receives its own copy. This leaves performance, acceleration and braking settings alone. Existing profiles stay in place on upgrade.
+Choose **Copy to editor** to replace the draft, including disabled slots. Review all output assignments before choosing **Save profile**. The stopped locomotive receives its own copy. This preserves [layout performance settings](operations.md#performance-presets) unless you also select a performance preset in the roster. Existing profiles stay in place on upgrade.
 
 Under **Save or manage shared templates**, enter a name and choose **Save as new template** to share the current editor settings, including unsaved changes. Operators and administrators on this server can use, replace or delete named templates. To rename or revise a template, copy it to the editor first, make changes, then choose **Replace with editor settings**. Refresh the list if another user edited it. Template changes never update previously configured locomotives.
 

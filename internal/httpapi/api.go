@@ -12,6 +12,7 @@ import (
 	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/operations"
 	"github.com/railruntime/server/internal/roster"
+	"github.com/railruntime/server/internal/throttle"
 )
 
 func send(w http.ResponseWriter, status int, v any) {
@@ -75,6 +76,9 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 }
 func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/performance-presets", func(w http.ResponseWriter, r *http.Request) {
+		send(w, 200, throttle.PerformancePresets())
+	})
 	layoutRoutes(mux, layout.Store{DB: s.DB}, &server.detectors)
 	maintenanceRoutes(mux, s)
 	operatingRoutes(mux, operations.Store{DB: s.DB})
