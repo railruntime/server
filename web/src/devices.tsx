@@ -96,7 +96,7 @@ export function Devices({ equipment }: { equipment: Equipment[] }) {
     <>
       <PageHeading
         title="Devices"
-        description="Simulated locomotives · Read-only telemetry, independent of the server throttle."
+        description="Simulated locomotives · Monitor here. Use Throttle → Decoder bench for enabled simulators."
       />
       {failed ? (
         <p role="alert">Device monitor unavailable. Retrying…</p>

@@ -1,3 +1,4 @@
+import { DecoderCab } from "./decoderCab";
 import { useCabRoute } from "./cabRoute";
 import { CabMode } from "./cabMode";
 import { useState, useEffect, useCallback } from "react";
@@ -92,6 +93,13 @@ export function Throttle({
       .map((t) => ({ id: "consist:" + t.id, name: "Consist · " + t.name })),
   ];
 
+  const [decoder, setDecoder] = useState(false);
+  const [headers] = useState(() => ({
+    "X-RailRuntime-Controller": Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      (n) => n.toString(16).padStart(2, "0"),
+    ).join(""),
+  }));
   const [choice, select] = useState(engines[0]?.id ?? "");
   const engine = choice ? engines.find((e) => e.id === choice) : engines[0];
   return (
@@ -100,7 +108,27 @@ export function Throttle({
         title="Throttle"
         description="Simulation only. No commands reach hardware or change recorded positions."
       />
-      {!engine && engines.length > 0 ? (
+      {!viewer && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          <Button
+            aria-pressed={!decoder}
+            variant={!decoder ? "primary" : "secondary"}
+            onClick={() => setDecoder(false)}
+          >
+            Layout simulator
+          </Button>
+          <Button
+            aria-pressed={decoder}
+            variant={decoder ? "primary" : "secondary"}
+            onClick={() => setDecoder(true)}
+          >
+            Decoder bench
+          </Button>
+        </div>
+      )}
+      {decoder && !viewer ? (
+        <DecoderCab equipment={equipment} headers={headers} />
+      ) : !engine && engines.length > 0 ? (
         <section>
           <p>The selected locomotive or consist is no longer available.</p>
           <Button onClick={() => select(engines[0].id)}>

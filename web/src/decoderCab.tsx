@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { useState, useEffect } from "react";
+import { OctagonAlert } from "lucide-react";
+import { request } from "./request";
+import { Button } from "./ui";
+import { label } from "./layoutModel";
+import type { Equipment } from "./main";
+
+type Cab = {
+  device: string;
+  equipmentId: string;
+  name: string;
+  instance: string;
+  mine: boolean;
+  trip: boolean;
+  control: null | {
+    revision: number;
+    owner: string;
+    offered: string;
+    state: string;
+    demand: number;
+  };
+  sample: null | { demand: number; motion: number };
+};
+const path = "decoder-cabs";
+export function DecoderCab({
+  equipment,
+  headers,
+}: {
+  equipment: Equipment[];
+  headers: Record<string, string>;
+}) {
+  const [list, setList] = useState<Cab[]>();
+  const [selected, select] = useState("");
+  const [failed, fail] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let timer: number;
+    async function poll() {
+      try {
+        const next = await request<Cab[]>(
+          path,
+          undefined,
+          "GET",
+          headers,
+          AbortSignal.timeout(1200),
+        );
+        if (!active) return;
+        setList(next);
+        fail(false);
+      } catch {
+        if (!active) return;
+        fail(true);
+        setList(undefined);
+      }
+      timer = window.setTimeout(poll, 350);
+    }
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [headers]);
+  if (failed)
+    return (
+      <section role="alert">
+        Decoder status unknown. Use Local stop at the bench.
+      </section>
+    );
+  if (!list) return <section>Checking connections…</section>;
+  if (!list.length)
+    return (
+      <section>
+        Ask an administrator to bind an in-service locomotive in Devices.
+      </section>
+    );
+  const cab =
+    list.find((d) => d.device === selected) ??
+    (!selected ? list[0] : undefined);
+  return (
+    <section>
+      <label>
+        Simulated decoder
+        <select
+          value={cab?.device ?? ""}
+          onChange={(e) => select(e.target.value)}
+        >
+          {!cab && (
+            <option value="" disabled>
+              Choose a decoder
+            </option>
+          )}
+          {list.map((d) => {
+            const loco = equipment.find((e) => e.id === d.equipmentId);
+            return (
+              <option key={d.device} value={d.device}>
+                {d.name}
+                {loco ? " · " + label(loco) : ""}
+              </option>
+            );
+          })}
+        </select>
+      </label>
+      {cab ? (
+        <Controls
+          key={cab.device + cab.equipmentId + cab.instance}
+          cab={cab}
+          headers={headers}
+        />
+      ) : (
+        <p>Binding changed. Check the previous decoder at the bench.</p>
+      )}
+    </section>
+  );
+}
+
+function Controls({
+  cab,
+  headers,
+}: {
+  cab: Cab;
+  headers: Record<string, string>;
+}) {
+  const c = cab.control;
+  const [target, setTarget] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<number>();
+  const [error, report] = useState("");
+  const waiting = busy || (pending === c?.revision && pending !== undefined);
+  const active = !!c && cab.mine && c.state === "accepted" && !cab.trip;
+  useEffect(() => {
+    if (!active) setTarget(0);
+  }, [active]);
+  useEffect(() => {
+    if (pending === undefined) return;
+    if (pending !== c?.revision) {
+      setPending(undefined);
+      return;
+    }
+    const timer = setTimeout(() => {
+      report("No confirmation. Check the bench before continuing.");
+      setPending(undefined);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [pending, c?.revision]);
+  async function send(action: string) {
+    if (!c) return;
+    setBusy(true);
+    report("");
+    try {
+      await request(
+        path,
+        {
+          device: cab.device,
+          equipmentId: cab.equipmentId,
+          instance: cab.instance,
+          revision: c.revision,
+          action,
+          ...(action === "drive" ? { demand: target * 10 } : {}),
+        },
+        "POST",
+        headers,
+        AbortSignal.timeout(1500),
+      );
+      setPending(c.revision);
+    } catch (e) {
+      report((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const status = !cab.instance
+    ? "Disconnected"
+    : cab.trip
+      ? "Decoder tripped"
+      : !c
+        ? "Web control unavailable"
+        : waiting
+          ? "Awaiting confirmation"
+          : c.state === "uncertain"
+            ? "Command uncertain"
+            : c.offered === "web"
+              ? "Browser may claim"
+              : c.offered === "handheld"
+                ? "Waiting for handheld claim"
+                : active
+                  ? "You have control"
+                  : c.owner === "web"
+                    ? "Another browser has control"
+                    : c.owner === "handheld"
+                      ? "Handheld has control"
+                      : "No owner";
+  return (
+    <>
+      <div className="my-5 flex flex-wrap items-center justify-between gap-3">
+        <h2 role="status">{status}</h2>
+        <Button
+          variant="danger"
+          disabled={!c}
+          onClick={() => void send("stop")}
+        >
+          <OctagonAlert size={18} /> Emergency stop
+        </Button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {!c ? (
+        <p>
+          Check the simulator connection and start the keyed bench with{" "}
+          <code>--web-control</code>. Use Local stop at the bench.
+        </p>
+      ) : (
+        <>
+          <p className="meta">
+            Owner · {cab.mine ? "This browser" : c.owner} · Radio response ·{" "}
+            {c.state}
+          </p>
+          <div className="my-4 grid grid-cols-2 gap-4 rounded bg-rail p-5 text-white">
+            <div>
+              Reported demand
+              <div className="text-3xl font-semibold tabular-nums">
+                {cab.sample ? cab.sample.demand / 10 + "%" : "Unknown"}
+              </div>
+            </div>
+            <div>
+              Last acknowledged
+              <div className="text-3xl font-semibold tabular-nums">
+                {c.state === "accepted" ? c.demand / 10 + "%" : "—"}
+              </div>
+            </div>
+          </div>
+          <label>
+            Target demand · {target}%
+            <input
+              type="range"
+              min="-100"
+              max="100"
+              value={target}
+              disabled={!active || waiting}
+              onChange={(e) => setTarget(Number(e.target.value))}
+            />
+          </label>
+          <div className="my-4 flex flex-wrap gap-2">
+            <Button
+              disabled={waiting || c.offered !== "web"}
+              onClick={() => void send("claim")}
+            >
+              Claim decoder
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!active || waiting || target * c.demand < 0}
+              onClick={() => void send("drive")}
+            >
+              Apply {target}%
+            </Button>
+            <Button disabled={!active || waiting} onClick={() => setTarget(0)}>
+              Zero target
+            </Button>
+            <Button
+              disabled={!active || waiting}
+              onClick={() => void send("keep")}
+            >
+              Keep alive
+            </Button>
+            <Button
+              disabled={!active || waiting || c.demand !== 0}
+              onClick={() => void send("handoff")}
+            >
+              Pass to handheld
+            </Button>
+          </div>
+          <p>
+            {active
+              ? "Send a request every few seconds. Apply zero before reversing or passing control."
+              : c.state === "uncertain"
+                ? "The command may have taken effect. Use Local stop at the bench if needed."
+                : "Use Offer to browser or Pass to browser on the desktop bench, then claim here."}
+          </p>
+        </>
+      )}
+      <p className="meta">
+        Manual supervision · 10 s bench window. Leaving this page sends no stop
+        or keepalive. Wireless stops can be lost.
+      </p>
+    </>
+  );
+}

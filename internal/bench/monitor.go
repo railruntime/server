@@ -36,12 +36,13 @@ type Counters struct {
 	Dropped      uint32  `json:"dropped"`
 }
 type Observation struct {
-	Instance    string  `json:"instance"`
-	Ready       bool    `json:"ready"`
-	Trip        bool    `json:"trip"`
-	Link        string  `json:"link"`
-	Age         *int    `json:"age,omitempty"`
-	Sample      *Sample `json:"sample"`
+	Control     *Control `json:"control,omitempty"`
+	Instance    string   `json:"instance"`
+	Ready       bool     `json:"ready"`
+	Trip        bool     `json:"trip"`
+	Link        string   `json:"link"`
+	Age         *int     `json:"age,omitempty"`
+	Sample      *Sample  `json:"sample"`
 	Diagnostics struct {
 		Decoder Counters `json:"decoder"`
 		Cab     Counters `json:"cab"`

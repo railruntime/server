@@ -10,6 +10,42 @@ info:
 security:
   - operator: []
 paths:
+  /api/decoder-cabs:
+    parameters:
+      - in: header
+        name: X-RailRuntime-Controller
+        required: true
+        schema: {type: string, minLength: 16, maxLength: 64}
+    get:
+      summary: List bound in-service simulators for operators and administrators
+      responses:
+        '200':
+          description: Array of device, equipmentId, name, instance, mine, trip, nullable control and sample. A null control disables commands.
+        '403':
+          description: Operator required
+    post:
+      summary: Forward a host-only decoder command
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device, equipmentId, instance, revision, action]
+              properties:
+                device: {type: string}
+                equipmentId: {type: string}
+                instance: {type: string}
+                revision: {type: integer}
+                action: {type: string, enum: [claim, drive, keep, handoff, stop]}
+                demand: {type: integer, minimum: -1000, maximum: 1000, description: Required for drive}
+      responses:
+        '202':
+          description: Forwarded only. Read signed observations to confirm the outcome.
+        '403':
+          description: Operator required
+        '409':
+          description: Authority or binding changed, simulator unavailable or command unconfirmed
   /api/devices:
     get:
       summary: List configured simulated devices (admin only)

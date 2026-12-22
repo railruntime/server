@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package bench
+
+import "testing"
+
+func TestOperatorAuthority(t *testing.T) {
+	c := Control{Owner: "none", Offered: "web", Revision: 5}
+	o := Observation{Instance: "current", Ready: true, Control: &c}
+	d := 450
+	r := Request{Instance: "current", Revision: 5, Demand: &d}
+	check := func(actor, action, want string) {
+		t.Helper()
+		r.Action = action
+		got, err := authorize(&o, actor, r)
+		if got != want || (want == "") != (err != nil) {
+			t.Fatalf("%s %s: got %q %v", actor, action, got, err)
+		}
+	}
+	check("tab", "drive", "")
+	check("tab", "claim", "claim")
+	c.Offered = "handheld"
+	check("tab", "claim", "")
+	c = Control{Owner: "web", Actor: "tab", State: "accepted", Demand: 100, Revision: 5}
+	check("other", "drive", "")
+	check("other", "keep", "")
+	check("other", "stop", "stop")
+	check("tab", "drive", "drive 450")
+	check("tab", "handoff", "")
+	d = -450
+	check("tab", "drive", "")
+	c.Demand = 0
+	check("tab", "handoff", "handoff")
+	check("tab", "drive", "drive -450")
+	d = 1001
+	check("tab", "drive", "")
+	c.State = "uncertain"
+	check("tab", "keep", "")
+	check("tab", "stop", "stop")
+	c.State = "accepted"
+	c.Revision++
+	check("tab", "keep", "")
+	check("tab", "stop", "stop")
+	o.Instance = "new"
+	check("tab", "stop", "")
+	o.Control = nil
+	check("tab", "drive", "")
+}

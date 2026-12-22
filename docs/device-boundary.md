@@ -1,6 +1,6 @@
 # Connecting a future controller
 
-The [desktop bench monitor](bench.md) implements read-only simulated observations. Physical devices, command transport and shared ownership remain proposals.
+The [desktop bench](bench.md) supports observation and opt-in host-only commands. Browser and handheld inputs share a single simulated paired cab. Independent radio controllers and physical devices remain proposals.
 
 ## What exists
 

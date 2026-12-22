@@ -41,6 +41,11 @@ func (server *Server) devices(s roster.Store, r *http.Request) ([]deviceView, er
 	for rows.Next() {
 		device := server.Devices[len(views)]
 		view := deviceView{Name: device.Name, Port: device.Port, Status: device.Monitor.Status(time.Now())}
+		if view.Reading != nil && view.Reading.Control != nil {
+			c := *view.Reading.Control
+			c.Actor = ""
+			view.Reading.Control = &c
+		}
 		if err := rows.Scan(&view.EquipmentID, &view.Events); err != nil {
 			return nil, err
 		}

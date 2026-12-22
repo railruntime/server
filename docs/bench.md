@@ -1,6 +1,6 @@
 # Monitor simulated locomotives
 
-Use a native server and the protocol desktop simulator on the same trusted workstation. Each simulated locomotive has its own desktop bench process and key. The native Go server polls them independently. It does not connect to USB boards, send commands or link the simulator to the server's Throttle page. A server emergency stop cannot stop this independent bench.
+Use a native server and the protocol desktop simulator on the same trusted workstation. Each simulated locomotive has its own desktop bench process and key. The native Go server polls them independently. Monitoring is the default. Browser commands require an explicit opt-in on each host simulator. USB boards cannot use this mode. The layout simulator and its emergency stop remain separate.
 
 ## Start two simulators
 
@@ -45,6 +45,18 @@ For a single bench the original setup still works. Leave `RAILRUNTIME_BENCHES` u
 4. Use **Local stop** in each bench and confirm inhibition. Stop Go with Ctrl+C. Close both simulators using `kill "$yard_pid" "$main_pid"` in the same shell if still running.
 
 A configured device retains its locomotive while offline. Select **Unassigned** and **Remove binding** to release it. A locomotive can be bound to only one configured device at a time. Removing a device from the configuration hides it and preserves its history. Explicitly binding its locomotive elsewhere retires the old binding. Changing a name or port preserves identity when the key stays the same. Changing a key creates a new identity. Removing a roster entry or changing its kind clears the binding. Never reuse a radio key or login password.
+
+## Drive from the web throttle
+
+Add `--web-control` after `--port "$2"` in the launcher above for benches you intend to drive. To enable just one, launch that process separately with the flag and its own private key. Only enable this on a trusted workstation. The local bench console can still perform stops, offers and fault injection without a server login.
+
+1. Bind an in-service locomotive in **Devices**. As an operator or administrator, open **Throttle → Decoder bench** and select the correct name and locomotive. The **Layout simulator** uses separate trains and controls.
+2. At the desktop bench choose **Offer to browser**. In the server tab choose **Claim decoder** before the ten-second window closes. The first eligible browser tab to claim owns the simulated cab. Confirm **You have control** before applying a target.
+3. Move the signed slider and press **Apply**. Compare acknowledged and reported demand. Use **Keep alive** every few seconds to maintain supervision. This is manual. A late renewal can have less than ten seconds remaining.
+4. To reverse or hand off, choose **Zero target**, apply 0% and wait for acknowledgement. Choose **Pass to handheld**. At the bench choose **Claim**. To return, apply zero from the handheld, choose **Pass to browser** and claim in the server tab. The receiving side always starts at zero. A browser offer is open to eligible operators, not reserved for a named user.
+5. **Emergency stop** in Decoder bench requests a wireless stop for that selected decoder, even when another operator owns it. It can be lost. **Local stop** in the bench acts directly. Check the decoder console if a command is uncertain. A lost stop acknowledgement blocks automatic handoff. Recover with Local stop, a fresh offer and a new claim.
+
+Changing pages, losing the server, signing out or removing a binding can leave the last demand active until the local watchdog expires. Stop explicitly before leaving, editing bindings or marking equipment out of service. Reloading the page creates a new controller identity. There is no automatic claim, retry, renewal or recovery of movement. The independent layout simulator's stop cannot stop a decoder bench. No functionality here controls physical motors.
 
 ## What the readings mean
 

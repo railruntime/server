@@ -27,7 +27,7 @@ After the first successful startup, **before creating a railroad**, run `scripts
 
 ## Guides
 
-- [Monitor multiple simulated locomotives](docs/bench.md) on the Devices page using local desktop benches.
+- [Monitor multiple simulated locomotives](docs/bench.md) on the Devices page. [Enable browser driving and handheld handoff](docs/bench.md#drive-from-the-web-throttle) for selected host simulators.
 
 - [Operator guide](docs/operations.md) covers layout editing, cab controls, sessions, accounts and freight.
 - [Installation and recovery](docs/install.md) includes native builds, upgrades, backups and rollback.

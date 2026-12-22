@@ -10,7 +10,7 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 
 ## Next integration
 
-The [Devices page](docs/bench.md) monitors multiple simulated locomotives with separate signed observations, roster bindings and per-device histories. Review longer operating sessions before adding physical devices or command routing.
+The [Devices page](docs/bench.md) monitors multiple simulated locomotives with separate signed observations, roster bindings and per-device histories. The [web throttle](docs/bench.md#drive-from-the-web-throttle) can claim a host simulator and pass control back to its simulated handheld. Exercise longer sessions and review handoff policy before any physical control work.
 
 ## Later possibilities
 

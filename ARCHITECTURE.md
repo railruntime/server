@@ -2,7 +2,9 @@
 
 The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0002-local-server.md) is accepted. The roster is the first implementation. Docker Compose deployment remains to be verified.
 
-The [device boundary](docs/device-boundary.md) includes a [read-only bench monitor](docs/bench.md). Each configured simulator has a dedicated Go worker that verifies signed loopback observations independently of the economic clock. No simulator data enters control, interlocking or occupancy paths.
+The [device boundary](docs/device-boundary.md) includes the [bench monitor and optional web throttle](docs/bench.md). Each configured simulator has a dedicated Go worker that verifies signed loopback observations independently of the economic clock. Bench observations never feed layout interlocking or occupancy. A separate decoder cab endpoint authorizes signed-in operators and administrators, checks the in-service binding under a database row lock and forwards one signed command at a time per request. It never renews in the background.
+
+The host C++ simulator arbitrates both interfaces to a single paired cab. A browser actor is derived from the authenticated session, tab ID, device and equipment. An explicit offer and claim establish authority. Handoff needs a confirmed zero and a confirmed stop before a fresh offer. The simulator independently checks the actor and revision, runs the watchdog and retains local stop authority. The layout simulator's leases, functions, momentum and consist controls stay separate. See the [host command contract](https://github.com/railruntime/protocol/blob/main/reference/bench/README.md#browser-control-and-handoff).
 
 ## Runtime
 
