@@ -25,6 +25,8 @@ type Control struct {
 	Demand   int    `json:"demand"`
 }
 type Request struct {
+	Slot        *int   `json:"slot,omitempty"`
+	On          *bool  `json:"on,omitempty"`
 	Device      string `json:"device"`
 	EquipmentID string `json:"equipmentId"`
 	Instance    string `json:"instance"`
@@ -45,9 +47,20 @@ func authorize(o *Observation, actor string, req Request) (string, error) {
 		if c.Offered == "web" && c.Owner == "none" && !o.Trip {
 			return "claim", nil
 		}
-	case "drive", "keep", "handoff":
+	case "drive", "keep", "handoff", "function":
 		if actor == "" || c.Actor != actor || c.Owner != "web" || o.Trip || c.State != "accepted" {
 			break
+		}
+		if req.Action == "function" {
+			if req.Slot == nil || *req.Slot < 0 || *req.Slot > 7 || req.On == nil ||
+				o.Sample == nil || o.Sample.Functions == nil {
+				return "", errors.New("A valid function and fresh decoder report are required.")
+			}
+			value := "0"
+			if *req.On {
+				value = "1"
+			}
+			return "fn " + strconv.Itoa(*req.Slot) + " " + value, nil
 		}
 		if req.Action == "handoff" && c.Demand != 0 {
 			return "", errors.New("Apply zero before handing off.")

@@ -20,7 +20,7 @@ paths:
       summary: List bound in-service simulators for operators and administrators
       responses:
         '200':
-          description: Array of device, equipmentId, name, instance, mine, trip, nullable control and sample. A null control disables commands.
+          description: Array of device, equipmentId, name, instance, mine, trip, nullable control and sample. A null control disables commands. The optional sample.functions integer reports the eight output bits.
         '403':
           description: Operator required
     post:
@@ -37,8 +37,10 @@ paths:
                 equipmentId: {type: string}
                 instance: {type: string}
                 revision: {type: integer}
-                action: {type: string, enum: [claim, drive, keep, handoff, stop]}
+                action: {type: string, enum: [claim, drive, function, keep, handoff, stop]}
                 demand: {type: integer, minimum: -1000, maximum: 1000, description: Required for drive}
+                slot: {type: integer, minimum: 0, maximum: 7, description: Required for function}
+                'on': {type: boolean, description: Absolute state required for function}
       responses:
         '202':
           description: Forwarded only. Read signed observations to confirm the outcome.

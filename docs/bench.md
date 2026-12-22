@@ -58,6 +58,12 @@ Add `--web-control` after `--port "$2"` in the launcher above for benches you in
 
 Changing pages, losing the server, signing out or removing a binding can leave the last demand active until the local watchdog expires. Stop explicitly before leaving, editing bindings or marking equipment out of service. Reloading the page creates a new controller identity. There is no automatic claim, retry, renewal or recovery of movement. The independent layout simulator's stop cannot stop a decoder bench. No functionality here controls physical motors.
 
+## Locomotive functions
+
+The browser and simulated handheld share eight decoder outputs. Only the active owner can change them. The buttons show the last reported state. Headlight, bell, cab light, smoke, engine sound and two accessories latch. Whistle pulses for one second on the decoder clock. A quick pulse may be missed if reports are delayed or lost. These outputs do not generate sound, smoke or physical signals.
+
+Use matching protocol and server builds. Missing function telemetry disables the buttons. During a lost acknowledgement both screens still display any fresh reports. Functions stay on at zero demand but clear on a successful stop, handoff, trip, watchdog expiry or restart. These bench slots are fixed and independent of the layout simulator's custom function profiles.
+
 ## What the readings mean
 
 The server polls the numeric loopback address every 500 ms, verifies each response with a fresh challenge and rejects redirects. A failed poll drops the live view. The simulator process has a random instance ID and its decoder has a boot ID and increasing sample sequence. A repeated sample cannot extend its two-second lifetime. The browser refreshes separately, so changes can take another refresh to appear.

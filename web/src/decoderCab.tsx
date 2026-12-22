@@ -20,8 +20,18 @@ type Cab = {
     state: string;
     demand: number;
   };
-  sample: null | { demand: number; motion: number };
+  sample: null | { demand: number; motion: number; functions?: number };
 };
+const functions = [
+  "Headlight",
+  "Bell",
+  "Whistle",
+  "Cab light",
+  "Smoke",
+  "Engine sound",
+  "Accessory 1",
+  "Accessory 2",
+];
 const path = "decoder-cabs";
 export function DecoderCab({
   equipment,
@@ -143,7 +153,8 @@ function Controls({
     }, 2000);
     return () => clearTimeout(timer);
   }, [pending, c?.revision]);
-  async function send(action: string) {
+  const mask = cab.sample?.functions;
+  async function send(action: string, output?: { slot: number; on: boolean }) {
     if (!c) return;
     setBusy(true);
     report("");
@@ -156,6 +167,7 @@ function Controls({
           instance: cab.instance,
           revision: c.revision,
           action,
+          ...output,
           ...(action === "drive" ? { demand: target * 10 } : {}),
         },
         "POST",
@@ -269,6 +281,31 @@ function Controls({
               Pass to handheld
             </Button>
           </div>
+          <h3>Locomotive functions</h3>
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            {functions.map((name, slot) => {
+              const on = !!((mask ?? 0) & (1 << slot));
+              return (
+                <Button
+                  key={name}
+                  aria-pressed={mask == null ? "mixed" : on}
+                  variant={on ? "primary" : "secondary"}
+                  className="min-w-0 h-auto! min-h-11 flex-wrap gap-1 px-1! py-2! disabled:opacity-100!"
+                  disabled={!active || waiting || mask == null}
+                  onClick={() =>
+                    void send("function", { slot, on: slot === 2 || !on })
+                  }
+                >
+                  {name} · {mask == null ? "—" : on ? "On" : "Off"}
+                </Button>
+              );
+            })}
+          </div>
+          <p className="meta">
+            {mask == null
+              ? "Function state unknown"
+              : "Reported by decoder · Whistle pulses for 1 s"}
+          </p>
           <p>
             {active
               ? "Send a request every few seconds. Apply zero before reversing or passing control."

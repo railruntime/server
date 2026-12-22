@@ -21,11 +21,12 @@ import (
 )
 
 type Sample struct {
-	Boot   uint64 `json:"boot,string"`
-	Seq    uint64 `json:"seq,string"`
-	Demand int    `json:"demand"`
-	Motion int    `json:"motion"`
-	Trip   bool   `json:"trip"`
+	Functions *uint8 `json:"functions,omitempty"`
+	Boot      uint64 `json:"boot,string"`
+	Seq       uint64 `json:"seq,string"`
+	Demand    int    `json:"demand"`
+	Motion    int    `json:"motion"`
+	Trip      bool   `json:"trip"`
 }
 type Counters struct {
 	TX           *uint32 `json:"tx"`
