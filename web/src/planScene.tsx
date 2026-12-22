@@ -1,3 +1,4 @@
+import { TrainLayer, type TrainState } from "./testTrain";
 import { SignalLayer } from "./signals";
 import { colors, type Layer } from "./blocks";
 import { useId, useMemo } from "react";
@@ -12,6 +13,7 @@ import {
 
 export function PlanScene({
   plan,
+  train,
   route,
   aligned,
   livePositions,
@@ -33,6 +35,7 @@ export function PlanScene({
   editing = false,
 }: {
   plan: Plan;
+  train?: TrainState;
   route?: NamedRoute;
   aligned?: boolean;
   livePositions?: Record<string, "normal" | "reverse"> | null;
@@ -224,6 +227,7 @@ export function PlanScene({
           </g>
         );
       })}
+      {train && <TrainLayer train={train} drawing={d} unit={unit} />}
       {group?.map((port) => {
         const idx = Math.floor(port / 2);
         const point = divide(d.segments[idx], port % 2 ? 0.54 : 0.46)?.mid;

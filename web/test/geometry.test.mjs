@@ -91,3 +91,9 @@ test("route release preview follows travel direction and groups adjacent section
  assert.deepEqual(preview([0,4,2]),[])
  assert.deepEqual(preview([0,4,6]),[])
 })
+
+test("test train follows reversed circular and flex segments without a jump",async()=>{
+ const {routePath}=await import("../src/geometry.ts")
+ const segments=[{kind:"straight",a,b},{kind:"arc",a:{x:40,y:10},b,control:{x:30,y:0}},{kind:"flex",a:{x:60,y:10},b:{x:40,y:10},control:{x:50,y:6}}]
+ assert.match(routePath({entries:[0,3,5]},segments),/^M0 10 L20 10 A10[.0-9]* 10[.0-9]* 0 0 1 40 10 Q50 6 60 10$/)
+})

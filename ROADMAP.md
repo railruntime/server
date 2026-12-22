@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Run a finite-length test train on a locked route to exercise simulated detection, signals and route release.
 - [x] Optionally release simulated routes after ordered or overlapping section occupancy and clearance.
 - [x] Lock simulated routes with conflict groups, detector coverage rules and guarded release.
 - [x] Name traced paths and align multiple simulated turnouts from Dispatcher.

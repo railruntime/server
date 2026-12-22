@@ -1,3 +1,4 @@
+import { TestTrainControls } from "./testTrain";
 import { useState, useRef, useLayoutEffect } from "react";
 import { Maximize2, X, Scan, Minus, Plus } from "lucide-react";
 import { colors, useDetection } from "./blocks";
@@ -271,6 +272,14 @@ export function BoardMap({
           )}
         </div>
       )}
+      {dispatch && d && (
+        <TestTrainControls
+          monitor={monitor}
+          route={route}
+          drawing={d}
+          operate={dispatch === "operate"}
+        />
+      )}
       {dispatch && turnout && (
         <div className="switchBar">
           <label>
@@ -395,6 +404,7 @@ export function BoardMap({
                 viewBox={[-1, -1, d.width + 2, d.height + 2].join(" ")}
               >
                 <PlanScene
+                  train={monitor.train}
                   livePositions={monitor.positions ?? null}
                   chooseTurnout={dispatch ? pick : undefined}
                   activeTurnout={dispatch ? name : undefined}

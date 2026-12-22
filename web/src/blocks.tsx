@@ -1,3 +1,4 @@
+import type { TrainState } from "./testTrain";
 import { useEffect, useRef, useState } from "react";
 import type { Drawing, Segment, Turnout } from "./geometry";
 import { useChanges } from "./live";
@@ -13,6 +14,7 @@ type Block = {
   uncovered: number;
 };
 type Detection = {
+  train?: TrainState;
   interlocking: Record<
     string,
     {
@@ -76,7 +78,10 @@ export function useDetection(revision?: number) {
     void read();
   }, [revision]);
   useChanges(["detection", "plan"], read);
-  async function write(path: string, fields: Record<string, string | boolean>) {
+  async function write(
+    path: string,
+    fields: Record<string, string | boolean | number>,
+  ) {
     if (!data || busy || failed || data.revision !== revision) return;
     ++seq.current;
     wait(true);
@@ -106,6 +111,13 @@ export function useDetection(revision?: number) {
   return {
     blocks,
     readings,
+    train: snapshot?.train,
+    run: (
+      route: string,
+      action: "start" | "pause" | "resume" | "remove",
+      length = 0,
+      speed = 0,
+    ) => write("layout/train", { route, action, length, speed }),
     positions: snapshot?.positions,
     interlocking: snapshot?.interlocking,
     lockedTurnouts: new Map(Object.entries(snapshot?.lockedTurnouts ?? {})),
@@ -144,6 +156,12 @@ export function BlockPanel({
   change,
 }: Props) {
   const { segments } = drawing;
+  const trainRoute = drawing.routes?.find(
+    (r) => r.name === monitor.train?.route,
+  );
+  const controlled = new Set(
+    trainRoute?.entries.map((p) => segments[Math.floor(p / 2)].block),
+  );
   const [name, rename] = useState("");
   const [section, detect] = useState("");
   const [message, report] = useState("");
@@ -259,6 +277,9 @@ export function BlockPanel({
         </Button>
       </div>
       <h2>Simulated detection</h2>
+      {trainRoute && (
+        <p>Test train on {trainRoute.name} controls its block readings.</p>
+      )}
       <p>
         {revision === undefined
           ? "Save the plan to simulate readings."
@@ -297,7 +318,7 @@ export function BlockPanel({
                 </button>
                 <select
                   aria-label={block + " / " + area + " simulated reading"}
-                  disabled={!saved || monitor.busy}
+                  disabled={!saved || monitor.busy || controlled.has(block)}
                   value={saved?.sections[area] ?? "unknown"}
                   onChange={(e) =>
                     void monitor.simulate(

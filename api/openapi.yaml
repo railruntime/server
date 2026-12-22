@@ -447,6 +447,32 @@ paths:
               schema: {type: string, format: binary}
         '404': {description: No photo available}
         default: {$ref: '#/components/responses/Error'}
+  /api/layout/train:
+    put:
+      summary: Operate the single simulated test train as an operator or admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, version, route, action]
+              properties:
+                revision: {type: integer, format: int64}
+                version: {type: integer, format: int64}
+                route: {type: string}
+                action: {type: string, enum: [start, pause, resume, remove]}
+                speed: {type: number, description: Inches per second. Required for start only (0.5 to 48).}
+                length: {type: number, description: Inches. Required for start only (1 to 240).}
+      responses:
+        '200':
+          description: Updated simulation snapshot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+        '400': {description: Invalid speed or length or unsuitable detector coverage}
+        '403': {description: Viewer cannot operate the test train}
+        '409': {description: Stale snapshot or train or route state prevents this action}
   /api/layout/route:
     put:
       summary: Align and lock or release a simulated route as an operator or admin
@@ -1161,6 +1187,17 @@ components:
       type: object
       required: [revision, version, blocks, positions, routes, interlocking, lockedTurnouts]
       properties:
+        train:
+          type: object
+          description: Present during a test run. Distances use drawing inches.
+          required: [route, speed, length, distance, total, paused]
+          properties:
+            route: {type: string}
+            speed: {type: number, minimum: 0.5, maximum: 48}
+            length: {type: number, minimum: 1, maximum: 240}
+            distance: {type: number, description: Front distance from route entrance}
+            total: {type: number, description: Track length without the train length}
+            paused: {type: boolean}
         lockedTurnouts:
           type: object
           description: Locking route name keyed by turnout name

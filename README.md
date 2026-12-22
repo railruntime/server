@@ -238,6 +238,16 @@ After locking the route, change simulated readings in **Blocks** and follow prog
 
 These readings cannot identify a train or prove it traversed the route.
 
+### Run a test train
+
+1. Use a saved named route with a detector section on every segment. Adjacent segments can share one detector. The path cannot return to a previous detector. In **Track layout → Blocks**, initialize the route blocks to clear.
+2. Open **Dispatcher**, select the route and choose **Align and lock**. Set the train length in inches and speed in inches per second. Choose **Run test train**.
+3. Watch the amber train in Dispatcher, Overview or Blocks. Its front occupies each section and its rear clears it. Signals respond to the resulting block states. The run follows the locked path regardless of signal aspect. Automatic routes release after the rear leaves. Manual routes stay locked.
+
+One test train can run at a time. Operators and admins can pause and resume it. Closing a browser leaves it running. Manual detector edits on its blocks are disabled during the run. **Remove train** changes its occupied sections to unknown and leaves the lock in place. Restore simulated readings in Blocks before manual release.
+
+The test train uses wall-clock time, independent of the economy clock, cab throttle and roster positions. Restarting the server discards the run.
+
 ### Simulated signals
 
 In **Track layout → Signals**, tap beside the track to place a signal. Choose its protected block, an optional following block and an optional turnout position. Select **New signal** to place another. Tap an existing signal to edit it, then tap empty space to move it. Save the plan and use **Blocks** to set simulated readings.

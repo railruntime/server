@@ -269,3 +269,15 @@ body:has(.deskExpanded) {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+.testTrain {
+  background: #fff8e8;
+  color: #253d43;
+  overflow-wrap: anywhere;
+}
+.switchBar.testTrain label {
+  flex: 1 1 142px;
+}
+.testTrain input {
+  width: 5rem;
+  min-width: 0;
+}

@@ -298,3 +298,14 @@ export function aspect(
   if (s.next && readings.get(s.next) !== "clear") return "Approach";
   return "Clear";
 }
+
+// Join the directed segments as a single SVG subpath for distance-based motion.
+export function routePath(route: NamedRoute, segments: Segment[]) {
+  return route.entries
+    .map((port, i) => {
+      const s = segments[Math.floor(port / 2)];
+      const path = geometry(port % 2 ? { ...s, a: s.b, b: s.a } : s).path;
+      return i ? path.slice(path.search(/[LAQ]/)) : path;
+    })
+    .join(" ");
+}
