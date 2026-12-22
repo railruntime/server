@@ -1,6 +1,7 @@
 # Local railroad, layout and operations
 
 ## Now
+- [x] Request, approve, decline or cancel a direct handoff of a simulated locomotive or consist from Throttle or Cab Mode.
 - [x] Monitor active simulator throttles, operators, consist members and link faults on the read-only Live operations screen.
 - [x] Operate a locomotive or consist in full-screen Cab Mode with a speed dial, touch controls and a pinned emergency stop.
 - [x] Drive a saved consist with one control lease, per-engine facing and speed trim, and synchronized member displays.

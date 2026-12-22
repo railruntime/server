@@ -89,3 +89,30 @@
   margin: 0;
   accent-color: #1b3035;
 }
+.cab .handoff {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  background: #fff4df;
+  color: #1b3035;
+  border-left: 4px solid #ed953a;
+  border-radius: 4px;
+  padding: 14px;
+  margin-block: 16px;
+}
+.cab .handoff strong {
+  font-size: 16px;
+}
+.cabMode .handoff {
+  background: #30484c;
+  color: #f5f6f1;
+  margin-top: 0;
+}
+.cabMode .handoff [role="status"],
+.cabMode .handoff[role="status"] {
+  color: #f5f6f1;
+}

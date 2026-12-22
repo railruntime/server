@@ -89,8 +89,8 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [take, release, heartbeat, speed, stop, forward, reverse, bell, light, whistle, aux, smoke, sound, accessory1, accessory2, configure, emergency, reset, disconnect, connect]
-                revision: {type: integer, minimum: 0, description: Last observed revision except for heartbeat and stop commands}
+                  enum: [take, release, heartbeat, request, wait, cancel, approve, decline, speed, stop, forward, reverse, bell, light, whistle, aux, smoke, sound, accessory1, accessory2, configure, emergency, reset, disconnect, connect]
+                revision: {type: integer, minimum: 0, description: Last observed revision except for heartbeat, wait and stop commands}
                 speed: {type: integer, minimum: 0, maximum: 100, description: Required for speed}
                 performance: {$ref: '#/components/schemas/ThrottlePerformance'}
                 profile: {$ref: '#/components/schemas/FunctionProfile'}
@@ -963,6 +963,10 @@ components:
         revision: {type: integer}
         owner: {type: string}
         mine: {type: boolean}
+        pending: {type: boolean, description: A transfer request is pending}
+        requested: {type: boolean, description: This controller is the pending requester}
+        requester: {type: string, description: Pending username visible to the driver only}
+        outcome: {type: string, enum: [declined, expired, ended], description: Last unsuccessful outcome for the requesting tab}
         connected: {type: boolean}
         emergency: {type: boolean}
         speed: {type: integer, minimum: 0, maximum: 100}

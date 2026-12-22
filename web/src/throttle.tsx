@@ -54,6 +54,10 @@ export type ThrottleState = {
   revision: number;
   owner: string;
   mine: boolean;
+  pending?: boolean;
+  requested?: boolean;
+  requester?: string;
+  outcome?: "declined" | "expired" | "ended";
   connected: boolean;
   emergency: boolean;
   speed: number;
@@ -160,6 +164,7 @@ function Cab({
     [path, headers],
   );
   const mine = !!state?.mine;
+  const waiting = !!state?.requested;
   const refresh = useCallback(() => sync().catch(() => fail(true)), [sync]);
   useChanges(["throttle", "railroad"], refresh);
   useEffect(() => {
@@ -169,14 +174,16 @@ function Cab({
     const timer = setInterval(
       () => {
         if (document.hidden) return;
-        if (mine && !offline)
-          void sync({ action: "heartbeat" }).catch(() => fail(true));
+        if ((mine || waiting) && !offline)
+          void sync({ action: mine ? "heartbeat" : "wait" }).catch(
+            () => void refresh(),
+          );
         else void refresh();
       },
-      mine ? 2000 : 5000,
+      mine || waiting ? 2000 : 5000,
     );
     return () => clearInterval(timer);
-  }, [mine, offline, sync, refresh]);
+  }, [mine, waiting, offline, sync, refresh]);
   useEffect(() => {
     if (!mine || offline || state?.emergency) adjust(undefined);
   }, [mine, offline, state?.emergency]);
@@ -217,6 +224,17 @@ function Cab({
         <Button disabled={!stopped || busy} onClick={() => send("release")}>
           Release control
         </Button>
+      ) : waiting ? (
+        <Button disabled={busy || offline} onClick={() => send("cancel")}>
+          Cancel request
+        </Button>
+      ) : state.owner && !state.blocked ? (
+        <Button
+          disabled={busy || offline || state.emergency || state.pending}
+          onClick={() => send("request")}
+        >
+          {state.pending ? "Request pending" : "Request control"}
+        </Button>
       ) : state.connected ? (
         <Button
           variant="primary"
@@ -230,10 +248,60 @@ function Cab({
       )}
     </div>
   );
-  const notice = offline ? (
-    <p role="alert">State unavailable. Controls paused while reconnecting.</p>
-  ) : (
-    error && <p role="alert">{error}</p>
+  const notice = (
+    <>
+      {offline ? (
+        <p role="alert">
+          State unavailable. Controls paused while reconnecting.
+        </p>
+      ) : (
+        error && <p role="alert">{error}</p>
+      )}
+      {!viewer &&
+        state &&
+        (state.requester ? (
+          <div className="handoff">
+            <div role="status">
+              <strong>{state.requester} requests control</strong>
+              <div>
+                {stopped
+                  ? "Approval transfers this throttle and switches all functions off."
+                  : "Stop completely to approve the transfer."}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="primary"
+                disabled={!stopped || busy || offline}
+                onClick={() => send("approve")}
+              >
+                Approve transfer
+              </Button>
+              <Button
+                disabled={busy || offline}
+                onClick={() => send("decline")}
+              >
+                Decline
+              </Button>
+            </div>
+          </div>
+        ) : waiting ? (
+          <div role="status" className="handoff">
+            Waiting for {state.owner} to approve. Keep this screen visible.
+            Requests expire after 30 seconds.
+          </div>
+        ) : state.outcome ? (
+          <div role="status" className="handoff">
+            {
+              {
+                declined: "Control request declined.",
+                expired: "Control request expired.",
+                ended: "Control request ended without a transfer.",
+              }[state.outcome]
+            }
+          </div>
+        ) : null)}
+    </>
   );
   const emergency = state && !viewer && !(state.units && state.blocked) && (
     <Button className="cabEmergency" onClick={() => send("emergency")}>
@@ -369,7 +437,7 @@ function Cab({
           Locomotive or consist
           <select
             value={engine.id}
-            disabled={mine || busy}
+            disabled={mine || waiting || busy}
             onChange={(e) => select(e.target.value)}
           >
             {engines.map((e) => (

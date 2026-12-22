@@ -62,13 +62,14 @@ type State struct {
 	Label       string             `json:"label"`
 }
 type cab struct {
-	pending       *handoff
-	lastCandidate Controller
-	lastResult    string
-	parent        *cab
-	children      []*cab
-	started       time.Time
-	startSpeed    int
+	handoffRevision uint64
+	pending         *handoff
+	lastCandidate   Controller
+	lastResult      string
+	parent          *cab
+	children        []*cab
+	started         time.Time
+	startSpeed      int
 	State
 	driver   Controller
 	deadline time.Time
@@ -232,7 +233,10 @@ func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time
 		c.deadline = now.Add(lease)
 		return nil
 	}
-	if cmd.Revision != c.Revision && !(mine && cmd.Action == "stop") {
+	// Speed and function changes don't change who receives a request.
+	// Never carry a request or cancellation across another handoff decision.
+	sameRequest := (cmd.Action == "request" || cmd.Action == "cancel") && cmd.Revision >= c.handoffRevision && cmd.Revision <= c.Revision
+	if cmd.Revision != c.Revision && !sameRequest && !(mine && cmd.Action == "stop") {
 		return errors.New("Throttle changed. Review the current controls")
 	}
 	if c.saving && cmd.Action != "stop" && cmd.Action != "disconnect" && cmd.Action != "release" {
@@ -250,6 +254,7 @@ func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time
 		}
 		c.lastCandidate = Controller{}
 		c.lastResult = ""
+		c.handoffRevision = c.Revision + 1
 		c.driver = actor
 		c.Owner = actor.User
 		c.deadline = now.Add(lease)
@@ -272,6 +277,7 @@ func (s *Simulator) execute(c *cab, actor Controller, cmd Command, now time.Time
 		case "release":
 			c.release()
 		case "reset":
+			c.handoffRevision = c.Revision + 1
 			c.Emergency = false
 		case "stop":
 			c.aim(0, now)

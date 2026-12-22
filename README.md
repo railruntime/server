@@ -16,7 +16,7 @@ Open **Operations → Throttle** and choose an in-service locomotive. This is a 
 
 Choose a locomotive or consist, then select **Cab mode**. The cab fills the window and requests browser fullscreen when supported. The orange arc shows simulated speed on a 0–100% scale. The white triangle marks the current target. Drag the slider and select **Apply** to change the target, or use **−5** and **+5** for immediate steps. The speed limit still applies.
 
-The emergency stop stays at the top for operators. Scroll down for functions, ownership and consist details. Use **Exit cab** (the inward arrows on narrow screens) or Escape to return to the standard throttle. Switching views keeps the same controller and speed. To hand off, stop and select **Release control**. Hiding the tab still lets the control lease expire.
+The emergency stop stays at the top for operators. Scroll down for functions, ownership and consist details. Use **Exit cab** (the inward arrows on narrow screens) or Escape to return to the standard throttle. Switching views keeps the same controller and speed. Use **Approve transfer** to hand off directly, or **Release control** to make the cab available to anyone with driving permission. Hiding the tab still lets the control lease expire.
 
 ### Drive a consist
 
@@ -35,7 +35,18 @@ The large reading shows simulated speed. The slider and step buttons change the 
 
 To customize a locomotive, take control, stop and open **Simulator settings → Function profile**. Check the buttons you want, give each enabled button a unique name and choose **Toggle** for an on/off switch or **Pulse** for a one-second activation. Headlight, bell, whistle and cab light start enabled. Smoke, engine sound and two accessory slots are optional. Select **Save profile** to switch off all functions and update other browsers. PostgreSQL keeps each locomotive’s profile across restarts. Live switches, speed and ownership reset. Buttons show simulated state only. They do not play audio or generate visual effects.
 
-To hand off, stop and release control, then have the other operator take it. Any operator or administrator can latch an emergency stop for the selected locomotive. The driver must reset it and select a speed again. A simulated link failure stops and releases immediately. Reconnect and take control again to continue. Closing or hiding the controlling tab stops renewals. Control expires six seconds after the last renewal.
+### Transfer control
+
+1. Both operators select the same locomotive or named consist in **Throttle** or **Cab mode**. For a controlled consist, select the group instead of an individual member.
+2. The incoming operator selects **Request control** and keeps the screen visible. Only one request can wait at a time. Select **Cancel request** to withdraw it.
+3. The driver checks the requester’s username. **Decline** works while moving. To approve, select **Stop**, wait for actual and target speeds to reach zero, then select **Approve transfer**.
+4. The requesting tab gets control directly. Functions switch off, direction is preserved and the new driver chooses a speed. No other tab can take the cab during the transfer.
+
+Requests expire after 30 seconds or six seconds without a requester check-in. Expiry or cancellation leaves the driver in control. Emergency stop, driver release, loss of control or a consist edit ends a pending request without transferring control. Viewers can only watch.
+
+### Stopping and link loss
+
+Any operator or administrator can latch an emergency stop for the selected locomotive. The driver must reset it and select a speed again. A simulated link failure stops and releases immediately. Reconnect and take control again to continue. Closing or hiding the controlling tab stops renewals. Control expires six seconds after the last renewal.
 
 In **Roster**, select **Add equipment**, enter the type and road number, then choose **Save equipment**. Combine the equipment type filter with text search to narrow the list. **Clear filters** restores the full roster. Saving an entry clears both filters. Canceling preserves them.
 

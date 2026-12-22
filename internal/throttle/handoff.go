@@ -21,6 +21,7 @@ func (c *cab) finishRequest(result string) {
 	c.lastCandidate = c.pending.candidate
 	c.lastResult = result
 	c.pending = nil
+	c.handoffRevision = c.Revision + 1
 }
 
 func (c *cab) expireRequest(now time.Time) {
@@ -56,6 +57,7 @@ func (c *cab) handoff(actor Controller, action string, now time.Time) error {
 		if c.pending != nil {
 			return errors.New("Another control request is pending")
 		}
+		c.handoffRevision = c.Revision + 1
 		c.pending = &handoff{candidate: actor, expires: now.Add(30 * time.Second), seenUntil: now.Add(lease)}
 	case "cancel":
 		if c.pending == nil || actor != c.pending.candidate {

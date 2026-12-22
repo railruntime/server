@@ -104,3 +104,28 @@ func TestHandoffLoss(t *testing.T) {
 		})
 	}
 }
+
+func TestHandoffAcrossSpeedUpdate(t *testing.T) {
+	var sim Simulator
+	a := Controller{User: "a", Tab: "a", Expiry: time.Now().Add(time.Hour)}
+	b := Controller{User: "b", Tab: "b", Expiry: a.Expiry}
+	speed := 10
+	act := func(actor Controller, action string, revision uint64, ok bool) {
+		t.Helper()
+		_, _, err := sim.Apply("77", actor, &Command{Action: action, Revision: revision, Speed: &speed}, true, Settings{})
+		if (err == nil) != ok {
+			t.Fatalf("%s: %v", action, err)
+		}
+	}
+	act(a, "take", 0, true)
+	act(a, "speed", 1, true)
+	act(b, "request", 1, true)
+	act(a, "bell", 3, true)
+	act(b, "cancel", 3, true)
+	act(b, "request", 1, false)
+	act(b, "request", 5, true)
+	act(b, "cancel", 3, false)
+	act(a, "stop", 6, true)
+	act(a, "approve", 7, true)
+	act(a, "request", 7, false)
+}
