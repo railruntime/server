@@ -144,9 +144,13 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			}
 		}
 
-		if r.URL.Path == "/api/decoder-cabs" {
+		if r.URL.Path == "/api/decoder-cabs" || r.URL.Path == "/api/function-templates" {
 			if login.identity.Role != "admin" && login.identity.Role != "operator" {
 				send(w, 403, "Operator required.")
+				return
+			}
+			if r.URL.Path == "/api/function-templates" {
+				functionTemplates(s, w, r)
 				return
 			}
 			server.decoderRequest(s, w, r, c.Value)

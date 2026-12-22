@@ -573,7 +573,7 @@ function Cab({
                   save={(performance) => send("configure", { performance })}
                 />
                 <ProfileEditor
-                  key={JSON.stringify(state.profile)}
+                  key={engine.id+JSON.stringify(state.profile)}
                   profile={state.profile}
                   disabled={!!locked || !stopped}
                   save={(profile) => send("configure", { profile })}

@@ -211,6 +211,10 @@ A host-side Bash command runs PostgreSQL tools inside the Compose database conta
 
 Backup publishes a SHA-256 checksum after reading the archive back. Restore checks that checksum and decodes the archive before creating a fresh database from template0. The import runs in one transaction. A separate transaction pauses the simulation and reports record counts before the operator explicitly selects the copy. The stored simulation date and elapsed minutes preserve remaining handling times. Neither command changes the active server configuration. Regular recovery drills remain necessary.
 
+## Reusable function templates
+
+The server supplies four read-only presets without database seeding. Migration 021 stores shared named snapshots in PostgreSQL with case-insensitive unique names and revision checks on replacement and deletion. Both editors copy all eight slots into a local draft. Only the existing locomotive save path can install it. No template reference, active state, performance setting or controller identity is copied to the decoder. This keeps library edits independent of running locomotives and preserves the existing protocol.
+
 ## Function profile synchronization
 
 Both throttle editors share the existing PostgreSQL equipment profile. Editing through the decoder requires a stopped or unowned simulator, a matching binding and profile fingerprint, and an idle layout cab. The server updates its cached layout profile after the database commits. Each device worker compares the signed applied fingerprint with the roster identity and normalized settings, then sends an expiring signed profile if needed. The simulator checks the control revision and actual demand before installing the configuration. The handheld publishes labels only after C++ confirmation. Function commands require a matching profile and fresh telemetry. Profile installation changes no motion ticket or supervision deadline.

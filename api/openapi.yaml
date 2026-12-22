@@ -10,6 +10,62 @@ info:
 security:
   - operator: []
 paths:
+  /api/function-templates:
+    get:
+      summary: List built-in presets and shared function templates for operators and administrators
+      responses:
+        '200':
+          description: Read-only presets followed by named snapshots
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/FunctionTemplate'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Save a shared snapshot without changing a locomotive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FunctionTemplate'}
+      responses:
+        '201':
+          description: Saved template with identity and revision
+        '409': {description: Reserved or duplicate name or a stale template revision}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      summary: Replace or rename a shared snapshot at its current revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/FunctionTemplate'}
+                - {type: object, required: [id, revision]}
+      responses:
+        '200':
+          description: Saved template with identity and revision
+        '409': {description: Reserved or duplicate name or a stale template revision}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      summary: Remove a snapshot without changing existing locomotive copies
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, revision]
+              properties:
+                id: {type: string, format: uuid}
+                revision: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Template removed
+        '409': {description: Reserved or duplicate name or a stale template revision}
+        default: {$ref: '#/components/responses/Error'}
   /api/decoder-cabs:
     parameters:
       - in: header
@@ -38,23 +94,7 @@ paths:
                 instance: {type: string}
                 revision: {type: integer}
                 profileId: {type: string}
-                profile:
-                  type: array
-                  minItems: 8
-                  maxItems: 8
-                  items:
-                    type: object
-                    required: [label, enabled, pulse]
-                    properties:
-                      label: {type: string, minLength: 1, maxLength: 24}
-                      enabled: {type: boolean}
-                      pulse: {type: boolean}
-                      behavior: {type: string, enum: [steady, forward, reverse, flash, alternate], default: steady}
-                      brightness: {type: integer, minimum: 1, maximum: 100, default: 100}
-                      intervalMs: {type: integer, minimum: 100, maximum: 5000, default: 500}
-                      partner: {type: integer, minimum: 1, maximum: 8, description: "Second channel for alternate only."}
-                      output: {type: integer, minimum: 0, maximum: 8, description: "Simulated output 1–8. Zero or omitted follows the slot. Enabled slots must use distinct outputs."}
-                      pulseMs: {type: integer, minimum: 100, maximum: 5000, default: 1000}
+                profile: {$ref: '#/components/schemas/FunctionProfile'}
       responses:
         '200':
           description: Saved in PostgreSQL. Poll for confirmation of installation.
@@ -1242,6 +1282,14 @@ components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
+    FunctionTemplate:
+      type: object
+      required: [name, profile]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 48}
+        profile: {$ref: '#/components/schemas/FunctionProfile'}
+        id: {type: string, format: uuid, description: Omitted on built-in presets and creation}
+        revision: {type: integer, minimum: 1, description: Omitted on built-in presets and creation}
     FunctionProfile:
       type: array
       description: Configure all eight slots in order (light, bell, whistle, aux, smoke, sound, accessory1, accessory2). Enabled names must be unique.
@@ -1253,7 +1301,13 @@ components:
         properties:
           label: {type: string, minLength: 1, maxLength: 24}
           enabled: {type: boolean}
-          pulse: {type: boolean, description: True for one second or false for toggle}
+          pulse: {type: boolean}
+          behavior: {type: string, enum: [steady, forward, reverse, flash, alternate], default: steady}
+          brightness: {type: integer, minimum: 1, maximum: 100, default: 100}
+          intervalMs: {type: integer, minimum: 100, maximum: 5000, default: 500}
+          partner: {type: integer, minimum: 1, maximum: 8, description: "Second channel for alternate only."}
+          output: {type: integer, minimum: 0, maximum: 8, description: "Simulated output 1–8. Zero or omitted follows the slot. Enabled slots must use distinct outputs."}
+          pulseMs: {type: integer, minimum: 100, maximum: 5000, default: 1000}
     ThrottlePerformance:
       type: object
       description: Send with configure while stopped. Rates are percentage points per second.

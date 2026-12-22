@@ -62,6 +62,23 @@ Changing pages, losing the server, signing out or removing a binding can leave t
 
 Choose **Throttle → Decoder bench → Edit function profile**. Stop the decoder, release any layout throttle or consist using that locomotive and clear any trip. You can edit when there is no owner or when this browser owns a stopped decoder. If the handheld owns it, use Local stop first. The same editor is available to a stopped layout driver under **Simulator settings**.
 
+### Function templates
+
+Choose **Function templates** to preview the enabled buttons and their channels. Every installation includes these read-only examples.
+
+| Preset | Starting setup |
+| --- | --- |
+| Default | Headlight, bell, whistle and cab light |
+| Steam | Directional lights, bell, whistle, dim cab, smoke, chuff and blowdown |
+| Diesel | Directional lights, bell, horn, dim cab, engine sound and alternating ditch lights on OUT 5 and OUT 8 |
+| Passenger | Directional lights, bell, horn, dim cab, engine sound, coach lights and door chime |
+
+Choose **Copy to editor** to replace the draft, including disabled slots. Review all output assignments before choosing **Save profile**. The stopped locomotive receives its own copy. This leaves performance, acceleration and braking settings alone. Existing profiles stay in place on upgrade.
+
+Under **Save or manage shared templates**, enter a name and choose **Save as new template** to share the current editor settings, including unsaved changes. Operators and administrators on this server can use, replace or delete named templates. To rename or revise a template, copy it to the editor first, make changes, then choose **Replace with editor settings**. Refresh the list if another user edited it. Template changes never update previously configured locomotives.
+
+### Individual functions
+
 Each locomotive has eight numbered slots. Choose which to display, give enabled functions unique names (up to 24 characters) and select **Toggle** or **Pulse**. A pulse lasts 100–5000 ms. Older profiles without a duration use 1000 ms. For example, enable an accessory slot, name it “Coupler” and set a 400 ms pulse. Unconfigured roster locomotives use the layout defaults with the first four slots enabled.
 
 Assign each enabled button a unique channel from **OUT 1** through **OUT 8**. A disabled function remembers its choice without reserving the channel. To move Cab light to OUT 8, leave Accessory 2 disabled or give it a different channel. Older profiles use OUT 1 for the first slot, OUT 2 for the second and so on. The numbers identify simulated decoder channels and have no GPIO assignment. Use a matching bench release for custom routes.
