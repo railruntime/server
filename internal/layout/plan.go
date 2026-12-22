@@ -21,6 +21,7 @@ type Segment struct {
 	Control *Point `json:"control,omitempty"`
 }
 type Drawing struct {
+	Routes   []Route          `json:"routes,omitempty"`
 	Signals  []Signal         `json:"signals,omitempty"`
 	Turnouts []Turnout        `json:"turnouts,omitempty"`
 	Width    float64          `json:"width"`
@@ -42,7 +43,10 @@ func (d Drawing) validate() error {
 	if err := d.validateGeometry(); err != nil {
 		return err
 	}
-	_, err := d.topology()
+	graph, err := d.topology()
+	if err == nil {
+		_, err = d.routeSettings(graph)
+	}
 	return err
 }
 func (d Drawing) validateGeometry() error {

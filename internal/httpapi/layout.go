@@ -20,6 +20,18 @@ func layoutRoutes(m *http.ServeMux, s layout.Store) {
 		v, err := s.Detect(r.Context(), &detectors, &input, nil)
 		result(w, 200, v, err)
 	})
+	m.HandleFunc("PUT /api/layout/route", func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			Revision int64  `json:"revision"`
+			Version  int64  `json:"version"`
+			Name     string `json:"name"`
+		}
+		if !decode(w, r, &input) {
+			return
+		}
+		v, err := s.Detect(r.Context(), &detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Name: input.Name, Route: true})
+		result(w, 200, v, err)
+	})
 	m.HandleFunc("PUT /api/layout/turnout", func(w http.ResponseWriter, r *http.Request) {
 		var input layout.TurnoutInput
 		if !decode(w, r, &input) {

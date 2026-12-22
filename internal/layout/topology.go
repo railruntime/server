@@ -17,6 +17,7 @@ type TraceRequest struct {
 	Start   *int    `json:"start"`
 }
 type Trace struct {
+	Entries  []int  `json:"entries"`
 	Segments []int  `json:"segments"`
 	End      int    `json:"end"`
 	Reason   string `json:"reason"`
@@ -111,6 +112,7 @@ func (r TraceRequest) Trace() (Trace, error) {
 			return out, nil
 		}
 		seen[port] = true
+		out.Entries = append(out.Entries, port)
 		out.Segments = append(out.Segments, port/2)
 		out.End = port ^ 1
 		next, ok := graph.next[out.End]

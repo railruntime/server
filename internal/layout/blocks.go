@@ -53,16 +53,18 @@ type BlockReading struct {
 	Sections  map[string]string `json:"sections"`
 }
 type TurnoutInput struct {
+	Route    bool   `json:"-"`
 	Revision int64  `json:"revision"`
 	Version  int64  `json:"version"`
 	Name     string `json:"name"`
 	Position string `json:"position"`
 }
 type Detection struct {
-	Positions map[string]string `json:"positions"`
-	Revision  int64             `json:"revision"`
-	Version   int64             `json:"version"`
-	Blocks    []BlockReading    `json:"blocks"`
+	Routes    map[string]map[string]string `json:"routes"`
+	Positions map[string]string            `json:"positions"`
+	Revision  int64                        `json:"revision"`
+	Version   int64                        `json:"version"`
+	Blocks    []BlockReading               `json:"blocks"`
 }
 
 // Detectors holds simulated indications only. A restart or a new plan
@@ -92,6 +94,17 @@ func (s Store) Detect(ctx context.Context, sim *Detectors, input *DetectorInput,
 
 func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInput, move *TurnoutInput) (Detection, error) {
 	segments := drawing.Segments
+	routes := map[string]map[string]string{}
+	if len(drawing.Routes) > 0 {
+		graph, err := drawing.topology()
+		if err != nil {
+			return Detection{}, err
+		}
+		routes, err = drawing.routeSettings(graph)
+		if err != nil {
+			return Detection{}, err
+		}
+	}
 	sim.mu.Lock()
 	defer sim.mu.Unlock()
 	const stale = Conflict("Plan or simulated state changed. Refresh before trying again.")
@@ -111,10 +124,21 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		if move.Revision != revision || move.Version != sim.version {
 			return Detection{}, stale
 		}
-		if _, ok := sim.positions[move.Name]; !ok || in != nil || (move.Position != "normal" && move.Position != "reverse") {
-			return Detection{}, Invalid("Choose a saved turnout and a normal or reverse position.")
+		if in != nil {
+			return Detection{}, Invalid("Choose a single simulation action.")
 		}
-		sim.positions[move.Name] = move.Position
+		if move.Route {
+			settings, ok := routes[move.Name]
+			if !ok {
+				return Detection{}, Invalid("Choose a saved route.")
+			}
+			maps.Copy(sim.positions, settings)
+		} else {
+			if _, ok := sim.positions[move.Name]; !ok || (move.Position != "normal" && move.Position != "reverse") {
+				return Detection{}, Invalid("Choose a saved turnout and a normal or reverse position.")
+			}
+			sim.positions[move.Name] = move.Position
+		}
 		sim.version++
 	}
 	if in != nil {
@@ -137,7 +161,7 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		sim.readings[sectionKey{in.Block, in.Section}] = in.State
 		sim.version++
 	}
-	result := Detection{Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: []BlockReading{}}
+	result := Detection{Routes: routes, Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: []BlockReading{}}
 	indices := map[string]int{}
 	for _, s := range segments {
 		if s.Block == "" {

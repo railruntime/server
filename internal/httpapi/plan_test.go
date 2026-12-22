@@ -59,6 +59,7 @@ func TestPhysicalPlan(t *testing.T) {
 	p.Drawing.Segments = append(p.Drawing.Segments, layout.Segment{Kind: "straight", A: b, B: layout.Point{X: 80, Y: 2}}, layout.Segment{Kind: "straight", A: b, B: layout.Point{X: 70, Y: 20}})
 	p.Drawing.Segments[0].Block = "Main"
 	p.Drawing.Segments[0].Section = "West"
+	p.Drawing.Routes = []layout.Route{{Name: "Diverge", Entries: []int{0, 4}}}
 	p.Drawing.Turnouts = []layout.Turnout{{Name: "J1", Common: 1, Through: 2, Branch: 4, Position: "reverse"}}
 	put(200)
 	stored := read()
@@ -84,6 +85,12 @@ func TestPhysicalPlan(t *testing.T) {
 	move("J1", "normal", 200)
 	move("J1", "reverse", 409)
 	if got := readings(); got.Positions["J1"] != "normal" || got.Blocks[0].State != "occupied" || read().Drawing.Turnouts[0].Position != "reverse" {
+		t.Fatal(got)
+	}
+	route, _ := json.Marshal(map[string]any{"revision": stored.Revision, "version": 2, "name": "Diverge"})
+	checkMethod(t, h, "PUT", "layout/route", string(route), 200)
+	checkMethod(t, h, "PUT", "layout/route", string(route), 409)
+	if got := readings(); got.Positions["J1"] != "reverse" || got.Version != 3 || got.Blocks[0].State != "occupied" {
 		t.Fatal(got)
 	}
 	start := 0
