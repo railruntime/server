@@ -48,7 +48,12 @@ func (s Store) UpdateRailroad(ctx context.Context, r Railroad) (Railroad, error)
 	return r, err
 }
 
+// Only profile changes invalidate an open template preview. A photo or
+// maintenance update must not look like a competing throttle edit.
+const ProfileVersionSQL = `encode(sha256(convert_to(coalesce(throttle_profile::text,'null'),'UTF8')),'hex')`
+
 type Equipment struct {
+	ProfileVersion string `json:"profileVersion"`
 	ServiceState
 	PhotoVersion string `json:"photoVersion"`
 	ID           string `json:"id"`
@@ -88,14 +93,14 @@ func (s Store) Read(ctx context.Context) (Roster, error) {
 		return out, err
 	}
 	out.Railroad = &r
-	rows, err := s.DB.Query(ctx, "SELECT id,kind,road_number,reporting_mark,manufacturer,classification,notes,coalesce(photo_version::text,''),out_of_service,inspection_days,coalesce(to_char(next_inspection,'YYYY-MM-DD'),''),service_revision FROM equipment WHERE railroad_id=$1 ORDER BY created_at DESC,id", r.ID)
+	rows, err := s.DB.Query(ctx, "SELECT id,kind,road_number,reporting_mark,manufacturer,classification,notes,coalesce(photo_version::text,''),out_of_service,inspection_days,coalesce(to_char(next_inspection,'YYYY-MM-DD'),''),service_revision,"+ProfileVersionSQL+" FROM equipment WHERE railroad_id=$1 ORDER BY created_at DESC,id", r.ID)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var e Equipment
-		if err := rows.Scan(&e.ID, &e.Kind, &e.Number, &e.ReportingMark, &e.Manufacturer, &e.Classification, &e.Notes, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision); err != nil {
+		if err := rows.Scan(&e.ID, &e.Kind, &e.Number, &e.ReportingMark, &e.Manufacturer, &e.Classification, &e.Notes, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision, &e.ProfileVersion); err != nil {
 			return out, err
 		}
 		out.Equipment = append(out.Equipment, e)
@@ -138,17 +143,13 @@ func equipment(fields Fields) (Equipment, error) {
 	}
 	return e, nil
 }
-func (s Store) Add(ctx context.Context, in Input) (Equipment, error) {
-	e, err := in.validate()
-	if err != nil {
-		return e, err
-	}
-	err = activity.Row(ctx, s.DB, `
- INSERT INTO equipment(railroad_id,kind,road_number,reporting_mark,manufacturer,classification,notes,photo,photo_version)
+func Add(ctx context.Context, tx pgx.Tx, e Equipment, photo, profile []byte) (Equipment, error) {
+	err := tx.QueryRow(ctx, `
+ INSERT INTO equipment(railroad_id,kind,road_number,reporting_mark,manufacturer,classification,notes,photo,photo_version,throttle_profile)
  SELECT id,$1,$2,$3,$4,$5,$6,NULLIF($7::bytea,''::bytea),
-        CASE WHEN octet_length($7::bytea)>0 THEN gen_random_uuid() END
- FROM railroad RETURNING id,coalesce(photo_version::text,''),out_of_service,inspection_days,coalesce(to_char(next_inspection,'YYYY-MM-DD'),''),service_revision`,
-		e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, in.Photo).Scan(&e.ID, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision)
+        CASE WHEN octet_length($7::bytea)>0 THEN gen_random_uuid() END,$8::jsonb
+ FROM railroad RETURNING id,coalesce(photo_version::text,''),out_of_service,inspection_days,coalesce(to_char(next_inspection,'YYYY-MM-DD'),''),service_revision,`+ProfileVersionSQL,
+		e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, photo, profile).Scan(&e.ID, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision, &e.ProfileVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return e, ErrMissing
 	}
@@ -157,26 +158,23 @@ func (s Store) Add(ctx context.Context, in Input) (Equipment, error) {
 
 var ErrNotFound = errors.New("Equipment no longer exists. Reload the roster.")
 
-func (s Store) Update(ctx context.Context, id string, in Input) (Equipment, error) {
-	e, err := in.validate()
-	if err != nil {
-		return e, err
-	}
+func Update(ctx context.Context, tx pgx.Tx, id string, e Equipment, photo, profile []byte) (Equipment, error) {
 	if e.Kind != "" {
 		var busy bool
-		if err := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT FROM freight f JOIN equipment e ON e.id=f.car_id WHERE e.id::text=$1 AND e.kind<>$2)`, id, e.Kind).Scan(&busy); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM freight f JOIN equipment e ON e.id=f.car_id WHERE e.id::text=$1 AND e.kind<>$2)`, id, e.Kind).Scan(&busy); err != nil {
 			return e, err
 		}
 		if busy {
 			return e, ErrFreight
 		}
 	}
-	err = activity.Row(ctx, s.DB, `
+	err := tx.QueryRow(ctx, `
  UPDATE equipment SET kind=$2,road_number=$3, reporting_mark=$4,manufacturer=$5,classification=$6,notes=$7,
+ throttle_profile=COALESCE($9::jsonb,throttle_profile),
  photo=CASE WHEN $8::bytea IS NULL THEN photo ELSE NULLIF($8::bytea,''::bytea) END,
  photo_version=CASE WHEN $8::bytea IS NULL THEN photo_version WHEN octet_length($8::bytea)>0 THEN gen_random_uuid() END
- WHERE id::text=$1 RETURNING id,coalesce(photo_version::text,''),out_of_service,inspection_days,coalesce(to_char(next_inspection,'YYYY-MM-DD'),''),service_revision`,
-		id, e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, in.Photo).Scan(&e.ID, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision)
+ WHERE id::text=$1 RETURNING id,coalesce(photo_version::text,''),out_of_service,inspection_days,coalesce(to_char(next_inspection,'YYYY-MM-DD'),''),service_revision,`+ProfileVersionSQL,
+		id, e.Kind, e.Number, e.ReportingMark, e.Manufacturer, e.Classification, e.Notes, photo, profile).Scan(&e.ID, &e.PhotoVersion, &e.Out, &e.Days, &e.Next, &e.Revision, &e.ProfileVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return e, ErrNotFound
 	}

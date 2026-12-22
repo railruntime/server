@@ -88,6 +88,9 @@ func (s *Server) throttleRequest(db roster.Store, w http.ResponseWriter, r *http
 		send(w, 409, err.Error())
 		return
 	}
+	if cmd != nil && cmd.Action == "configure" {
+		s.publish("railroad")
+	}
 	send(w, 200, state)
 }
 

@@ -191,6 +191,7 @@ func (s *Server) saveDecoderProfile(store roster.Store, w http.ResponseWriter, r
 			return
 		}
 		s.publish("throttle")
+		s.publish("railroad")
 		send(w, 200, "Saved")
 		return
 	}

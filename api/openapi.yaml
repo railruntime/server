@@ -539,6 +539,7 @@ paths:
               properties:
                 kind: {type: string, minLength: 1, maxLength: 48}
                 roadNumber: {type: string, minLength: 1, maxLength: 32}
+                functionTemplate: {type: string, description: "Locomotives only. Use preset:Steam, preset:Diesel, preset:Passenger, preset:Default or the shared template UUID and revision separated by a colon. Empty or omitted uses defaults on creation and preserves functions on edit."}
                 reportingMark: {type: string, maxLength: 16}
                 manufacturer: {type: string, maxLength: 100}
                 classification: {type: string, maxLength: 80}
@@ -553,7 +554,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Equipment'}
-        '409': {description: Create a railroad first}
+        '409': {description: Missing railroad or stale shared template}
         default: {$ref: '#/components/responses/Error'}
   /api/equipment/{id}/maintenance:
     parameters:
@@ -628,6 +629,8 @@ paths:
               properties:
                 kind: {type: string, minLength: 1, maxLength: 48}
                 roadNumber: {type: string, minLength: 1, maxLength: 32}
+                profileVersion: {type: string, description: "Required for template replacement. Echo the equipment profileVersion."}
+                functionTemplate: {type: string, description: "Locomotives only. Use preset:Steam, preset:Diesel, preset:Passenger, preset:Default or the shared template UUID and revision separated by a colon. Empty or omitted uses defaults on creation and preserves functions on edit."}
                 reportingMark: {type: string, maxLength: 16}
                 manufacturer: {type: string, maxLength: 100}
                 classification: {type: string, maxLength: 80}
@@ -643,6 +646,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Equipment'}
         '404': {description: Unknown equipment}
+        '409': {description: "Stale profile or template, active control or unavailable bound decoder"}
         default: {$ref: '#/components/responses/Error'}
   /api/equipment/{id}/photo:
     parameters:
@@ -1765,6 +1769,7 @@ components:
       required: [id, kind, roadNumber]
       properties:
         id: {type: string, format: uuid}
+        profileVersion: {type: string, description: Opaque version of the saved function profile}
         photoVersion: {type: string, description: Empty if no photo is attached}
         kind: {type: string}
         roadNumber: {type: string}

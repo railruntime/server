@@ -213,7 +213,7 @@ Backup publishes a SHA-256 checksum after reading the archive back. Restore chec
 
 ## Reusable function templates
 
-The server supplies four read-only presets without database seeding. Migration 021 stores shared named snapshots in PostgreSQL with case-insensitive unique names and revision checks on replacement and deletion. Both editors copy all eight slots into a local draft. Only the existing locomotive save path can install it. No template reference, active state, performance setting or controller identity is copied to the decoder. This keeps library edits independent of running locomotives and preserves the existing protocol.
+The server supplies four read-only presets without database seeding. Migration 021 stores shared named snapshots in PostgreSQL with case-insensitive unique names and revision checks on replacement and deletion. Both editors copy all eight slots into a local draft. Roster selection resolves a built-in name or locks the exact shared template revision. The equipment row, photo and copied slots commit together. Existing locomotives require a matching version derived from the stored profile, a released layout cab and an idle bound decoder if present. The simulator updates its cache after commit. Metadata-only saves preserve the profile. Throttle saves notify roster clients to refresh profile versions. No template reference, active state, performance setting or controller identity is copied to the decoder. This keeps library edits independent of running locomotives and preserves the existing protocol.
 
 ## Function profile synchronization
 

@@ -159,22 +159,9 @@ func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 		v, err := s.Create(r.Context(), body.Name)
 		result(w, 201, v, err)
 	})
-	mux.HandleFunc("POST /api/equipment", func(w http.ResponseWriter, r *http.Request) {
-		var body roster.Input
-		if !decode(w, r, &body) {
-			return
-		}
-		v, err := s.Add(r.Context(), body)
-		result(w, 201, v, err)
-	})
-	mux.HandleFunc("PUT /api/equipment/{id}", func(w http.ResponseWriter, r *http.Request) {
-		var body roster.Input
-		if !decode(w, r, &body) {
-			return
-		}
-		v, err := s.Update(r.Context(), r.PathValue("id"), body)
-		result(w, 200, v, err)
-	})
+	saveEquipment := func(w http.ResponseWriter, r *http.Request) { server.saveEquipment(s, w, r) }
+	mux.HandleFunc("POST /api/equipment", saveEquipment)
+	mux.HandleFunc("PUT /api/equipment/{id}", saveEquipment)
 	mux.HandleFunc("DELETE /api/equipment/{id}", func(w http.ResponseWriter, r *http.Request) {
 		result(w, 200, "Deleted", s.Delete(r.Context(), r.PathValue("id")))
 	})

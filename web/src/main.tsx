@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { LiveOperations } from "./liveOperations";
+import { RosterTemplate } from "./functionTemplates";
 import { Throttle } from "./throttle";
 import { useChanges, useConnection } from "./live";
 import { Button, PageHeading } from "./ui";
@@ -46,6 +47,7 @@ import "./theme.css";
 
 export type Equipment = ServiceState & {
   photoVersion: string;
+  profileVersion: string;
   id: string;
   kind: string;
   roadNumber: string;
@@ -114,6 +116,7 @@ function EquipmentFields({ item }: { item?: Equipment }) {
           maxLength={32}
         />
       </label>
+      {loco && <RosterTemplate version={item?.profileVersion} />}
       <details className="details" open={Boolean(item)}>
         <summary>Equipment details &amp; photo</summary>
         <div className="fields">
@@ -699,7 +702,10 @@ function App() {
                 <section className="entry">
                   <h2>{editing ? "Edit equipment" : "Add equipment"}</h2>
                   <form onSubmit={submit}>
-                    <EquipmentFields item={editing} />
+                    <EquipmentFields
+                      key={editing?.id ?? "new"}
+                      item={editing}
+                    />
                     <div className="actions wide">
                       <Button type="submit" variant="primary" disabled={saving}>
                         {editing ? "Save changes" : "Save equipment"}

@@ -68,10 +68,15 @@ func TestFunctionTemplates(t *testing.T) {
 	}
 	custom.Name = "yard SWITCHER"
 	call(op, "POST", library, encode(custom), 409)
+	equipment := func(rev string, status int) {
+		call(op, "POST", "equipment", `{"kind":"Locomotive","roadNumber":"1","functionTemplate":"`+saved.ID+":"+rev+`"}`, status)
+	}
+	equipment("1", 201)
 	stale := encode(saved)
 	saved.Profile[0].Label = "Front lamp"
 	saved.Name = "Switcher"
 	call(admin, "PUT", library, encode(saved), 200)
+	equipment("1", 409)
 	call(op, "PUT", library, stale, 409)
 	call(op, "DELETE", library, stale, 409)
 	app = start()
@@ -82,6 +87,7 @@ func TestFunctionTemplates(t *testing.T) {
 		t.Fatal(catalog)
 	}
 	call(op, "DELETE", library, encode(catalog[4]), 200)
+	equipment("2", 409)
 	if len(templates(admin)) != 4 {
 		t.Fatal("delete failed")
 	}
