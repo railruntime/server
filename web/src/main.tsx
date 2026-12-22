@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { LiveOperations } from "./liveOperations";
+import { PresetLibrary } from "./presetLibrary";
 import { RosterDriving } from "./drivingTemplates";
 import { Throttle } from "./throttle";
 import { useChanges, useConnection } from "./live";
@@ -309,6 +310,7 @@ function App() {
     page !== "Overview" &&
     page !== "Settings" &&
     page !== "Devices" &&
+    page !== "Preset library" &&
     page !== "Activity" &&
     page !== "Sessions" &&
     page !== "Dispatcher";
@@ -600,6 +602,7 @@ function App() {
             {page === "Sessions" && identity && (
               <Sessions identity={identity} equipment={data.equipment} />
             )}
+            {page === "Preset library" && <PresetLibrary />}
             {page === "Devices" && <Devices equipment={data.equipment} />}
             {page === "Activity" && <Activity />}
             {page === "Settings" && (

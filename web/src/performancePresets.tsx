@@ -173,3 +173,47 @@ export function PerformancePicker({
     </>
   );
 }
+
+export function PerformanceFields({
+  draft,
+  set,
+}: {
+  draft: Performance;
+  set: (p: Performance) => void;
+}) {
+  return (
+    <>
+      {" "}
+      <label className="momentumSwitch">
+        <input
+          type="checkbox"
+          checked={draft.momentum}
+          onChange={(e) => set({ ...draft, momentum: e.target.checked })}
+        />
+        Simulate momentum
+      </label>
+      <div className="grid gap-3 sm:grid-cols-3 my-4">
+        {(
+          [
+            ["maximum", "Speed limit (%)"],
+            ["acceleration", "Acceleration (%/s)"],
+            ["braking", "Braking (%/s)"],
+          ] as const
+        ).map(([key, title]) => (
+          <label key={key}>
+            {title}
+            <input
+              type="number"
+              required
+              min={1}
+              max={100}
+              step={1}
+              value={Number.isNaN(draft[key]) ? "" : draft[key]}
+              onChange={(e) => set({ ...draft, [key]: e.target.valueAsNumber })}
+            />
+          </label>
+        ))}
+      </div>
+    </>
+  );
+}

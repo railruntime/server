@@ -225,6 +225,10 @@ Migration 022 stores named performance snapshots in `driving_template`, with a n
 
 Roster saves lock the selected shared revision and copy concrete values. A combined preset excludes individual selectors and passes the same version, idle and binding checks as a function replacement. The layout throttle copies values into drafts and submits both in one configure command. The existing decoder bridge synchronizes only the function portion. Library edits have no live control effects.
 
+## Preset library
+
+The dedicated page combines the existing function template, performance preset and driving template APIs. It groups records by the settings they contain. The catalog identifies read-only entries separately from revisioned shared records, including built-ins with the same display name in different groups. Drafts use the same field controls as the throttle and submit only fields for the chosen type. Library edits use the existing revision checks. No new storage, device connection or cab lease is required.
+
 ## Function profile synchronization
 
 Both throttle editors share the existing PostgreSQL equipment profile. Editing through the decoder requires a stopped or unowned simulator, a matching binding and profile fingerprint, and an idle layout cab. The server updates its cached layout profile after the database commits. Each device worker compares the signed applied fingerprint with the roster identity and normalized settings, then sends an expiring signed profile if needed. The simulator checks the control revision and actual demand before installing the configuration. The handheld publishes labels only after C++ confirmation. Function commands require a matching profile and fresh telemetry. Profile installation changes no motion ticket or supervision deadline.

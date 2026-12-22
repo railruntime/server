@@ -48,6 +48,17 @@ An operator viewing an individual member can emergency-stop its active consist. 
 
 ### Tune a locomotive
 
+### Preset library
+
+Open **Railroad → Preset library** as an operator or administrator. The page works without a connected device or throttle lease. Select **Locomotives**, **Functions** or **Performance**. Search by preset name or an enabled function label within that category. Shared entries appear before built-ins.
+
+- **New preset** starts from the defaults. Choose a type and name. For a combined preset, use **Copy performance from** and **Copy functions from** independently. For example, combine Diesel functions with the Diesel switcher speed limit, then tune braking and choose **Create preset**.
+- **Duplicate** starts an editable copy. You can change the copy’s type to extract just the functions or performance from a combined preset. Built-ins remain read-only.
+- **Edit** changes a shared entry for future use. **Save as new** creates another entry under a different name. If another operator changed the original, save your draft as new or cancel and refresh before editing again.
+- **Delete** asks for confirmation and removes only the shared entry. Existing locomotive copies keep their settings.
+
+Use **Roster** to apply a saved preset to a locomotive. The library never sends commands, changes roster settings or applies edits to active controllers.
+
 ### Shared driving templates
 
 1. In **Throttle → Layout simulator**, select a single locomotive, take control and open **Simulator settings**.

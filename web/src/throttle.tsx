@@ -1,5 +1,6 @@
 import { DrivingLibrary } from "./drivingTemplates";
 import {
+  PerformanceFields,
   PerformancePicker,
   PerformanceSummary,
   type Performance,
@@ -671,36 +672,7 @@ function PerformanceEditor({
     >
       <h3>Performance</h3>
       <PerformancePicker draft={draft} change={set} />
-      <label className="momentumSwitch">
-        <input
-          type="checkbox"
-          checked={draft.momentum}
-          onChange={(e) => set({ ...draft, momentum: e.target.checked })}
-        />
-        Simulate momentum
-      </label>
-      <div className="grid gap-3 sm:grid-cols-3 my-4">
-        {(
-          [
-            ["maximum", "Speed limit (%)"],
-            ["acceleration", "Acceleration (%/s)"],
-            ["braking", "Braking (%/s)"],
-          ] as const
-        ).map(([key, title]) => (
-          <label key={key}>
-            {title}
-            <input
-              type="number"
-              required
-              min={1}
-              max={100}
-              step={1}
-              value={Number.isNaN(draft[key]) ? "" : draft[key]}
-              onChange={(e) => set({ ...draft, [key]: e.target.valueAsNumber })}
-            />
-          </label>
-        ))}
-      </div>
+      <PerformanceFields draft={draft} set={set} />
       <p className="text-sm">
         {!valid ? (
           "Use whole numbers from 1 to 100."

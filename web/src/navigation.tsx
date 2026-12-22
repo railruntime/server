@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu,
   ClipboardList,
+  Library,
   Settings2,
   TrainFront,
   Waypoints,
@@ -38,6 +39,7 @@ const groups = [
     title: "Railroad",
     items: [
       ["Roster", ClipboardList],
+      ["Preset library", Library],
       ["Track layout", Waypoints],
       ["Industries", Factory],
       ["Economy", Clock3],
