@@ -32,6 +32,7 @@ After the first successful startup, **before creating a railroad**, run `scripts
 - [Pair, assign and monitor simulated locomotives](docs/bench.md) on the Devices page. [Enable browser driving and handheld handoff](docs/bench.md#drive-from-the-web-throttle) for selected host simulators.
 
 - [Sites and layouts](docs/operations.md#sites-and-layouts) groups independent track plans by physical space. Overlay nested layouts in Site view.
+- [Review industry accounts](docs/operations.md#industry-accounts) and set per-unit prices and production costs.
 - [Transfer freight between layouts](docs/operations.md#transfer-freight-between-layouts) with timed connections and local cars at each end.
 - [Manage economies](docs/operations.md#manage-economies) to share industry demand between layouts, run independent clocks or leave a layout outside the simulation.
 - [Operator guide](docs/operations.md) covers layout editing, cab controls, sessions, accounts and freight.

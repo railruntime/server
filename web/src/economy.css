@@ -122,3 +122,26 @@
     min-width: 108px;
   }
 }
+
+.freightStatements {
+  min-width: 0;
+  margin-block: 24px;
+}
+.statementScroll {
+  overflow-x: auto;
+}
+.statementScroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.statementScroll :is(td, th) {
+  padding: 10px 12px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid #d8dfe5;
+}
+.statementScroll th:first-child {
+  text-align: left;
+  padding-left: 0;
+}

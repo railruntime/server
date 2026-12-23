@@ -120,10 +120,16 @@ func TestIndependentEconomies(t *testing.T) {
 	if len(board(q).Receipts) != 1 || len(board("").Receipts) != 0 {
 		t.Fatal("receipt isolation")
 	}
+	if _, err := db.Exec(ctx, "UPDATE inventory SET unit_price=99 WHERE direction='produces'"); err != nil {
+		t.Fatal(err)
+	}
 	db.Close()
 	next, app := open()
 	defer next.Close()
 	h = app
+	if rows := state(q).Statements; len(rows) != 2 || rows[0].Transfers != "0.00" || rows[1].Sales != "0.00" {
+		t.Fatal("direct delivery changed after repricing or restart", rows)
+	}
 	if len(state(q).Stocks) != 2 || len(board(q).Receipts) != 1 {
 		t.Fatal("membership lost on restart")
 	}

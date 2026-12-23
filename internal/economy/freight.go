@@ -244,9 +244,11 @@ func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) 
 				return err
 			}
 			_, e = tx.Exec(ctx, `WITH done AS (DELETE FROM freight WHERE id=$1 RETURNING *)
- INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at,equipment_id,recorded_by,economy_id)
- SELECT f.id,concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,s.simulated_at,e.id,$2,f.economy_id
- FROM done f JOIN equipment e ON e.id=f.car_id JOIN commodity c ON c.id=f.commodity_id
+ INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at,equipment_id,recorded_by,economy_id,supplier_id,customer_id,sale,production_cost,transfer_cost)
+ SELECT f.id,concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,s.simulated_at,e.id,$2,f.economy_id,
+ f.supplier,f.customer,round(f.amount*v.unit_price,2),round(f.amount*v.unit_cost,2),coalesce(t.cost,0)
+ FROM done f LEFT JOIN inventory v ON v.industry_id=f.supplier AND v.commodity_id=f.commodity_id AND v.direction='produces'
+ LEFT JOIN transfer_trip t ON t.order_id=f.id JOIN equipment e ON e.id=f.car_id JOIN commodity c ON c.id=f.commodity_id
  JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id`, d.ID, activity.Actor(ctx))
 		default:
 			return Invalid("Check the assignment stage, recorded location and remaining handling time.")

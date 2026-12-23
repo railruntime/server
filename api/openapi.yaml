@@ -1455,6 +1455,10 @@ paths:
                 type: object
                 properties:
                   clock: {$ref: '#/components/schemas/SimulationClock'}
+                  statements:
+                    type: array
+                    description: Cumulative credits per industry for completed priced receipts
+                    items: {$ref: '#/components/schemas/IndustryStatement'}
                   stocks:
                     type: array
                     items: {$ref: '#/components/schemas/Inventory'}
@@ -2090,6 +2094,16 @@ components:
         offline: {type: boolean}
         multiplier: {type: integer, minimum: 1, maximum: 1440}
         revision: {type: integer, format: int64}
+    IndustryStatement:
+      type: object
+      properties:
+        industryId: {type: string, format: uuid}
+        industry: {type: string}
+        sales: {type: string}
+        purchases: {type: string}
+        production: {type: string}
+        transfers: {type: string}
+        margin: {type: string, description: Sales less production and purchases and transfer costs}
     Inventory:
       type: object
       properties:
@@ -2100,6 +2114,8 @@ components:
         quantity: {type: number, description: Omit when updating to preserve exact stock}
         capacity: {type: number}
         rate: {type: number, description: Units per simulated hour}
+        unitPrice: {type: number, minimum: 0, maximum: 1000000000, multipleOf: 0.01, description: Producer sale credits per unit. Omit to preserve.}
+        unitCost: {type: number, minimum: 0, maximum: 1000000000, multipleOf: 0.01, description: Production credits per unit. Omit to preserve.}
         threshold: {type: number}
         target: {type: number}
         industry: {type: string, readOnly: true}

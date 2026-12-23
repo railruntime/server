@@ -339,6 +339,14 @@ Only the claimant can advance or cancel a claimed order. The claimant or admin c
 
 **Sessions → Switching assignments** shows who claimed each order and whether it is active, released, cancelled, delivered or unfinished. A handoff creates separate entries for each claim. Ending a session releases unfinished claims and keeps the freight orders available. Solo operation can continue without claims or a session.
 
+## Industry accounts
+
+Pause the simulation in **Economy** and edit a producing inventory. Set the sale price and production cost per unit in credits. Both default to zero. Finish outstanding orders for that inventory before changing its rates.
+
+**Industry accounts** shows cumulative figures for the selected economy. A confirmed delivery records a supplier sale and an equal customer purchase. The supplier pays production costs on the delivered quantity. The customer also pays any transfer fee. For example, 70 tons sold at 2.25 credits per ton with a unit cost of 1.10 earns the supplier 80.50 credits after costs. With a 7.25 transfer fee the customer spends 164.75.
+
+Freight margin equals sales less production costs, purchases and transfer fees. An industry that only consumes goods will show a negative margin because the simulation does not model its outside revenue. Balances do not limit orders. Old receipts without pricing remain in history and are excluded from accounts.
+
 ## Transfer freight between layouts
 
 For example, a barge can take 70 tons of coal from an outer loop to an inner railway. Each railway uses its own cars, even if the models run on different gauges.
@@ -349,7 +357,7 @@ For example, a barge can take 70 tons of coal from an outer loop to an inner rai
 4. Run or advance the economy clock. For manual arrivals, confirm arrival once the countdown reaches zero. Arrival frees a slot even if the cargo waits at the terminal.
 5. Record an available, in-service car at the receiving terminal. Select it and choose **Confirm pickup**. Take it to the customer and complete normal unloading and delivery.
 
-Each order supports one transfer without splitting. Check physical gauge compatibility yourself. The server records transfer costs in credits without debiting an account. It never moves either car. Collect pending cargo before removing a connection. Remove attached connections before changing a layout’s economy.
+Each order supports one transfer without splitting. Check physical gauge compatibility yourself. Freight shows transfer fees at departure. Industry accounts include them on delivery. It never moves either car. Collect pending cargo before removing a connection. Remove attached connections before changing a layout’s economy.
 
 ## Dispatch a carload
 

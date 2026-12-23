@@ -211,6 +211,12 @@ A capacity represents compatibility between a specific car and commodity. The pl
 
 Generation and transfers serialize on their economy row. Automatic planning defaults off. A monotonically increasing count of simulated minutes drives handling deadlines independently of calendar edits. The operator starts loading, confirms the load to debit the supplier, records movement, starts unloading and confirms delivery to credit the customer. Transactions couple each balance update to its stage change. Delivery archives a receipt and releases the car. A handling car blocks recorded moves for its entire consist. No freight action commands hardware.
 
+## Industry accounting
+
+The receipt is the accounting record. A delivery transaction updates inventory, removes the order and stores both industry IDs, the sale, production cost and the original transfer fee together. PostgreSQL rounds quantity times each producer rate to cents per order. The existing inventory reservation prevents repricing open orders. Historical amounts stay fixed across edits and layout reassignment.
+
+The economy snapshot aggregates both sides by industry ID within the original economy. Decimal strings preserve exact totals in the browser. No balance is posted for clock ticks, stock corrections or incomplete orders. Transfer spending on the freight board includes departures still awaiting delivery.
+
 ## Virtual freight transfers
 
 A directional connection joins two locations on different layouts within one economy. Dispatch locks the economy row, checks the connection revision and available slots, then snapshots the terms and terminal names in a trip. The loaded order releases its car and crew claim but continues to reserve customer demand. The freight board lists this order under trips until pickup. No transfer writes equipment positions.

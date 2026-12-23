@@ -38,7 +38,18 @@ type Clock struct {
 	Offline    bool   `json:"offline"`
 	Revision   int64  `json:"revision"`
 }
+type Statement struct {
+	IndustryID string `json:"industryId"`
+	Industry   string `json:"industry"`
+	Sales      string `json:"sales"`
+	Production string `json:"production"`
+	Purchases  string `json:"purchases"`
+	Transfers  string `json:"transfers"`
+	Margin     string `json:"margin"`
+}
 type Stock struct {
+	UnitPrice   float64 `json:"unitPrice"`
+	UnitCost    float64 `json:"unitCost"`
 	IndustryID  string  `json:"industryId"`
 	CommodityID string  `json:"commodityId"`
 	Direction   string  `json:"direction"`
@@ -56,8 +67,9 @@ type Stock struct {
 	Demand      float64 `json:"demand"`
 }
 type State struct {
-	Clock  Clock   `json:"clock"`
-	Stocks []Stock `json:"stocks"`
+	Statements []Statement `json:"statements"`
+	Clock      Clock       `json:"clock"`
+	Stocks     []Stock     `json:"stocks"`
 }
 type Change struct {
 	Revision   int64  `json:"revision"`
@@ -68,6 +80,8 @@ type Change struct {
 	Date       string `json:"date"`
 }
 type Setting struct {
+	UnitPrice   *float64 `json:"unitPrice"`
+	UnitCost    *float64 `json:"unitCost"`
 	Revision    int64    `json:"revision"`
 	IndustryID  string   `json:"industryId"`
 	CommodityID string   `json:"commodityId"`
@@ -90,7 +104,7 @@ func (s Store) Read(ctx context.Context) (out State, err error) {
 			}
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT i.id,c.id,f.direction,i.name,c.name,c.unit,l.name,
+		rows, err := tx.Query(ctx, `SELECT coalesce(v.unit_price,0),coalesce(v.unit_cost,0),i.id,c.id,f.direction,i.name,c.name,c.unit,l.name,
  v.capacity IS NOT NULL,coalesce(v.enabled,false),coalesce(v.capacity,0),coalesce(v.quantity60/60,0),
  coalesce(v.rate,0),coalesce(v.threshold,0),coalesce(v.target,0),
  CASE WHEN f.direction='consumes' AND v.enabled AND v.quantity60<=v.threshold*60 THEN v.target-v.quantity60/60 ELSE 0 END
@@ -101,6 +115,22 @@ func (s Store) Read(ctx context.Context) (out State, err error) {
 			return err
 		}
 		out.Stocks, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Stock])
+		if err != nil {
+			return err
+		}
+		// Return exact decimal strings even when totals exceed JavaScript's safe integer range.
+		out.Statements, err = list[Statement](ctx, tx, `WITH entries AS (
+ SELECT id,supplier_id AS industry,origin AS label,sale AS sales,production_cost AS production,0.00 AS purchases,0.00 AS transfers
+ FROM freight_receipt WHERE economy_id=$1 AND supplier_id IS NOT NULL
+ UNION ALL
+ SELECT id,customer_id,destination,0.00,0.00,sale,transfer_cost
+ FROM freight_receipt WHERE economy_id=$1 AND customer_id IS NOT NULL
+ )
+ SELECT entries.industry,coalesce(i.name,(array_agg(label ORDER BY entries.id DESC))[1]) AS name,
+ sum(sales)::text,sum(production)::text,sum(purchases)::text,sum(transfers)::text,
+ sum(sales-production-purchases-transfers)::text
+ FROM entries LEFT JOIN industry i ON i.id=entries.industry
+ GROUP BY entries.industry,i.name ORDER BY name,entries.industry`, s.id())
 		return err
 	})
 	return
@@ -112,6 +142,11 @@ func amount(v float64) bool {
 
 func (s Store) Configure(ctx context.Context, p Setting) error {
 	if !p.Remove {
+		for _, v := range []*float64{p.UnitPrice, p.UnitCost} {
+			if v != nil && (!amount(*v) || math.Abs(*v*100-math.Round(*v*100)) > 0.0001 || p.Direction != "produces" && *v != 0) {
+				return Invalid("Enter a producer price and cost between zero and one billion with up to two decimals.")
+			}
+		}
 		for _, n := range []float64{p.Capacity, p.Rate, p.Target, p.Threshold} {
 			if !amount(n) {
 				return Invalid("Use nonnegative amounts up to one billion with at most three decimal places.")
@@ -147,14 +182,14 @@ func (s Store) Configure(ctx context.Context, p Setting) error {
 		if p.Remove {
 			tag, err = tx.Exec(ctx, "DELETE FROM inventory WHERE industry_id::text=$1 AND commodity_id::text=$2 AND direction=$3", p.IndustryID, p.CommodityID, p.Direction)
 		} else {
-			tag, err = tx.Exec(ctx, `INSERT INTO inventory(industry_id,commodity_id,direction,enabled,capacity,quantity60,rate,threshold,target)
- SELECT f.industry_id,f.commodity_id,f.direction,$4,$5,coalesce($6::numeric*60,v.quantity60,0),$7,$8,$9
+			tag, err = tx.Exec(ctx, `INSERT INTO inventory(industry_id,commodity_id,direction,enabled,capacity,quantity60,rate,threshold,target,unit_price,unit_cost)
+ SELECT f.industry_id,f.commodity_id,f.direction,$4,$5,coalesce($6::numeric*60,v.quantity60,0),$7,$8,$9,coalesce($10::numeric,v.unit_price,0),coalesce($11::numeric,v.unit_cost,0)
  FROM industry_flow f LEFT JOIN inventory v USING(industry_id,commodity_id,direction)
  WHERE f.industry_id::text=$1 AND f.commodity_id::text=$2 AND f.direction=$3
  AND coalesce($6::numeric*60,v.quantity60,0)<=$5::numeric*60
  ON CONFLICT(industry_id,commodity_id,direction) DO UPDATE SET enabled=excluded.enabled,capacity=excluded.capacity,
- quantity60=excluded.quantity60,rate=excluded.rate,threshold=excluded.threshold,target=excluded.target`,
-				p.IndustryID, p.CommodityID, p.Direction, p.Enabled, p.Capacity, p.Quantity, p.Rate, p.Threshold, p.Target)
+ quantity60=excluded.quantity60,rate=excluded.rate,threshold=excluded.threshold,target=excluded.target,unit_price=excluded.unit_price,unit_cost=excluded.unit_cost`,
+				p.IndustryID, p.CommodityID, p.Direction, p.Enabled, p.Capacity, p.Quantity, p.Rate, p.Threshold, p.Target, p.UnitPrice, p.UnitCost)
 		}
 		if err != nil {
 			return err

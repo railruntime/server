@@ -25,12 +25,59 @@ type Stock = {
   enabled: boolean;
   capacity: number;
   quantity: number;
+  unitPrice: number;
+  unitCost: number;
   rate: number;
   threshold: number;
   target: number;
   demand: number;
 };
-export type Snapshot = { clock: Clock; stocks: Stock[] };
+type Statement = {
+  industryId: string;
+  industry: string;
+  sales: string;
+  production: string;
+  purchases: string;
+  transfers: string;
+  margin: string;
+};
+export type Snapshot = { clock: Clock; stocks: Stock[]; statements: Statement[] };
+
+function Statements({ rows }: { rows: Statement[] }) {
+  return (
+    <section className="freightStatements">
+      <h2>Industry accounts</h2>
+      <p className="meta">
+        All completed deliveries · credits. Freight margin is sales less production,
+        purchases and transfer fees. Customers pay the transfer fee.
+      </p>
+      {rows.length === 0 ? (
+        <p>Set prices and costs on producing inventories. Accounts appear after delivery.</p>
+      ) : (
+        <div className="statementScroll" tabIndex={0} role="region" aria-label="Industry balances">
+          <table>
+            <thead>
+              <tr>
+                <th>Industry</th><th>Sales</th><th>Production</th>
+                <th>Purchases</th><th>Transfers</th><th>Freight margin</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.industryId}>
+                  <th scope="row">{r.industry}</th>
+                  <td>{r.sales}</td><td>{r.production}</td>
+                  <td>{r.purchases}</td><td>{r.transfers}</td>
+                  <td><strong>{r.margin}</strong></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
 type Write = (body: object) => Promise<boolean>;
 export const format = (v: number) =>
   v.toLocaleString(undefined, { maximumFractionDigits: 3 });
@@ -211,6 +258,8 @@ function StockPanel({
         ...key,
         capacity: Number(f.get("capacity")),
         quantity: quantity === "" ? undefined : Number(quantity),
+        unitPrice: Number(f.get("unitPrice")),
+        unitCost: Number(f.get("unitCost")),
         rate: Number(f.get("rate")),
         threshold: Number(f.get("threshold")),
         target: Number(f.get("target")),
@@ -251,6 +300,11 @@ function StockPanel({
             {isInput ? "Consumption" : "Production"} · {format(s.rate)} {s.unit}{" "}
             per hour
           </div>
+          {!isInput && (
+            <div className="meta">
+              Sale {s.unitPrice.toFixed(2)} · Cost {s.unitCost.toFixed(2)} credits per {s.unit}
+            </div>
+          )}
           {s.demand > 0 && (
             <div className="demand">
               Low stock · Replenish {format(s.demand)} {s.unit}
@@ -286,6 +340,18 @@ function StockPanel({
             {isInput ? "Consumption" : "Production"} rate ({s.unit}/hour)
             <input {...number} name="rate" required defaultValue={s.rate} />
           </label>
+          {!isInput && (
+            <div className="coords">
+              <label>
+                Sale price (credits/{s.unit})
+                <input {...number} step="0.01" name="unitPrice" required defaultValue={s.unitPrice} />
+              </label>
+              <label>
+                Production cost (credits/{s.unit})
+                <input {...number} step="0.01" name="unitCost" required defaultValue={s.unitCost} />
+              </label>
+            </div>
+          )}
           {isInput && (
             <>
               <div className="coords">
@@ -473,6 +539,7 @@ export function Economy({
           />
           {showIndustries && (
             <>
+              <Statements rows={state.statements} />
               <div className="stockTools">
                 <h2>
                   Industry inventories{" "}

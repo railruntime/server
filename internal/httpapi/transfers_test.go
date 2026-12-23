@@ -62,6 +62,16 @@ func TestTransload(t *testing.T) {
 			link = parse[economy.Link](t, check(t, h, "freight/links", enc(link), 201))
 			resource := "freight/links/" + link.ID
 			checkMethod(t, h, "PUT", "layouts/inner/economy", `{"economyId":"","revision":1}`, 400)
+			for _, v := range stock().Stocks {
+				if v.Direction == "produces" {
+					price, cost := 2.25, 1.10
+					setting := economy.Setting{Revision: stock().Clock.Revision, IndustryID: v.IndustryID, CommodityID: v.CommodityID, Direction: v.Direction, Enabled: true, Capacity: v.Capacity, UnitPrice: &price, UnitCost: &cost}
+					price = 2.251
+					checkMethod(t, h, "PUT", "economy/inventory", enc(setting), 400)
+					price = 2.25
+					checkMethod(t, h, "PUT", "economy/inventory", enc(setting), 200)
+				}
+			}
 			action(0, "generate", 200)
 			orders := board().Orders
 			if len(orders) != 2 {
@@ -135,7 +145,17 @@ func TestTransload(t *testing.T) {
 			}
 			action(first.ID, "unload", 200)
 			advance(10)
+			if len(stock().Statements) != 0 {
+				t.Fatal("posted before delivery")
+			}
 			action(first.ID, "deliver", 200)
+			statements := stock().Statements
+			if len(statements) != 2 || statements[0].Margin != "-164.75" || statements[0].Transfers != "7.25" || statements[1].Margin != "80.50" || statements[1].Sales != "157.50" {
+				t.Fatal(statements)
+			}
+			if len(parse[economy.State](t, check(t, h, "economy?economyId="+other.ID, "", 200)).Statements) != 0 {
+				t.Fatal("cross-economy accounting")
+			}
 			if len(board().Receipts) != 1 || board().TransferCost != 7.25 {
 				t.Fatal(board())
 			}
