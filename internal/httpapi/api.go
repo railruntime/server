@@ -178,6 +178,7 @@ func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 		}
 		send(w, 200, "ok")
 	})
+	calibrationRoutes(mux, s)
 	mux.HandleFunc("GET /api/handheld-fleet", func(w http.ResponseWriter, r *http.Request) { handheldFleet(s, w, r) })
 	mux.HandleFunc("GET /api/roster", func(w http.ResponseWriter, r *http.Request) {
 		v, err := s.Read(r.Context())

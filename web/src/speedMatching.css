@@ -1,0 +1,78 @@
+.matching p {
+  margin: 8px 0 16px;
+  font-size: 14px;
+}
+.matching [role="alert"] {
+  color: #a32a20;
+}
+.matching [role="status"] {
+  color: #006f69;
+}
+.matchPick,
+.matchBody,
+.matchFields {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.matchBody {
+  margin-top: 22px;
+  border-top: 1px solid #deded7;
+  padding-top: 20px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 30px;
+}
+.matchBody svg {
+  width: 100%;
+  display: block;
+  margin: 12px 0;
+}
+.matchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.matchUnit {
+  border-top: 1px solid #deded7;
+  padding: 10px 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.matchUnit span {
+  color: #535b63;
+  font-size: 13px;
+}
+.matching input[type="range"] {
+  accent-color: #a0440a;
+  padding: 0;
+  margin: 0 0 10px;
+}
+.matching fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.matching legend {
+  font-weight: 650;
+  margin-bottom: 12px;
+}
+.matching fieldset > label {
+  margin: 14px 0;
+}
+.matchFields {
+  gap: 10px;
+}
+.matchFields input {
+  padding: 0 8px;
+}
+@media (max-width: 760px) {
+  .matchBody,
+  .matchPick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .matchBody {
+    gap: 20px;
+  }
+}

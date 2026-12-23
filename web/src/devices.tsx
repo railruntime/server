@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { SpeedMatching } from "./speedMatching";
 import { Firmware } from "./firmwarePanel";
 import { BoardSetup } from "./boardSetup";
 import { useState, useEffect } from "react";
@@ -144,7 +145,13 @@ export function Devices({
         title="Devices"
         description="Set up a simulator or check a wired decoder and handheld."
       >
-        {["Simulators", "Handheld", "Board setup", "Firmware"].map((label) => (
+        {[
+          "Simulators",
+          "Handheld",
+          "Speed matching",
+          "Board setup",
+          "Firmware",
+        ].map((label) => (
           <Button
             key={label}
             aria-pressed={view === label}
@@ -160,7 +167,9 @@ export function Devices({
           </Button>
         ))}
       </PageHeading>
-      {view === "Handheld" ? (
+      {view === "Speed matching" ? (
+        <SpeedMatching equipment={locos} consists={consists} />
+      ) : view === "Handheld" ? (
         <HandheldFleet equipment={locos} consists={consists} />
       ) : view === "Firmware" ? (
         <Firmware />

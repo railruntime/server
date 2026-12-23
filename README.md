@@ -33,6 +33,7 @@ After the first successful startup, **before creating a railroad**, run `scripts
 - [Rehearse board setup and compare wired identities](docs/bench.md#board-setup) from Devices.
 - [Export a handheld fleet](docs/bench.md#offline-handheld-fleet) to run two to four roster locomotives offline. Enable [automatic refresh](docs/bench.md#automatic-handheld-refresh) to cache roster edits.
 - [Drive a saved consist](docs/bench.md#handheld-consists) with individual trim, reversal and radio fault controls.
+- [Compare speed curves](docs/bench.md#speed-matching) and save per-locomotive calibration for the handheld simulator.
 - [Pair, assign and monitor simulated locomotives](docs/bench.md) on the Devices page. [Enable browser driving and handheld handoff](docs/bench.md#drive-from-the-web-throttle) for selected host simulators.
 - [Run the two-decoder handoff test](docs/bench.md#two-decoder-handoff-test) with a disposable PostgreSQL cluster.
 

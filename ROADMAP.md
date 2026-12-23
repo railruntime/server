@@ -26,6 +26,7 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 - [x] Refresh saved handheld settings over a read-only connection and support offline restart.
 - [x] Apply speed limits and momentum in roster-based handheld simulations and graph local speed alongside demand.
 - [x] Export and refresh saved [handheld consists](docs/bench.md#handheld-consists) with ordered powered units, orientation and trim.
+- [x] Compare steady speeds for both directions and store per-locomotive calibration for simulated handheld fleets.
 - [x] Add read-only two-console identity checks, local identity files and board-free rehearsal to [Devices](docs/bench.md#board-setup).
 - [ ] Check both USB consoles on isolated boards, including port changes, persistence after restart and radio verification expiry.
 

@@ -41,6 +41,24 @@ func TestHandheldFleet(t *testing.T) {
 	call("GET", path, key, 200)
 	call("POST", path, key, 401)
 	call("GET", "roster", key, 401)
+	call("GET", "speed-calibration", key, 401)
+	units := parse[[]matchingUnit](t, check(t, h, "speed-calibration", "", 200))
+	if len(units) != 2 || units[0].Calibration.Curve[1] != 50 {
+		t.Fatal(units)
+	}
+	calibrationPath := "speed-calibration/" + a
+	settings := `{"revision":1,"calibration":{"minimum":6,"curve":[18,39,65,90],"forward":5,"reverse":-10}}`
+	for _, bad := range []string{"18,4,65,90", "0,20,70,100", "25,50,75", "30,50,80,101"} {
+		checkMethod(t, h, "PUT", calibrationPath, strings.Replace(settings, "18,39,65,90", bad, 1), 400)
+	}
+	checkMethod(t, h, "PUT", calibrationPath, settings, 200)
+	checkMethod(t, h, "PUT", calibrationPath, settings, 409)
+	units = parse[[]matchingUnit](t, check(t, h, "speed-calibration", "", 200))
+	for _, u := range units {
+		if u.ID == a && (u.Revision != 2 || u.Calibration.Minimum != 6) {
+			t.Fatal(u)
+		}
+	}
 	if _, err := db.Exec(t.Context(), `UPDATE equipment SET throttle_performance='{"maximum":40,"braking":20,"acceleration":5,"momentum":true}' WHERE id=$1`, b); err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +67,7 @@ func TestHandheldFleet(t *testing.T) {
 		Locomotives []fleetEntry
 	}](t, check(t, h, path, "", 200))
 	l := out.Locomotives
-	if out.Format != "railruntime.handheld.v1" || len(l) != 2 || l[0].ID != b || l[0].Performance.Maximum != 40 || l[1].Performance.Maximum != 100 || l[1].Number != "001" || len(l[1].Profile) != 8 {
+	if out.Format != "railruntime.handheld.v1" || len(l) != 2 || l[0].ID != b || l[0].Performance.Maximum != 40 || l[1].Performance.Maximum != 100 || l[1].Calibration == nil || l[1].Calibration.Reverse != -10 || l[0].Calibration != nil || l[1].Number != "001" || len(l[1].Profile) != 8 {
 		t.Fatal(out)
 	}
 	car := parse[roster.Equipment](t, check(t, h, "equipment", `{"kind":"Boxcar","roadNumber":"15"}`, 201))

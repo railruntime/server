@@ -9,6 +9,7 @@ import (
 )
 
 type fleetEntry struct {
+	Calibration *speedCalibration     `json:"calibration,omitempty"`
 	Reversed    bool                  `json:"reversed,omitempty"`
 	Trim        int                   `json:"trim,omitempty"`
 	ID          string                `json:"id"`
@@ -27,7 +28,7 @@ func handheldFleet(store roster.Store, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	group := r.URL.Query().Get("consist")
-	rows, err := store.DB.Query(r.Context(), `SELECT e.id::text,e.reporting_mark,e.road_number,e.classification,e.throttle_profile,e.throttle_performance,
+	rows, err := store.DB.Query(r.Context(), `SELECT e.id::text,e.reporting_mark,e.road_number,e.classification,e.throttle_profile,e.throttle_performance,e.speed_calibration,
  e.out_of_service,coalesce(c.name,''),coalesce((c.drive->e.id::text->>'reversed')::boolean,false),
  coalesce((c.drive->e.id::text->>'trim')::int,0)
  FROM equipment e
@@ -45,7 +46,7 @@ func handheldFleet(store roster.Store, w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var unavailable bool
 		var e fleetEntry
-		if err := rows.Scan(&e.ID, &e.Mark, &e.Number, &e.Class, &e.Profile, &e.Performance, &unavailable, &name, &e.Reversed, &e.Trim); err != nil {
+		if err := rows.Scan(&e.ID, &e.Mark, &e.Number, &e.Class, &e.Profile, &e.Performance, &e.Calibration, &unavailable, &name, &e.Reversed, &e.Trim); err != nil {
 			result(w, 200, nil, err)
 			return
 		}
@@ -60,7 +61,7 @@ func handheldFleet(store roster.Store, w http.ResponseWriter, r *http.Request) {
 			p := throttle.DefaultPerformance()
 			e.Performance = &p
 		}
-		if e.Profile.Validate() != nil || e.Performance.Validate() != nil {
+		if (e.Calibration != nil && !e.Calibration.valid()) || e.Profile.Validate() != nil || e.Performance.Validate() != nil {
 			send(w, 409, "Check the saved locomotive settings.")
 			return
 		}

@@ -20,6 +20,17 @@ Each simulator radio can lose messages independently. An incomplete claim, rejec
 
 The fleet endpoint accepts a `consist` ID alongside the ordered locomotive IDs and returns `railruntime.consist.v1`. It checks the complete powered lineup in one query, skipping unpowered cars. Automatic refresh picks up orientation, trim and profile edits after release. Changes to powered membership or order require a fresh download. The handheld simulation is independent of layout throttle ownership.
 
+## Speed matching
+
+Use **Devices → Speed matching** to preview a single locomotive or a saved consist with two to four in-service locomotives. Move the throttle slider and switch between Forward and Reverse. The graph shows speed magnitude. The rows show signed unit speeds and the spread compares magnitudes, so a reversed mounting alone does not create a mismatch.
+
+1. Select the locomotive to edit. Enter four nondecreasing output percentages from 1 to 100 at 25%, 50%, 75% and 100% demand. A straight line connects consecutive points, starting at zero.
+2. Set a minimum starting target from 0 to 25% and relative forward and reverse adjustments from −20% to +20%. The preview accounts for consist trim and reversed mounting before selecting a direction. The performance maximum always caps the result. Zero demand always stops.
+3. Compare the units at low, medium and high demand in each direction. **Save calibration** stores only the selected locomotive. **Reset to linear** prepares a default curve for review. Save to apply it. Discard to undo an unsaved edit.
+4. Release the synced simulator to apply changes or export a new fleet. Use a current protocol checkout. Earlier launchers can ignore calibration.
+
+Migration 029 adds locomotive-specific JSON and an independent revision to equipment. The server rejects stale saves. The handheld export and read-only refresh include saved calibration. Existing locomotives retain linear response. Layout simulation, shared templates and physical outputs remain unchanged. A steady-speed match does not predict transient differences during acceleration or braking.
+
 ## Automatic handheld refresh
 
 1. Generate a separate key once with `openssl rand -hex 32`. Supply the same 64 lowercase hex characters as `RAILRUNTIME_HANDHELD_KEY` in the server and launcher environments. For Compose set it in the private `.env` and recreate the server container. Keep it out of source control and exports. Leave it unset to disable key access.
