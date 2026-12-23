@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"regexp"
 	"syscall"
 	"time"
 
@@ -53,6 +54,10 @@ func run() error {
 	worker, cancelWorker := context.WithCancel(ctx)
 	defer cancelWorker()
 	app := httpapi.New(roster.Store{DB: db}, web.Assets(), password)
+	app.HandheldKey = os.Getenv("RAILRUNTIME_HANDHELD_KEY")
+	if app.HandheldKey != "" && !regexp.MustCompile("^[0-9a-f]{64}$").MatchString(app.HandheldKey) {
+		return errors.New("RAILRUNTIME_HANDHELD_KEY must contain 64 lowercase hex characters")
+	}
 	app.Devices, err = bench.Configure(os.Getenv("RAILRUNTIME_BENCHES"), os.Getenv("RAILRUNTIME_BENCH_KEY"), os.Getenv("RAILRUNTIME_BENCH_PORT"))
 	if err != nil {
 		return err

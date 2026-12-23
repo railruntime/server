@@ -5,6 +5,7 @@ import (
 
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"github.com/railruntime/server/internal/roster"
 	"net/http"
 	"strings"
@@ -71,6 +72,12 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			sessions[token] = session{identity: identity, expiry: now.Add(12 * time.Hour), revoked: make(chan struct{})}
 			http.SetCookie(w, cookie(token, 43200, r.TLS != nil))
 			send(w, 200, "Signed in")
+			return
+		}
+		// Handheld refresh is read-only and never creates a browser session.
+		if r.URL.Path == "/api/handheld-fleet" && r.Method == http.MethodGet && server.HandheldKey != "" &&
+			subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+server.HandheldKey)) == 1 {
+			handheldFleet(s, w, r)
 			return
 		}
 		c, err := r.Cookie(sessionCookie)

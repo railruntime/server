@@ -499,7 +499,7 @@ function HandheldFleet({ locos }: { locos: Equipment[] }) {
       <h2>Handheld simulator</h2>
       <p>
         Choose two to four in-service locomotives in dial order. The file includes
-        saved functions and performance settings. Download it again after roster edits.
+        saved functions and performance settings. Download again to change the lineup.
       </p>
       {locos.length < 2 && <p>Add two in-service locomotives in Roster to begin.</p>}
       <div className="max-h-80 overflow-auto divide-y">
@@ -525,6 +525,19 @@ function HandheldFleet({ locos }: { locos: Equipment[] }) {
       {error && <p role="alert">{error}</p>}
       <p>From the protocol repository, run the standalone bench with the downloaded file.</p>
       <code className="break-all">python3 -B reference/bench/app.py --roster /path/to/handheld.json</code>
+      <details>
+        <summary>Refresh saved settings automatically</summary>
+        <p>
+          Set the same private RAILRUNTIME_HANDHELD_KEY on the server and the
+          bench. Restart both. Append the following option to the bench command.
+          Use HTTPS over the network or a local tunnel to the server.
+        </p>
+        <code className="break-all">--sync {window.location.origin}</code>
+        <p>
+          Updates wait for release. The bench keeps a local copy for offline use.
+          Without sync, download again after editing a locomotive.
+        </p>
+      </details>
     </section>
   );
 }

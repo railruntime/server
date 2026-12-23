@@ -8,7 +8,17 @@ Open **Devices → Handheld**. Select two to four in-service locomotives in the 
 
 Select **Handheld → Menu → Locomotive**. Choose a locomotive, press **Offer control** and claim it. To switch, request **Zero**, wait for acknowledgement, then select **Release** on the current locomotive. Choose another and claim a fresh offer. If release is unconfirmed, use **Local stop**.
 
-The authenticated `GET /api/handheld-fleet` route takes repeated `id` parameters in slot order. One PostgreSQL query reads reporting marks, road numbers, classifications and saved profiles into a `railruntime.handheld.v1` snapshot. The bench applies function settings and displays layout performance for reference. It does not simulate layout momentum or enforce the layout speed limit. The file contains no credentials or live state. Export and relaunch after edits or service changes. Keep using separate monitored simulators for live web control.
+The authenticated `GET /api/handheld-fleet` route takes repeated `id` parameters in slot order. One PostgreSQL query reads reporting marks, road numbers, classifications and saved profiles into a `railruntime.handheld.v1` snapshot. The bench applies function settings and displays layout performance for reference. It does not simulate layout momentum or enforce the layout speed limit. The file contains no credentials or live state. Export and relaunch after edits or service changes unless automatic refresh is enabled. Keep using separate monitored simulators for live web control.
+
+## Automatic handheld refresh
+
+1. Generate a separate key once with `openssl rand -hex 32`. Supply the same 64 lowercase hex characters as `RAILRUNTIME_HANDHELD_KEY` in the server and launcher environments. For Compose set it in the private `.env` and recreate the server container. Keep it out of source control and exports. Leave it unset to disable key access.
+2. Export the initial lineup in **Devices → Handheld**. With both programs on the same machine run `python3 -B reference/bench/app.py --roster /path/to/handheld.json --sync http://127.0.0.1:8080` from the protocol repository. Adjust the port if needed. For LAN access provide a trusted HTTPS reverse proxy or tunnel the server to loopback. The native server listens on HTTP.
+3. Edit a roster locomotive. The launcher checks every five seconds. Release control, let pending offers expire and clear faults to apply the complete batch. The simulator shows sync status and saves confirmed settings beside the original file for offline restarts. Changing membership or order requires a new export.
+
+The key authorizes only `GET /api/handheld-fleet` with a bearer token. Anyone holding it can request any two to four eligible locomotive IDs they know. It grants no roster listing, browser session, changes or driving authority. Replace the key on both sides and restart to rotate it. Rotation cannot revoke offline copies.
+
+The launcher retains saved settings during outages. An explicit fleet conflict, including a removed or out-of-service locomotive, pauses new claims until a valid fleet returns. Existing sessions keep their local controls and watchdog. Offline copies cannot enforce service changes they have never received.
 
 ## Firmware checks and USB updates
 

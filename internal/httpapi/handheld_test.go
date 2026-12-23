@@ -3,6 +3,9 @@ package httpapi
 
 import (
 	"github.com/railruntime/server/internal/roster"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -18,6 +21,24 @@ func TestHandheldFleet(t *testing.T) {
 	check(t, h, path, "", 400)
 	check(t, h, path+"&id="+b, "", 409)
 	path += "&id=" + a
+	app := New(roster.Store{DB: db}, http.NotFoundHandler(), "railruntime-test-only")
+	key := strings.Repeat("b", 64)
+	call := func(method, route, token string, want int) {
+		t.Helper()
+		req := httptest.NewRequest(method, "/api/"+route, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, req)
+		if w.Code != want || w.Header().Get("Set-Cookie") != "" {
+			t.Fatalf("%s %s got %d", method, route, w.Code)
+		}
+	}
+	call("GET", path, key, 401)
+	app.HandheldKey = key
+	call("GET", path, "wrong", 401)
+	call("GET", path, key, 200)
+	call("POST", path, key, 401)
+	call("GET", "roster", key, 401)
 	if _, err := db.Exec(t.Context(), `UPDATE equipment SET throttle_performance='{"maximum":40,"braking":20,"acceleration":5,"momentum":true}' WHERE id=$1`, b); err != nil {
 		t.Fatal(err)
 	}
