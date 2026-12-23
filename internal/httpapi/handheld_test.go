@@ -2,6 +2,8 @@
 package httpapi
 
 import (
+	"fmt"
+	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/roster"
 	"net/http"
 	"net/http/httptest"
@@ -50,8 +52,22 @@ func TestHandheldFleet(t *testing.T) {
 	if out.Format != "railruntime.handheld.v1" || len(l) != 2 || l[0].ID != b || l[0].Performance.Maximum != 40 || l[1].Performance.Maximum != 100 || l[1].Number != "001" || len(l[1].Profile) != 8 {
 		t.Fatal(out)
 	}
+	car := parse[roster.Equipment](t, check(t, h, "equipment", `{"kind":"Boxcar","roadNumber":"15"}`, 201))
+	group := parse[layout.Consist](t, check(t, h, "consists", fmt.Sprintf(`{"name":"Local","members":[%q,%q,%q],"drive":{%q:{"reversed":true,"trim":-8}},"revision":1}`, b, car.ID, a, a), 201))
+	unitPath := path + "&consist=" + group.ID
+	groupDoc := parse[struct {
+		Format      string
+		Locomotives []fleetEntry
+	}](t, check(t, h, unitPath, "", 200))
+	if groupDoc.Format != "railruntime.consist.v1" || len(groupDoc.Locomotives) != 2 || !groupDoc.Locomotives[1].Reversed || groupDoc.Locomotives[1].Trim != -8 {
+		t.Fatal(groupDoc)
+	}
+	check(t, h, "handheld-fleet?id="+a+"&id="+b+"&consist="+group.ID, "", 409)
+	check(t, h, path+"&consist=missing", "", 409)
+	call("GET", unitPath, key, 200)
 	if _, err := db.Exec(t.Context(), "UPDATE equipment SET out_of_service=true WHERE id=$1", a); err != nil {
 		t.Fatal(err)
 	}
 	check(t, h, path, "", 409)
+	check(t, h, unitPath, "", 409)
 }

@@ -2,6 +2,7 @@
 import { Firmware } from "./firmwarePanel";
 import { BoardSetup } from "./boardSetup";
 import { useState, useEffect } from "react";
+import type { Consist } from "./layoutModel";
 import type { Equipment } from "./main";
 import { request } from "./request";
 import { Button, PageHeading } from "./ui";
@@ -93,7 +94,13 @@ function nextStep(state: State, loco?: Equipment) {
 function name(e: Equipment) {
   return [e.reportingMark, e.roadNumber].filter(Boolean).join(" ");
 }
-export function Devices({ equipment }: { equipment: Equipment[] }) {
+export function Devices({
+  equipment,
+  consists,
+}: {
+  equipment: Equipment[];
+  consists: Consist[];
+}) {
   const [view, setView] = useState("Simulators");
   const [devices, setDevices] = useState<State[]>();
   const [selected, setSelected] = useState("");
@@ -154,7 +161,7 @@ export function Devices({ equipment }: { equipment: Equipment[] }) {
         ))}
       </PageHeading>
       {view === "Handheld" ? (
-        <HandheldFleet locos={locos.filter((e) => !e.outOfService)} />
+        <HandheldFleet equipment={locos} consists={consists} />
       ) : view === "Firmware" ? (
         <Firmware />
       ) : view === "Board setup" ? (
@@ -468,20 +475,40 @@ function Details({
   );
 }
 
-function HandheldFleet({ locos }: { locos: Equipment[] }) {
+function HandheldFleet({
+  equipment,
+  consists,
+}: {
+  equipment: Equipment[];
+  consists: Consist[];
+}) {
+  const locos = equipment.filter((e) => !e.outOfService);
+  const [group, setGroup] = useState("");
+  const consist = consists.find((c) => c.id === group);
+  const powered =
+    consist?.members.filter((id) => equipment.some((e) => e.id === id)) ?? [];
+  const eligible =
+    powered.length >= 2 &&
+    powered.length <= 4 &&
+    powered.every((id) => locos.some((e) => e.id === id));
   const [ids, select] = useState<string[]>([]);
   const [error, fail] = useState("");
   const [busy, loading] = useState(false);
-  const selected = ids.filter((id) => locos.some((e) => e.id === id));
+  const selected = group
+    ? powered
+    : ids.filter((id) => locos.some((e) => e.id === id));
   async function download() {
     loading(true);
     fail("");
     try {
       const query = new URLSearchParams();
+      if (group) query.set("consist", group);
       selected.forEach((id) => query.append("id", id));
       const fleet = await request("handheld-fleet?" + query, undefined, "GET");
       const url = URL.createObjectURL(
-        new Blob([JSON.stringify(fleet, null, 2)], { type: "application/json" }),
+        new Blob([JSON.stringify(fleet, null, 2)], {
+          type: "application/json",
+        }),
       );
       const link = document.createElement("a");
       link.href = url;
@@ -497,34 +524,98 @@ function HandheldFleet({ locos }: { locos: Equipment[] }) {
   return (
     <section className="space-y-4">
       <h2>Handheld simulator</h2>
-      <p>
-        Choose two to four in-service locomotives in dial order. The file includes
-        saved functions and performance settings. Download again to change the lineup.
-      </p>
-      {locos.length < 2 && <p>Add two in-service locomotives in Roster to begin.</p>}
-      <div className="max-h-80 overflow-auto divide-y">
-        {locos.map((e) => {
-          const slot = selected.indexOf(e.id);
-          return (
-            <label key={e.id} className="flex items-center gap-3 py-3">
-              <input
-                type="checkbox"
-                checked={slot >= 0}
-                disabled={busy || (slot < 0 && selected.length === 4)}
-                onChange={() => select(slot < 0 ? [...selected, e.id] : selected.filter((id) => id !== e.id))}
-              />
-              <strong>{name(e)}</strong> {e.classification}
-              {slot >= 0 && <span className="ml-auto">Slot {slot + 1}</span>}
-            </label>
-          );
-        })}
-      </div>
-      <Button disabled={busy || selected.length < 2} onClick={download}>
+      <label>
+        Control mode
+        <select
+          value={group}
+          disabled={busy}
+          onChange={(e) => {
+            setGroup(e.target.value);
+            fail("");
+          }}
+        >
+          <option value="">Individual locomotives</option>
+          {consists.map((c) => (
+            <option key={c.id} value={c.id}>
+              Consist · {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {group ? (
+        <>
+          <p>
+            One throttle controls every powered unit. Functions operate the
+            first locomotive.
+          </p>
+          {powered.map((id) => {
+            const e = equipment.find((l) => l.id === id)!;
+            const drive = consist?.drive?.[id];
+            return (
+              <p key={id}>
+                <strong>{name(e)}</strong> ·{" "}
+                {drive?.reversed ? "Reversed" : "Forward"} · Trim{" "}
+                {drive?.trim ?? 0}%{e.outOfService && " · Out of service"}
+              </p>
+            );
+          })}
+          {!eligible && (
+            <p role="alert">
+              Choose a consist with two to four locomotives, all in service.
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <p>
+            Choose two to four in-service locomotives in dial order. The file
+            includes saved functions and performance settings. Download again to
+            change the lineup.
+          </p>
+          {locos.length < 2 && (
+            <p>Add two in-service locomotives in Roster to begin.</p>
+          )}
+          <div className="max-h-80 overflow-auto divide-y">
+            {locos.map((e) => {
+              const slot = selected.indexOf(e.id);
+              return (
+                <label key={e.id} className="flex items-center gap-3 py-3">
+                  <input
+                    type="checkbox"
+                    checked={slot >= 0}
+                    disabled={busy || (slot < 0 && selected.length === 4)}
+                    onChange={() =>
+                      select(
+                        slot < 0
+                          ? [...selected, e.id]
+                          : selected.filter((id) => id !== e.id),
+                      )
+                    }
+                  />
+                  <strong>{name(e)}</strong> {e.classification}
+                  {slot >= 0 && (
+                    <span className="ml-auto">Slot {slot + 1}</span>
+                  )}
+                </label>
+              );
+            })}
+          </div>
+        </>
+      )}
+      <Button
+        disabled={busy || (group ? !eligible : selected.length < 2)}
+        onClick={download}
+      >
         Download handheld.json
       </Button>
       {error && <p role="alert">{error}</p>}
-      <p>From the protocol repository, run the standalone bench with the downloaded file.</p>
-      <code className="break-all">python3 -B reference/bench/app.py --roster /path/to/handheld.json</code>
+      <p>
+        From the protocol repository, run the standalone bench with the
+        downloaded file.
+      </p>
+      <code className="break-all">
+        python3 -B reference/bench/app.py --roster /path/to/handheld.json
+      </code>
       <details>
         <summary>Refresh saved settings automatically</summary>
         <p>
@@ -534,8 +625,8 @@ function HandheldFleet({ locos }: { locos: Equipment[] }) {
         </p>
         <code className="break-all">--sync {window.location.origin}</code>
         <p>
-          Updates wait for release. The bench keeps a local copy for offline use.
-          Without sync, download again after editing a locomotive.
+          Updates wait for release. The bench keeps a local copy for offline
+          use. Without sync, download again after editing a locomotive.
         </p>
       </details>
     </section>

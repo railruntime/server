@@ -10,6 +10,16 @@ Select **Handheld → Menu → Locomotive**. Choose a locomotive, press **Offer 
 
 The authenticated `GET /api/handheld-fleet` route takes repeated `id` parameters in slot order. One PostgreSQL query reads reporting marks, road numbers, classifications and saved profiles into a `railruntime.handheld.v1` snapshot. The roster bench applies function settings and the saved speed limit in both directions. With momentum enabled it ramps simulated speed at the selected acceleration and braking rates. Compare the orange demand trace with the teal local speed trace. Wait for zero speed before reversing or releasing. A delivered emergency stop, local stop, trip or watchdog expiry bypasses normal braking. The file contains no credentials or live state. Export and relaunch after edits or service changes unless automatic refresh is enabled. Keep using separate monitored simulators for live web control.
 
+## Handheld consists
+
+Save a consist with two to four in-service locomotives in **Consists**. Set each locomotive’s orientation and trim, then open **Devices → Handheld → Control mode** and select the saved consist. Check the powered-unit order and download **handheld.json**. Use the same `--roster` command as for individual locomotives.
+
+Choose **Offer all** and **Claim all**. The dial controls the whole group. The first locomotive receives function commands. **Keep alive** renews all units. The group speed limit accounts for each unit’s maximum and trim. Individual momentum settings still apply. Request zero and wait for every unit to stop before reversing or releasing from the handheld menu.
+
+Each simulator radio can lose messages independently. An incomplete claim, rejected drive, missing reply or expired telemetry triggers a stop request to all units. Check each simulated speed and use **Local stop all** if a radio stop cannot be confirmed. Each decoder has its own watchdog.
+
+The fleet endpoint accepts a `consist` ID alongside the ordered locomotive IDs and returns `railruntime.consist.v1`. It checks the complete powered lineup in one query, skipping unpowered cars. Automatic refresh picks up orientation, trim and profile edits after release. Changes to powered membership or order require a fresh download. The handheld simulation is independent of layout throttle ownership.
+
 ## Automatic handheld refresh
 
 1. Generate a separate key once with `openssl rand -hex 32`. Supply the same 64 lowercase hex characters as `RAILRUNTIME_HANDHELD_KEY` in the server and launcher environments. For Compose set it in the private `.env` and recreate the server container. Keep it out of source control and exports. Leave it unset to disable key access.

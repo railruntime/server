@@ -9,6 +9,8 @@ import (
 )
 
 type fleetEntry struct {
+	Reversed    bool                  `json:"reversed,omitempty"`
+	Trim        int                   `json:"trim,omitempty"`
 	ID          string                `json:"id"`
 	Mark        string                `json:"reportingMark"`
 	Number      string                `json:"roadNumber"`
@@ -24,19 +26,31 @@ func handheldFleet(store roster.Store, w http.ResponseWriter, r *http.Request) {
 		send(w, 400, "Select two to four locomotives.")
 		return
 	}
-	rows, err := store.DB.Query(r.Context(), `SELECT id::text,reporting_mark,road_number,classification,throttle_profile,throttle_performance
- FROM equipment WHERE id::text=ANY($1::text[]) AND kind='Locomotive' AND NOT out_of_service
- ORDER BY array_position($1::text[],id::text)`, ids)
+	group := r.URL.Query().Get("consist")
+	rows, err := store.DB.Query(r.Context(), `SELECT e.id::text,e.reporting_mark,e.road_number,e.classification,e.throttle_profile,e.throttle_performance,
+ e.out_of_service,coalesce(c.name,''),coalesce((c.drive->e.id::text->>'reversed')::boolean,false),
+ coalesce((c.drive->e.id::text->>'trim')::int,0)
+ FROM equipment e
+ LEFT JOIN consist_member m ON m.equipment_id=e.id AND $2::text<>''
+ LEFT JOIN consist c ON c.id=m.consist_id
+ WHERE e.kind='Locomotive' AND (($2='' AND e.id::text=ANY($1::text[])) OR c.id::text=$2)
+ ORDER BY m.ordinal,array_position($1::text[],e.id::text)`, ids, group)
 	if err != nil {
 		result(w, 200, nil, err)
 		return
 	}
 	defer rows.Close()
 	fleet := make([]fleetEntry, 0, len(ids))
+	var name string
 	for rows.Next() {
+		var unavailable bool
 		var e fleetEntry
-		if err := rows.Scan(&e.ID, &e.Mark, &e.Number, &e.Class, &e.Profile, &e.Performance); err != nil {
+		if err := rows.Scan(&e.ID, &e.Mark, &e.Number, &e.Class, &e.Profile, &e.Performance, &unavailable, &name, &e.Reversed, &e.Trim); err != nil {
 			result(w, 200, nil, err)
+			return
+		}
+		if unavailable || len(fleet) >= len(ids) || ids[len(fleet)] != e.ID || e.Trim < -20 || e.Trim > 20 {
+			send(w, 409, "Check consist order and locomotive availability.")
 			return
 		}
 		if e.Profile == nil {
@@ -60,5 +74,10 @@ func handheldFleet(store roster.Store, w http.ResponseWriter, r *http.Request) {
 		send(w, 409, "Choose distinct in-service locomotives. Reload the roster if it has changed.")
 		return
 	}
-	send(w, 200, map[string]any{"format": "railruntime.handheld.v1", "locomotives": fleet})
+	doc := map[string]any{"format": "railruntime.handheld.v1", "locomotives": fleet}
+	if group != "" {
+		doc["format"] = "railruntime.consist.v1"
+		doc["consist"] = map[string]string{"id": group, "name": name}
+	}
+	send(w, 200, doc)
 }

@@ -356,7 +356,6 @@ function App() {
   }, []);
   const railroad = data?.railroad;
   const needsLayout = ![
-    "Devices",
     "Preset library",
     "Activity",
     "Sessions",
@@ -678,7 +677,7 @@ function App() {
               <Sessions identity={identity} equipment={data.equipment} />
             )}
             {page === "Preset library" && <PresetLibrary />}
-            {page === "Devices" && <Devices equipment={data.equipment} />}
+            {page === "Devices" && <Devices equipment={data.equipment} consists={layout?.consists ?? []} />}
             {page === "Activity" && <Activity />}
             {page === "Settings" && currentEconomy && (
               <>
