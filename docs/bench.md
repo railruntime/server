@@ -2,6 +2,14 @@
 
 Use a native server and the protocol desktop simulator on the same trusted workstation. Each simulated locomotive has its own desktop bench process and key. The native Go server polls them independently. Monitoring is the default. Browser commands require an explicit opt-in on each host simulator. USB boards cannot use this mode. The layout simulator and its emergency stop remain separate.
 
+## Offline handheld fleet
+
+Open **Devices → Handheld**. Select two to four in-service locomotives in the order you want on the dial. Download **handheld.json**. From the protocol repository run `python3 -B reference/bench/app.py --roster /path/to/handheld.json`. No device binding, key or running server is needed after download.
+
+Select **Handheld → Menu → Locomotive**. Choose a locomotive, press **Offer control** and claim it. To switch, request **Zero**, wait for acknowledgement, then select **Release** on the current locomotive. Choose another and claim a fresh offer. If release is unconfirmed, use **Local stop**.
+
+The authenticated `GET /api/handheld-fleet` route takes repeated `id` parameters in slot order. One PostgreSQL query reads reporting marks, road numbers, classifications and saved profiles into a `railruntime.handheld.v1` snapshot. The bench applies function settings and displays layout performance for reference. It does not simulate layout momentum or enforce the layout speed limit. The file contains no credentials or live state. Export and relaunch after edits or service changes. Keep using separate monitored simulators for live web control.
+
 ## Firmware checks and USB updates
 
 Open **Devices → Firmware** as an administrator. **Try example** compares synthetic reports without USB. The two sides may use different chips and application commits. A match requires one decoder and one handheld with clean, known source revisions, a common image profile and the same full protocol commit. It does not confirm device identity, working radio communication or authenticity.

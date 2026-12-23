@@ -137,7 +137,7 @@ export function Devices({ equipment }: { equipment: Equipment[] }) {
         title="Devices"
         description="Set up a simulator or check a wired decoder and handheld."
       >
-        {["Simulators", "Board setup", "Firmware"].map((label) => (
+        {["Simulators", "Handheld", "Board setup", "Firmware"].map((label) => (
           <Button
             key={label}
             aria-pressed={view === label}
@@ -153,7 +153,9 @@ export function Devices({ equipment }: { equipment: Equipment[] }) {
           </Button>
         ))}
       </PageHeading>
-      {view === "Firmware" ? (
+      {view === "Handheld" ? (
+        <HandheldFleet locos={locos.filter((e) => !e.outOfService)} />
+      ) : view === "Firmware" ? (
         <Firmware />
       ) : view === "Board setup" ? (
         <BoardSetup />
@@ -462,6 +464,67 @@ function Details({
           </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+function HandheldFleet({ locos }: { locos: Equipment[] }) {
+  const [ids, select] = useState<string[]>([]);
+  const [error, fail] = useState("");
+  const [busy, loading] = useState(false);
+  const selected = ids.filter((id) => locos.some((e) => e.id === id));
+  async function download() {
+    loading(true);
+    fail("");
+    try {
+      const query = new URLSearchParams();
+      selected.forEach((id) => query.append("id", id));
+      const fleet = await request("handheld-fleet?" + query, undefined, "GET");
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(fleet, null, 2)], { type: "application/json" }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "handheld.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      fail(err instanceof Error ? err.message : "Fleet download failed.");
+    } finally {
+      loading(false);
+    }
+  }
+  return (
+    <section className="space-y-4">
+      <h2>Handheld simulator</h2>
+      <p>
+        Choose two to four in-service locomotives in dial order. The file includes
+        saved functions and performance settings. Download it again after roster edits.
+      </p>
+      {locos.length < 2 && <p>Add two in-service locomotives in Roster to begin.</p>}
+      <div className="max-h-80 overflow-auto divide-y">
+        {locos.map((e) => {
+          const slot = selected.indexOf(e.id);
+          return (
+            <label key={e.id} className="flex items-center gap-3 py-3">
+              <input
+                type="checkbox"
+                checked={slot >= 0}
+                disabled={busy || (slot < 0 && selected.length === 4)}
+                onChange={() => select(slot < 0 ? [...selected, e.id] : selected.filter((id) => id !== e.id))}
+              />
+              <strong>{name(e)}</strong> {e.classification}
+              {slot >= 0 && <span className="ml-auto">Slot {slot + 1}</span>}
+            </label>
+          );
+        })}
+      </div>
+      <Button disabled={busy || selected.length < 2} onClick={download}>
+        Download handheld.json
+      </Button>
+      {error && <p role="alert">{error}</p>}
+      <p>From the protocol repository, run the standalone bench with the downloaded file.</p>
+      <code className="break-all">python3 -B reference/bench/app.py --roster /path/to/handheld.json</code>
     </section>
   );
 }

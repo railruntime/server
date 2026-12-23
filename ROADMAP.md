@@ -22,6 +22,7 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 - [x] Compare installed diagnostic firmware reports and prepare manual application-only update commands for the two supported chip targets.
 - [ ] Verify version reporting, board reset and storage retention on actual development boards before recommending an update procedure.
 
+- [x] Export an ordered roster snapshot for the [offline handheld simulator](docs/bench.md#offline-handheld-fleet). Live multi-peer control remains open.
 - [x] Add read-only two-console identity checks, local identity files and board-free rehearsal to [Devices](docs/bench.md#board-setup).
 - [ ] Check both USB consoles on isolated boards, including port changes, persistence after restart and radio verification expiry.
 
