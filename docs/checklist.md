@@ -18,6 +18,7 @@
 - [x] Tune speed limits, acceleration and braking per locomotive and observe shared simulated speed and target.
 - [x] Save per-locomotive simulator function names, visibility and toggle or pulse behavior.
 - [x] Drive simulated locomotives from a shared browser throttle with exclusive control, stop-and-release handoff, link loss and emergency stop.
+- [x] Exercise two independent host decoders through repeated handoffs, lost stop commands and replies, watchdog expiry and server restart with [scripts/test-handoff](bench.md#two-decoder-handoff-test).
 - [x] Inspect the live Dispatcher view, filter by location and crew, and follow order markers to the switching list.
 - [x] Claim and hand off switching jobs, follow pickup and delivery steps and review crew work by session.
 - [x] Start, join and close a shared operating session and review elapsed time, crew, equipment, moves and deliveries.

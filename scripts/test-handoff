@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Exercise two host decoders via the real web throttle API and local consoles."""
+import argparse
+from contextlib import ExitStack
+from http.client import HTTPConnection
+import json
+import os
+from pathlib import Path
+import secrets
+import signal
+import socket
+import subprocess
+import tempfile
+import time
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def stop(process):
+    if process.poll() is None:
+        process.send_signal(signal.SIGINT)
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+class Client:
+    def __init__(self, number):
+        self.port = number
+        self.cookie = ""
+        self.tab = secrets.token_hex(16)
+
+    def call(self, path, data=None, method=None, expected=200, tab=None):
+        conn = HTTPConnection("127.0.0.1", self.port, timeout=2)
+        headers = {"Origin": f"http://127.0.0.1:{self.port}", "Cookie": self.cookie,
+                   "Content-Type": "application/json", "X-RailRuntime-Controller": tab or self.tab}
+        try:
+            conn.request(method or ("GET" if data is None else "POST"), "/" + path,
+                         None if data is None else json.dumps(data), headers)
+            response = conn.getresponse()
+            body = response.read()
+            require(response.status == expected, f"{path}: expected {expected}, got {response.status}: {body[:160]}")
+            if response.getheader("Set-Cookie"):
+                self.cookie = response.getheader("Set-Cookie").split(";")[0]
+            return json.loads(body)
+        finally:
+            conn.close()
+
+    def ready(self, process, path):
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            require(process.poll() is None, f"{path} process exited")
+            try:
+                self.call(path)
+                return
+            except ConnectionRefusedError:
+                time.sleep(.1)
+        raise RuntimeError(f"startup timeout: {path}")
+
+    def local(self, command):
+        target, value = command.split(" ", 1)
+        self.call("command", {"target": target, "command": value})
+
+
+class Run:
+    def __init__(self, stack, binary, database):
+        self.stack = stack
+        self.binary = binary
+        self.server = Client(port())
+        self.password = secrets.token_hex(24)
+        self.database = database
+        self.fleet = []
+        self.guard = False
+        for name in ("Yard", "Main"):
+            key = secrets.token_hex(32)
+            client = Client(port())
+            self.fleet.append(dict(name=name, port=client.port, key=key))
+            env = {k: os.environ[k] for k in ("PATH", "CXX", "TMPDIR", "HOME") if k in os.environ}
+            process = self.spawn(["python3", "-B", "../protocol/reference/bench/app.py",
+                                  "--web-control", "--no-browser", "--port", str(client.port)],
+                                 dict(env, RAILRUNTIME_BENCH_KEY=key))
+            client.ready(process, "state")
+        self.a, self.b = [Client(d["port"]) for d in self.fleet]
+        self.start()
+        api = self.server.call
+        api("api/railroad", {"name": "Handoff lab"}, expected=201)
+        for number in ("101", "202"):
+            api("api/equipment", {"kind": "Locomotive", "roadNumber": number}, expected=201)
+        locos = api("api/roster")["equipment"]
+        devices = self.wait("two online benches", lambda: api("api/devices"),
+                            lambda rows: len(rows) == 2 and all(d["online"] for d in rows))
+        for d, loco in zip(devices, locos):
+            api("api/devices", {"device": d["device"], "paired": True}, "PUT")
+            api("api/devices", {"device": d["device"], "equipmentId": loco["id"]}, "PUT")
+        self.device = devices[0]["device"]
+        self.wait("both profiles", lambda: api("api/decoder-cabs"),
+                  lambda rows: len(rows) == 2 and all(d["control"] and
+                      d["control"].get("profileId") == d["profileId"] for d in rows))
+
+    def spawn(self, args, env):
+        process = subprocess.Popen(args, env=env)
+        self.stack.callback(stop, process)
+        return process
+
+    def start(self):
+        env = dict(os.environ, DATABASE_URL=f"dbname={self.database} sslmode=disable",
+                   RAILRUNTIME_PASSWORD=self.password, LISTEN_ADDR=f"127.0.0.1:{self.server.port}",
+                   RAILRUNTIME_BENCHES=json.dumps(self.fleet))
+        for k in ("RAILRUNTIME_BENCH_KEY", "RAILRUNTIME_BENCH_PORT"):
+            env.pop(k, None)
+        self.process = self.spawn([self.binary], env)
+        self.server.ready(self.process, "api/health")
+        self.server.call("api/session", {"username": "admin", "password": self.password})
+
+    def check_main(self):
+        # The second handheld remains supervised even when the server is down.
+        if self.guard:
+            state = self.b.call("state")
+            require(state["control"]["owner"] == "handheld" and state["decoder"]["demand"] == -250
+                    and not state["decoder"]["inhibited"] and state["diagnostics"]["decoder"]["watchdog"] == 0,
+                    "Main lost independent control")
+            if time.monotonic() >= self.renew:
+                self.b.local("cab keep")
+                self.renew = time.monotonic() + 2
+
+    def wait(self, label, read, predicate, timeout=5):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            self.check_main()
+            value = read()
+            if predicate(value):
+                return value
+            time.sleep(.08)
+        raise RuntimeError(f"timeout: {label}, last reading: {value}")
+
+    def cab(self):
+        return next(d for d in self.server.call("api/decoder-cabs") if d["device"] == self.device)
+
+    def observed(self, **fields):
+        return self.wait(str(fields), self.cab, lambda d: d["control"] and
+                         all(d["control"].get(k) == v for k, v in fields.items()))
+
+    def web(self, action, demand=None, expected=202, tab=None, **fields):
+        d = self.cab()
+        body = {k: d[k] for k in ("instance", "device", "equipmentId")}
+        body.update(revision=d["control"]["revision"], action=action, demand=demand, **fields)
+        self.server.call("api/decoder-cabs", body, expected=expected, tab=tab)
+        return body
+
+    def actual(self, client, owner, demand):
+        return self.wait(f"{owner} decoder demand {demand}", lambda: client.call("state"),
+                         lambda s: s.get("control", {}).get("owner") == owner and
+                         s["decoder"]["demand"] == demand and s["decoder"]["inhibited"] == (owner == "none"))
+
+    def claim(self):
+        self.observed(owner="none", offered="web")
+        self.web("claim")
+        require(self.observed(owner="web", state="accepted", demand=0)["mine"], "wrong browser owner")
+        self.actual(self.a, "web", 0)
+
+    def drive(self, value):
+        body = self.web("drive", value)
+        self.observed(owner="web", state="accepted", demand=value)
+        self.actual(self.a, "web", value)
+        return body
+
+    def watchdog(self, count):
+        self.wait("autonomous watchdog stop", lambda: self.a.call("state"),
+                  lambda s: s["diagnostics"]["decoder"]["watchdog"] == count and
+                  s["decoder"]["inhibited"] and s["decoder"]["demand"] == 0, timeout=14)
+
+    def exercise(self, cycles):
+        self.b.local("decoder offer")
+        self.b.local("cab claim")
+        self.actual(self.b, "handheld", 0)
+        self.b.local("cab drive -250")
+        self.actual(self.b, "handheld", -250)
+        self.renew = time.monotonic() + 2
+        self.guard = True
+        self.a.local("decoder web")
+        self.claim()
+        for i in range(cycles):
+            target = 300 if i % 2 == 0 else -300
+            self.drive(target)
+            self.web("handoff", expected=409)
+            self.web("drive", 0, expected=409, tab=secrets.token_hex(16))
+            self.actual(self.a, "web", target)
+            self.drive(0)
+            self.web("handoff")
+            self.observed(owner="none", offered="handheld")
+            self.a.local("cab claim")
+            self.actual(self.a, "handheld", 0)
+            self.observed(owner="handheld", demand=0)
+            self.web("drive", target, expected=409)
+            self.a.local(f"cab drive {-target}")
+            self.actual(self.a, "handheld", -target)
+            self.a.local("cab drive 0")
+            self.actual(self.a, "handheld", 0)
+            self.a.local("cab handoff")
+            self.claim()
+            print(f"Round trip {i+1}/{cycles} passed", flush=True)
+
+        self.a.local("link replies")
+        self.wait("reply loss", lambda: self.a.call("state"), lambda s: s["link"] == "replies")
+        self.web("handoff")
+        self.actual(self.a, "none", 0)
+        self.observed(owner="none", offered="none", state="uncertain")
+        self.a.local("link on")
+        self.a.local("cab claim")
+        self.web("claim", expected=409)
+        self.actual(self.a, "none", 0)
+        self.a.local("decoder stop")
+        self.a.local("decoder web")
+        self.claim()
+        print("Lost stop reply blocked handoff; local recovery passed", flush=True)
+
+        # A lost stop command is different from a delivered stop with a lost reply.
+        self.web("function", slot=0, on=True)
+        self.wait("headlight on", self.cab, lambda d: d["sample"] and d["sample"]["functions"] == 1)
+        self.drive(350)
+        self.a.local("link off")
+        self.wait("radio outage", lambda: self.a.call("state"), lambda s: s["link"] == "off")
+        self.web("stop")
+        self.observed(state="uncertain")
+        self.actual(self.a, "web", 350)
+        self.wait("telemetry expiry", self.cab, lambda d: d["sample"] is None)
+        self.web("keep", expected=409)
+        self.watchdog(1)
+        self.a.local("link on")
+        self.wait("fresh stopped telemetry", self.cab, lambda d: d["sample"] and
+                  d["sample"]["functions"] == 0 and d["sample"]["demand"] == 0)
+        self.web("drive", 350, expected=409)
+        self.a.local("decoder stop")
+        self.a.local("decoder web")
+        self.claim()
+        print("Lost stop command, telemetry expiry and local output shutdown passed", flush=True)
+
+        previous = self.drive(400)
+        stop(self.process)
+        self.watchdog(2)
+        self.start()
+        self.observed(owner="none", offered="none")
+        self.server.call("api/decoder-cabs", previous, expected=409)
+        self.web("drive", 400, expected=409)
+        self.actual(self.a, "none", 0)
+        self.a.local("decoder web")
+        self.claim()
+        self.drive(100)
+        self.web("stop")
+        self.actual(self.a, "none", 0)
+        self.check_main()
+        self.guard = False
+        self.b.local("decoder stop")
+        self.actual(self.b, "none", 0)
+        print("Server outage, watchdog, fresh claim and decoder isolation passed", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cycles", type=int, default=5)
+    args = parser.parse_args()
+    require(args.cycles > 0, "Use a positive cycle count")
+    require(os.getenv("RAILRUNTIME_TEST_CLUSTER") == "yes", "Requires a disposable PostgreSQL cluster")
+    os.chdir(Path(__file__).resolve().parents[1])
+    with ExitStack() as stack:
+        binary = Path(stack.enter_context(tempfile.TemporaryDirectory())) / "server"
+        subprocess.run(["go", "build", "-buildvcs=false", "-o", binary, "./cmd/railruntime"], check=True)
+        database = "rr_handoff_" + secrets.token_hex(8)
+        subprocess.run(["createdb", "--maintenance-db=postgres", "--template=template0", database], check=True)
+        stack.callback(subprocess.run, ["dropdb", "--maintenance-db=postgres", database], check=True)
+        Run(stack, binary, database).exercise(args.cycles)
+
+
+if __name__ == "__main__":
+    main()

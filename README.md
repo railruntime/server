@@ -30,6 +30,7 @@ After the first successful startup, **before creating a railroad**, run `scripts
 ## Guides
 
 - [Pair, assign and monitor simulated locomotives](docs/bench.md) on the Devices page. [Enable browser driving and handheld handoff](docs/bench.md#drive-from-the-web-throttle) for selected host simulators.
+- [Run the two-decoder handoff test](docs/bench.md#two-decoder-handoff-test) with a disposable PostgreSQL cluster.
 
 - [Sites and layouts](docs/operations.md#sites-and-layouts) groups independent track plans by physical space. Overlay nested layouts in Site view.
 - [Follow a supply chain](docs/operations.md#follow-a-supply-chain) across layouts and inspect shortages and active loads.

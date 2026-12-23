@@ -119,3 +119,21 @@ The server polls the numeric loopback address every 500 ms, verifies each respon
 PostgreSQL stores the device fingerprint, pairing time, optional display name and roster binding and up to 100 recent device events per fingerprint. Devices shows the newest 20. These are sampled transitions. An event shorter than a poll interval or a database outage can leave gaps. A direct decoder trip can appear before the last radio sample expires. Live samples stay in memory.
 
 Only use this on a trusted local workstation. The signed response lets the server verify the bench. The local bench itself has no user login. No server credentials are required by the simulator. Container loopback is isolated from the host, so the standard Compose configuration does not enable this integration.
+
+## Two-decoder handoff test
+
+From the server repository, build the web assets as in [native setup](install.md#native-development). Check out the matching protocol repository beside the server. Install the simulator prerequisites above and PostgreSQL client tools. Point the PostgreSQL client environment (PGHOST, PGPORT and PGUSER) at a disposable cluster where the test user can create databases. The script uses a randomly named database and drops it on exit.
+
+```bash
+RAILRUNTIME_TEST_CLUSTER=yes scripts/test-handoff --cycles 20
+```
+
+The default is five round trips. Increase the count for longer runs. The script builds a temporary native server, launches two keyed host simulators on loopback, signs in and pairs two new locomotives. It uses the same HTTP endpoints as the web throttle and desktop handheld console. No browser, USB connection or physical decoder is required.
+
+- Yard alternates direction between rounds and transfers control in both directions at zero. The test checks that a moving handoff, a different browser tab and a browser request during handheld ownership are rejected.
+- Main remains under handheld control at −25% demand. The test sends explicit keepalives and checks ownership, demand and the watchdog counter while Yard changes hands and during faults.
+- Losing a stop reply during handoff must leave Yard inhibited without offering control. Recovery uses a local stop and a fresh offer.
+- Losing the stop command during a radio outage leaves Yard at its last demand until the local watchdog expires. The test checks telemetry expiry, inhibited motion and cleared function state on reconnection.
+- A server interruption lasts through a second watchdog stop. After restart the previous command and a new drive request without ownership must fail. Only a fresh offer and claim allow motion again.
+
+The ten-second watchdog belongs to the desktop simulation. This exercise checks software state and API behavior. It cannot establish physical stopping time, radio performance or motor behavior. The separate [protocol stress test](https://github.com/railruntime/protocol/tree/main/reference/bench#randomized-radio-stress-test) exercises randomized link faults with a simulated clock.
