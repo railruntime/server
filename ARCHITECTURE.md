@@ -91,6 +91,12 @@ The first message requests a full refresh. Visible tabs merge notifications over
 
 The handshake compares Origin with the scheme and Host received by Go. A proxy must support WebSocket upgrades and preserve the host and scheme. TLS termination with plain HTTP upstream fails this check and uses polling. Session expiry and logout close the subscription.
 
+## Wired board inspection
+
+Devices uses optional Web Serial access on the browser computer. The pairing diagnostic adapter sends only `RR INFO` and compares role, logical ID, station address and reciprocal peer reports. It ignores boot messages before querying both consoles. The optional identity file is compatible with the local pairing utility. Only the user can select ports and import or save a file. No serial data or identity file is sent to the server.
+
+The local utility retains responsibility for pairing and revocation. The browser has no key provisioning path. Wired identities are separate from the server's simulator fingerprints, and a successful check creates no roster binding or control lease.
+
 ## Browser throttle simulator
 
 The Go server keeps one virtual cab per selected locomotive in memory. PostgreSQL supplies roster eligibility and an optional eight-slot JSONB profile on the equipment row. A null profile loads the original four buttons plus four disabled slots. Slot order is part of the browser API and does not assign decoder outputs. Active bits and independent pulse deadlines stay in memory. Commands and renewals check locomotive type and service status. A failed eligibility check releases the cab. Database outages prevent renewal. Emergency stop on an existing cab bypasses the roster query. There is no hardware transport, physical feedback, position update or persisted throttle history.

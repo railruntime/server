@@ -2,6 +2,19 @@
 
 Use a native server and the protocol desktop simulator on the same trusted workstation. Each simulated locomotive has its own desktop bench process and key. The native Go server polls them independently. Monitoring is the default. Browser commands require an explicit opt-in on each host simulator. USB boards cannot use this mode. The layout simulator and its emergency stop remain separate.
 
+## Board setup
+
+Open **Devices → Board setup** as an administrator. Select **Rehearse without boards** to explore first setup, interrupted pairing, missing radio verification and a verified pair. These are fixed examples. Rehearsal opens no ports and cannot export identities.
+
+For experimental hardware use the [pairing diagnostic and local utility](https://github.com/railruntime/protocol/blob/6884cbf/PAIRING.md#operator-workflow) with both boards isolated from motors and track power. The commands shown in the browser require a protocol checkout with the two-port check utility (commit `6884cbf` or compatible). Existing firmware pins are unchanged.
+
+1. Use a trusted browser with Web Serial on localhost or HTTPS on the computer attached to both boards. Close other console viewers. Opening a serial port may reset a board. If USB access is unavailable, use the local Python commands in Board setup.
+2. Select each pairing console and choose **Check boards**. The browser opens both at 115200 baud, waits for startup, requests identities and closes the ports. A reciprocal pair has up to ten additional seconds to report live verification. Results are timestamped snapshots.
+3. Compare both roles, IDs and station addresses. **Save identities** downloads a local `pair.json` containing only these identifiers. Keep it in a trusted location. For two unpaired boards, use the local utility to bind them, comparing the prompts with the boards. Never enter radio keys in the web page.
+4. Load the file with **Compare saved identities** and repeat the check after each restart. Port order may change. If an identity differs, confirm which boards are connected before replacing a record. For an interrupted write inspect both ports and follow the pairing guide's recovery steps.
+
+A verified result records what both consoles reported during that check. It does not enroll boards in the server, grant motion authority or establish continued radio connectivity. Physical USB, reset behavior, persistent storage and radio verification still need on-board tests.
+
 ## Start two simulators
 
 Follow [native setup](install.md#native-development) through the web build. Use matching server and protocol checkouts with the signed observation endpoint. The bench requires Python 3.10+, C++17 and OpenSSL development headers.

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { BoardSetup } from "./boardSetup";
 import { useState, useEffect } from "react";
 import type { Equipment } from "./main";
 import { request } from "./request";
 import { Button, PageHeading } from "./ui";
 
 type Reading = {
+  control?: { owner: string; state: string; offered: string };
   ready: boolean;
   trip: boolean;
   link: string;
@@ -55,15 +57,49 @@ function health(state: State) {
   if (r.link !== "on") return modes[r.link] ?? "Radio fault";
   return r.sample ? "Receiving telemetry" : "No fresh telemetry";
 }
+function nextStep(state: State, loco?: Equipment) {
+  const r = state.reading;
+  if (!state.online)
+    return "Check the bench process, loopback port and matching private key.";
+  if (r?.diagnostics.decoder.storageError)
+    return "Inspect the simulator storage error before restarting the bench.";
+  if (!r?.ready) return "Check both console processes in the desktop bench.";
+  if (r.trip)
+    return "Inspect the decoder trip at the bench before clearing it locally.";
+  if (r.control?.state === "uncertain")
+    return "Command outcome uncertain. Check the decoder console and use Local stop before a new offer.";
+  if (r.link !== "on")
+    return "Restore the simulated radio link and wait for fresh telemetry.";
+  if (!state.pairedAt)
+    return "Confirm the configured name, port and device fingerprint before pairing.";
+  if (!state.equipmentId)
+    return "Choose an available roster locomotive and bind it below.";
+  if (loco?.outOfService)
+    return "This locomotive is out of service. Review maintenance in Roster.";
+  if (!r.control)
+    return "Monitoring only. Start this simulator with --web-control to enable the web throttle.";
+  if (r.control.owner !== "none")
+    return "Controller active. Apply zero and release control before changing the binding.";
+  if (r.control.offered === "web")
+    return "Claim this simulator in Throttle → Decoder bench before the offer expires.";
+  if (r.control.offered === "handheld")
+    return "The simulated handheld has a pending offer. Claim it at the bench or wait for expiry.";
+  if (!r.sample)
+    return "Demand and motion are unknown. Check the decoder console before offering control.";
+  return "Use Offer to browser at the bench, then claim in Throttle → Decoder bench.";
+}
+
 function name(e: Equipment) {
   return [e.reportingMark, e.roadNumber].filter(Boolean).join(" ");
 }
 export function Devices({ equipment }: { equipment: Equipment[] }) {
+  const [boards, setBoards] = useState(false);
   const [devices, setDevices] = useState<State[]>();
   const [selected, setSelected] = useState("");
   const [failed, setFailed] = useState(false);
   const [revision, reload] = useState(0);
   useEffect(() => {
+    if (boards) return;
     let active = true;
     let timer: number;
     async function poll() {
@@ -90,7 +126,7 @@ export function Devices({ equipment }: { equipment: Equipment[] }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [revision]);
+  }, [revision, boards]);
   const current = devices?.find((d) => d.device === selected) ?? devices?.[0];
   const locos = equipment.filter((e) => e.kind === "Locomotive");
   const bound = (d: State) => locos.find((e) => e.id === d.equipmentId);
@@ -98,9 +134,31 @@ export function Devices({ equipment }: { equipment: Equipment[] }) {
     <>
       <PageHeading
         title="Devices"
-        description="Pair configured simulators and assign roster locomotives. Drive from Throttle → Decoder bench."
-      />
-      {failed ? (
+        description="Set up a simulator or check a wired decoder and handheld."
+      >
+        <Button
+          aria-pressed={!boards}
+          variant={!boards ? "primary" : "secondary"}
+          onClick={() => {
+            if (boards) {
+              setDevices(undefined);
+              setBoards(false);
+            }
+          }}
+        >
+          Simulators
+        </Button>
+        <Button
+          aria-pressed={boards}
+          variant={boards ? "primary" : "secondary"}
+          onClick={() => setBoards(true)}
+        >
+          Board setup
+        </Button>
+      </PageHeading>
+      {boards ? (
+        <BoardSetup />
+      ) : failed ? (
         <p role="alert">Device monitor unavailable. Retrying…</p>
       ) : !devices ? (
         <p>Loading devices…</p>
@@ -200,6 +258,10 @@ function Details({
   const sample = reading?.sample;
   const selected = draft ?? equipmentId;
   const status = health(state);
+  const guidance = nextStep(
+    state,
+    locos.find((e) => e.id === equipmentId),
+  );
   const invalid =
     !!selected && (used.has(selected) || !locos.some((e) => e.id === selected));
   async function save(paired?: boolean) {
@@ -242,6 +304,22 @@ function Details({
         {state.configuredName} · Port {state.port} ·{" "}
         <code>{device.slice(0, 12)}</code>
       </p>
+      <div className="my-4 border-l-2 border-teal-700 bg-teal-50 p-3">
+        <strong>
+          {state.online
+            ? state.pairedAt
+              ? equipmentId
+                ? "3 · Check operation"
+                : "2 · Assign locomotive"
+              : "1 · Confirm identity"
+            : "Check connection"}
+        </strong>
+        <p className="mt-1 text-sm">{guidance}</p>
+      </div>
+      <details className="my-3">
+        <summary className="cursor-pointer">Device fingerprint</summary>
+        <code className="break-all">{device}</code>
+      </details>
       {!state.pairedAt ? (
         <div className="my-5 border-y border-stone-200 py-4">
           <h3>Pair simulator</h3>
