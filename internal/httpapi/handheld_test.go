@@ -20,7 +20,9 @@ func TestHandheldFleet(t *testing.T) {
 	}
 	a, b := add("001"), add("002")
 	path := "handheld-fleet?id=" + b
-	check(t, h, path, "", 400)
+	check(t, h, "handheld-fleet", "", 400)
+	check(t, h, path+"&consist=test", "", 400)
+	check(t, h, path, "", 200)
 	check(t, h, path+"&id="+b, "", 409)
 	path += "&id=" + a
 	app := New(roster.Store{DB: db}, http.NotFoundHandler(), "railruntime-test-only")

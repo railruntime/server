@@ -4,7 +4,9 @@ Use a native server and the protocol desktop simulator on the same trusted works
 
 ## Offline handheld fleet
 
-Open **Devices → Handheld**. Select two to four in-service locomotives in the order you want on the dial. Download **handheld.json**. From the protocol repository run `python3 -B reference/bench/app.py --roster /path/to/handheld.json`. No device binding, key or running server is needed after download.
+Open **Devices → Handheld**. Select one to four in-service locomotives in the order you want on the dial. Download **handheld.json**. From the protocol repository run `python3 -B reference/bench/app.py --roster /path/to/handheld.json`. No device binding, key or running server is needed after download.
+
+Open **Commissioning** in the standalone bench, select a locomotive and choose **Run checks**. Review the simulated claim, function responses, direction, speed and stops. Save a JSON report before changing locomotives. To adjust the speed curve, return to **Devices → Speed matching**, save the changes and refresh the snapshot. This does not change equipment service status or certify hardware.
 
 Select **Handheld → Menu → Locomotive**. Choose a locomotive, press **Offer control** and claim it. To switch, request **Zero**, wait for acknowledgement and simulated standstill, then select **Release** on the current locomotive. Choose another and claim a fresh offer. If release is unconfirmed, use **Local stop**.
 
@@ -37,7 +39,7 @@ Migration 029 adds locomotive-specific JSON and an independent revision to equip
 2. Export the initial lineup in **Devices → Handheld**. With both programs on the same machine run `python3 -B reference/bench/app.py --roster /path/to/handheld.json --sync http://127.0.0.1:8080` from the protocol repository. Adjust the port if needed. For LAN access provide a trusted HTTPS reverse proxy or tunnel the server to loopback. The native server listens on HTTP.
 3. Edit a roster locomotive. The launcher checks every five seconds. Release control, let pending offers expire and clear faults to apply the complete batch. The simulator shows sync status and saves confirmed settings beside the original file for offline restarts. Changing membership or order requires a new export.
 
-The key authorizes only `GET /api/handheld-fleet` with a bearer token. Anyone holding it can request any two to four eligible locomotive IDs they know. It grants no roster listing, browser session, changes or driving authority. Replace the key on both sides and restart to rotate it. Rotation cannot revoke offline copies.
+The key authorizes only `GET /api/handheld-fleet` with a bearer token. Anyone holding it can request one to four eligible locomotive IDs they know. It grants no roster listing, browser session, changes or driving authority. Replace the key on both sides and restart to rotate it. Rotation cannot revoke offline copies.
 
 The launcher retains saved settings during outages. An explicit fleet conflict, including a removed or out-of-service locomotive, pauses new claims until a valid fleet returns. Existing sessions keep their local controls and watchdog. Offline copies cannot enforce service changes they have never received.
 

@@ -577,12 +577,12 @@ function HandheldFleet({
       ) : (
         <>
           <p>
-            Choose two to four in-service locomotives in dial order. The file
-            includes saved functions and performance settings. Download again to
-            change the lineup.
+            Choose one to four in-service locomotives in dial order. To check a
+            single locomotive’s functions, direction and speed settings, export
+            it alone and open Commissioning in the standalone bench.
           </p>
-          {locos.length < 2 && (
-            <p>Add two in-service locomotives in Roster to begin.</p>
+          {locos.length === 0 && (
+            <p>Add an in-service locomotive in Roster to begin.</p>
           )}
           <div className="max-h-80 overflow-auto divide-y">
             {locos.map((e) => {
@@ -612,7 +612,7 @@ function HandheldFleet({
         </>
       )}
       <Button
-        disabled={busy || (group ? !eligible : selected.length < 2)}
+        disabled={busy || (group ? !eligible : selected.length === 0)}
         onClick={download}
       >
         Download handheld.json

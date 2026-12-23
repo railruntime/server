@@ -2,6 +2,8 @@
 
 ## Current focus
 
+- [x] Export a single locomotive for [simulated commissioning](docs/bench.md#offline-handheld-fleet).
+
 Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [implemented feature checklist](docs/checklist.md) covers roster, operations, layout, economy and simulated control.
 
 - [x] Exercise native startup, recovery and two-browser simulated operation on PostgreSQL 19.

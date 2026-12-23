@@ -23,11 +23,11 @@ type fleetEntry struct {
 // Read all slots from one snapshot without opening a cab or copying live state.
 func handheldFleet(store roster.Store, w http.ResponseWriter, r *http.Request) {
 	ids := r.URL.Query()["id"]
-	if len(ids) < 2 || len(ids) > 4 {
-		send(w, 400, "Select two to four locomotives.")
+	group := r.URL.Query().Get("consist")
+	if len(ids) == 0 || len(ids) > 4 || (group != "" && len(ids) < 2) {
+		send(w, 400, "Select one to four locomotives or a consist with two to four locomotives.")
 		return
 	}
-	group := r.URL.Query().Get("consist")
 	rows, err := store.DB.Query(r.Context(), `SELECT e.id::text,e.reporting_mark,e.road_number,e.classification,e.throttle_profile,e.throttle_performance,e.speed_calibration,
  e.out_of_service,coalesce(c.name,''),coalesce((c.drive->e.id::text->>'reversed')::boolean,false),
  coalesce((c.drive->e.id::text->>'trim')::int,0)
