@@ -19,10 +19,14 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 
 ## Next integration
 
+- [ ] Exercise repeated browser and handheld handoffs on two simulated decoders. Drop a stop acknowledgement, interrupt the server and reconnect. Verify local watchdog behavior, require a fresh claim before motion resumes and check that the other locomotive retains its own control state. See the [decoder bench guide](docs/bench.md#drive-from-the-web-throttle).
+
 The web throttle and simulated handheld now share eight decoder-reported function states. Per-locomotive profiles synchronize labels, enabled slots, pulse durations, simulated output assignments, directional lighting, flashing and alternating pairs on web-enabled host benches. The roster and both throttle editors support built-in presets and reusable templates stored in PostgreSQL. Independent locomotive performance presets are available in the roster and layout throttle. The shared library supports custom performance templates and complete locomotive presets with independent copies. The dedicated Preset library lets operators and administrators manage all three types independently of throttle ownership. JSON export and reviewed, insert-only imports support all three types. Hardware provisioning remains open.
 
 Administrator pairing records the identity and optional name of each authenticated simulator before roster assignment. Radio discovery, hardware key enrollment and factory reset remain open. The [Devices page](docs/bench.md) monitors multiple simulated locomotives with separate signed observations, roster bindings and per-device histories. The [web throttle](docs/bench.md#drive-from-the-web-throttle) can claim a host simulator and pass control back to its simulated handheld. Exercise longer sessions and review handoff policy before any physical control work.
 
 ## Later possibilities
+
+- [ ] Revisit optional economic events after operating sessions reveal which disruptions would be useful. Candidates include temporary factory shutdowns, demand surges, seasonal production changes and transfer delays.
 
 Use operating feedback to prioritize additional dispatch features. Revisit RFID as a source of checkpoint observations after locomotive communication is understood. Keep dates and ordering flexible across the [ecosystem roadmap](https://github.com/railruntime/architecture/blob/main/ROADMAP.md).
