@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { Pause, Play, FastForward, Settings2 } from "lucide-react";
 import { inEconomy } from "./economies";
 import { request } from "./request";
+import { SupplyChain, type Shipment } from "./supplyChain";
 import { Recipes } from "./recipes";
 import "./economy.css";
 
@@ -14,7 +15,12 @@ type Clock = {
   offline: boolean;
   revision: number;
 };
-type Stock = {
+export type Stock = {
+  site: string;
+  layout: string;
+  locationId: string;
+  available: number;
+  needed: number;
   linked: boolean;
   blocked: boolean;
   industryId: string;
@@ -44,7 +50,7 @@ type Statement = {
   transfers: string;
   margin: string;
 };
-export type Snapshot = { clock: Clock; stocks: Stock[]; statements: Statement[] };
+export type Snapshot = { shipments: Shipment[]; clock: Clock; stocks: Stock[]; statements: Statement[] };
 
 function Statements({ rows }: { rows: Statement[] }) {
   return (
@@ -437,10 +443,12 @@ function StockPanel({
 export function Economy({
   economyId,
   showIndustries,
+  showFreight,
   advanceMinutes,
 }: {
   advanceMinutes: number;
   economyId: string;
+  showFreight?: () => void;
   showIndustries?: () => void;
 }) {
   const [state, setState] = useState<Snapshot>();
@@ -542,6 +550,7 @@ export function Economy({
           />
           {showIndustries && (
             <>
+              <SupplyChain stocks={state.stocks} shipments={state.shipments} openFreight={showFreight} />
               <Recipes
                 key={state.clock.revision}
                 stocks={state.stocks}

@@ -37,6 +37,7 @@
 - [x] Reserve carloads against demand, time loading and unloading, and post confirmed transfers.
 - [x] Configure commodity units, clocks, enabled balances, rates and reorder thresholds through the browser.
 - [x] Persist independent simulation clocks, bounded inventory balances and reorder demand.
+- [x] Follow commodity matches between industries and distinguish open demand from booked loads.
 - [x] Stop linked production together on material shortages, disabled inventories and output storage limits.
 - [x] Calculate freight margins from completed deliveries in the selected economy.
 - [x] Send freight between layouts, confirm arrival and collect with another car while preserving both recorded positions.

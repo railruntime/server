@@ -47,7 +47,22 @@ type Statement struct {
 	Transfers  string `json:"transfers"`
 	Margin     string `json:"margin"`
 }
+type Shipment struct {
+	OrderID     int64   `json:"orderId"`
+	SupplierID  string  `json:"supplierId"`
+	CustomerID  string  `json:"customerId"`
+	CommodityID string  `json:"commodityId"`
+	Amount      float64 `json:"amount"`
+	Stage       string  `json:"stage"`
+	Connection  string  `json:"connection"`
+	Remaining   int64   `json:"remaining"`
+}
 type Stock struct {
+	Site        string  `json:"site"`
+	Layout      string  `json:"layout"`
+	LocationID  string  `json:"locationId"`
+	Available   float64 `json:"available"`
+	Needed      float64 `json:"needed"`
 	Linked      bool    `json:"linked"`
 	Blocked     bool    `json:"blocked"`
 	UnitPrice   float64 `json:"unitPrice"`
@@ -69,6 +84,7 @@ type Stock struct {
 	Demand      float64 `json:"demand"`
 }
 type State struct {
+	Shipments  []Shipment  `json:"shipments"`
 	Statements []Statement `json:"statements"`
 	Clock      Clock       `json:"clock"`
 	Stocks     []Stock     `json:"stocks"`
@@ -106,7 +122,18 @@ func (s Store) Read(ctx context.Context) (out State, err error) {
 			}
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT coalesce(v.linked,false),
+		rows, err := tx.Query(ctx, `WITH reserved AS (
+ SELECT supplier AS industry_id, commodity_id,'produces' AS direction,sum(amount) AS amount
+ FROM freight WHERE economy_id=$1 AND stage IN ('assigned','loading') GROUP BY supplier,commodity_id
+ UNION ALL
+ SELECT customer,commodity_id,'consumes',sum(amount)
+ FROM freight WHERE economy_id=$1 GROUP BY customer,commodity_id
+ )
+ SELECT site.name,t.name,l.id,
+ CASE WHEN v.enabled AND f.direction='produces' THEN greatest(0,trunc(v.quantity60/60-coalesce(r.amount,0),3)) ELSE 0 END,
+ CASE WHEN v.enabled AND f.direction='consumes' AND v.quantity60<=v.threshold*60
+ THEN greatest(0,trunc(v.target-v.quantity60/60-coalesce(r.amount,0),3)) ELSE 0 END,
+ coalesce(v.linked,false),
  coalesce(v.linked AND (NOT v.enabled OR v.rate=0 OR CASE WHEN f.direction='produces' THEN v.capacity*60-v.quantity60 ELSE v.quantity60 END < v.rate),false),
  coalesce(v.unit_price,0),coalesce(v.unit_cost,0),i.id,c.id,f.direction,i.name,c.name,c.unit,l.name,
  v.capacity IS NOT NULL,coalesce(v.enabled,false),coalesce(v.capacity,0),coalesce(v.quantity60/60,0),
@@ -114,11 +141,23 @@ func (s Store) Read(ctx context.Context) (out State, err error) {
  CASE WHEN f.direction='consumes' AND v.enabled AND v.quantity60<=v.threshold*60 THEN v.target-v.quantity60/60 ELSE 0 END
  FROM industry_flow f JOIN industry i ON i.id=f.industry_id JOIN location l ON l.id=i.location_id
  JOIN commodity c ON c.id=f.commodity_id LEFT JOIN inventory v USING(industry_id,commodity_id,direction)
- JOIN track_layout t ON t.id=l.layout_id WHERE t.economy_id=$1 ORDER BY lower(i.name),lower(c.name),f.direction`, s.id())
+ LEFT JOIN reserved r USING(industry_id,commodity_id,direction)
+ JOIN track_layout t ON t.id=l.layout_id JOIN site ON site.id=t.site_id WHERE t.economy_id=$1 ORDER BY lower(i.name),lower(c.name),f.direction`, s.id())
 		if err != nil {
 			return err
 		}
 		out.Stocks, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Stock])
+		if err != nil {
+			return err
+		}
+		// Include carless transfers exactly once, in the same snapshot as reservations.
+		out.Shipments, err = list[Shipment](ctx, tx, `SELECT f.id,f.supplier,f.customer,f.commodity_id,f.amount,
+ CASE WHEN t.order_id IS NULL THEN f.stage WHEN t.arrived_at IS NOT NULL THEN 'pickup'
+ WHEN t.due_minute<=s.elapsed_minutes THEN 'confirmation' ELSE 'transit' END,
+ coalesce(t.link_name,''),greatest(0,coalesce(t.due_minute,f.ready_at)-s.elapsed_minutes)
+ FROM freight f JOIN simulation s USING(economy_id)
+ LEFT JOIN transfer_trip t ON t.order_id=f.id AND t.collected_at IS NULL
+ WHERE f.economy_id=$1 ORDER BY f.id`, s.id())
 		if err != nil {
 			return err
 		}

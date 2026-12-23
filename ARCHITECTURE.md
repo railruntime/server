@@ -211,6 +211,10 @@ A capacity represents compatibility between a specific car and commodity. The pl
 
 Generation and transfers serialize on their economy row. Automatic planning defaults off. A monotonically increasing count of simulated minutes drives handling deadlines independently of calendar edits. The operator starts loading, confirms the load to debit the supplier, records movement, starts unloading and confirms delivery to credit the customer. Transactions couple each balance update to its stage change. Delivery archives a receipt and releases the car. A handling car blocks recorded moves for its entire consist. No freight action commands hardware.
 
+## Supply chain view
+
+The economy read transaction returns active orders, current transfer stages and net inventory quantities together. It applies the freight planner’s reservation rules before truncating to thousandths. Each order appears once, including while its cargo has no car. The web view matches opposite flows by commodity ID across distinct industries and locations. These are possible partners only. The view creates no assignments, paths or additional persistent graph.
+
 ## Production recipes
 
 Membership belongs to inventory rows and follows their industry when its layout changes economy. Replacing the complete selection requires a paused clock and its current revision. A valid recipe includes at least one input and output with positive rates. Disabled members stop the group. Unlink a member before deleting it or setting a zero rate.

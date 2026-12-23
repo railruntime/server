@@ -77,6 +77,10 @@ func TestTransload(t *testing.T) {
 			if len(orders) != 2 {
 				t.Fatal(orders)
 			}
+			initial := stock()
+			if len(initial.Shipments) != 2 || initial.Stocks[0].Needed != 0 || initial.Stocks[1].Available != 40 || initial.Stocks[0].Layout != "Inner" {
+				t.Fatal(initial)
+			}
 			for _, o := range orders {
 				action(o.ID, "load", 200)
 			}
@@ -100,6 +104,22 @@ func TestTransload(t *testing.T) {
 			action(0, "generate", 200)
 			if len(board().Orders) != 1 {
 				t.Fatal("lost demand reservation")
+			}
+			shipment := func() economy.Shipment {
+				t.Helper()
+				for _, m := range stock().Shipments {
+					if m.OrderID == first.ID {
+						return m
+					}
+				}
+				t.Fatal("missing shipment")
+				return economy.Shipment{}
+			}
+			if m := shipment(); m.Stage != "transit" || m.Remaining != 60 || m.Amount != 70 || m.Connection != link.Name || stock().Stocks[1].Available != 40 {
+				t.Fatal(m)
+			}
+			if len(parse[economy.State](t, check(t, h, "economy?economyId="+other.ID, "", 200)).Shipments) != 0 {
+				t.Fatal("cross-economy shipments")
 			}
 			action(first.ID, "arrive", 400)
 			var receiving string
@@ -127,6 +147,9 @@ func TestTransload(t *testing.T) {
 					t.Fatal(trip)
 				}
 			} else {
+				if shipment().Stage != "confirmation" {
+					t.Fatal(shipment())
+				}
 				if trip.Arrived != "" {
 					t.Fatal(trip)
 				}
@@ -136,7 +159,13 @@ func TestTransload(t *testing.T) {
 			action(first.ID, "arrive", 400)
 			check(t, h, "freight?economyId="+other.ID, enc(take), 400)
 			check(t, h, "freight", enc(economy.Dispatch{Action: "collect", ID: first.ID, CarID: first.CarID}), 400)
+			if shipment().Stage != "pickup" {
+				t.Fatal(shipment())
+			}
 			check(t, h, "freight", enc(take), 200)
+			if shipment().Stage != "loaded" {
+				t.Fatal(shipment())
+			}
 			check(t, h, "freight", enc(take), 400)
 			checkMethod(t, h, "DELETE", resource, enc(link), 200)
 			b := board()
@@ -149,6 +178,9 @@ func TestTransload(t *testing.T) {
 				t.Fatal("posted before delivery")
 			}
 			action(first.ID, "deliver", 200)
+			if len(stock().Shipments) != 1 {
+				t.Fatal("delivered freight still active")
+			}
 			statements := stock().Statements
 			if len(statements) != 2 || statements[0].Margin != "-164.75" || statements[0].Transfers != "7.25" || statements[1].Margin != "80.50" || statements[1].Sales != "157.50" {
 				t.Fatal(statements)

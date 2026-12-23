@@ -339,6 +339,16 @@ Only the claimant can advance or cancel a claimed order. The claimant or admin c
 
 **Sessions → Switching assignments** shows who claimed each order and whether it is active, released, cancelled, delivered or unfinished. A handoff creates separate entries for each claim. Ending a session releases unfinished claims and keeps the freight orders available. Solo operation can continue without claims or a session.
 
+## Follow a supply chain
+
+In **Economy → Supply chain**, choose an industry or select a supplier or customer to follow its connections. On small screens the diagram runs from top to bottom. Each industry shows its site, layout and location.
+
+Partners produce or consume the same commodity at another location in this economy. A match does not establish a physical route, a transfer service or an available car. Only numbered loads are booked. Choose **Open freight** to arrange work, confirm arrivals or collect a shipment.
+
+- **Available** excludes assigned and loading quantities. Loaded cargo has already left the supplier’s stock.
+- **Needed** shows the gap to the reorder target after subtracting all outstanding inbound loads, including transfers. For example, a 140-ton shortfall with 70 tons in transit still needs 70 tons.
+- **Needs attention** flags low stock, full storage or a blocked recipe. Check the highlighted input or output. A missing partner may require a new industry flow or a layout in the same economy.
+
 ## Production recipes
 
 1. In **Industries**, give the same industry both inputs and outputs. For a steel mill, add coal and ore as inputs and steel as an output.

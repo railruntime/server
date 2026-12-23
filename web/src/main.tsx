@@ -733,6 +733,7 @@ function App() {
                 economyId={currentEconomy.id}
                 advanceMinutes={railroad.advanceMinutes}
                 showIndustries={() => navigate("Industries")}
+                showFreight={() => navigate("Freight")}
               />
             )}
             {page === "Industries" && layout && (
