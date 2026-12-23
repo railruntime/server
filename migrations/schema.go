@@ -85,4 +85,7 @@ var transfers string
 //go:embed 027_accounting.sql
 var accounting string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates + drivingTemplates + pairing + sites + economies + transfers + accounting
+//go:embed 028_recipes.sql
+var recipes string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates + drivingTemplates + pairing + sites + economies + transfers + accounting + recipes

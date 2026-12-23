@@ -203,13 +203,19 @@ Changing membership locks the layout and both clock rows in stable ID order. The
 
 One simulation row per economy serializes clock commands and inventory edits. A Go worker checks for completed simulated minutes while the server is running. The database wall clock supplies elapsed time. Pausing preserves partial minutes. A single transaction updates each enabled balance, the clock and its wall-time anchor. Default startup pauses at the last committed tick. With offline progression enabled, an already running clock catches up from that anchor. A paused clock never catches up.
 
-Each industry input or output may have a separate inventory. Stock is kept in sixtieths of a unit so minute increments preserve three-decimal hourly rates exactly. Rates are independent, with no recipe constraints or implicit commodity transfers. A low consumer balance yields a suggested replenishment quantity. Automatic planning can reserve available cars on a clock advance. No hardware timing depends on simulation time.
+Each industry input or output may have a separate inventory. Stock is kept in sixtieths of a unit so minute increments preserve three-decimal hourly rates exactly. Rates run independently by default. An industry may link selected inventories into one production recipe. A low consumer balance yields a suggested replenishment quantity. Automatic planning can reserve available cars on a clock advance. No hardware timing depends on simulation time.
 
 ## Freight assignments
 
 A capacity represents compatibility between a specific car and commodity. The planner uses enabled flows at distinct service points within one economy. Cars recorded in other economies or unassigned layouts are excluded. Unlocated cars form a shared pool with a unique car reservation across economies. Each pass reserves one available car, bounded by capacity, unreserved supply and outstanding demand. Cars already spotted at the source take priority. Rechecking balances after each allocation prevents overbooking. This greedy policy makes no route or schedule guarantees.
 
 Generation and transfers serialize on their economy row. Automatic planning defaults off. A monotonically increasing count of simulated minutes drives handling deadlines independently of calendar edits. The operator starts loading, confirms the load to debit the supplier, records movement, starts unloading and confirms delivery to credit the customer. Transactions couple each balance update to its stage change. Delivery archives a receipt and releases the car. A handling car blocks recorded moves for its entire consist. No freight action commands hardware.
+
+## Production recipes
+
+Membership belongs to inventory rows and follows their industry when its layout changes economy. Replacing the complete selection requires a paused clock and its current revision. A valid recipe includes at least one input and output with positive rates. Disabled members stop the group. Unlink a member before deleting it or setting a zero rate.
+
+Within each clock transaction the server computes the whole minutes each input can supply and each output can store using exact numeric division of stock or headroom in sixtieths by its hourly rate. The smallest limit, capped by elapsed time, applies to all linked rows together. Blocked time is discarded. Manual advances, live ticks and startup catch-up use the same calculation before freight planning. Only inbound stock decreases and only outbound stock increases, preserving freight reservations. No materials teleport between industries.
 
 ## Industry accounting
 

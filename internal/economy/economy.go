@@ -48,6 +48,8 @@ type Statement struct {
 	Margin     string `json:"margin"`
 }
 type Stock struct {
+	Linked      bool    `json:"linked"`
+	Blocked     bool    `json:"blocked"`
 	UnitPrice   float64 `json:"unitPrice"`
 	UnitCost    float64 `json:"unitCost"`
 	IndustryID  string  `json:"industryId"`
@@ -104,7 +106,9 @@ func (s Store) Read(ctx context.Context) (out State, err error) {
 			}
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT coalesce(v.unit_price,0),coalesce(v.unit_cost,0),i.id,c.id,f.direction,i.name,c.name,c.unit,l.name,
+		rows, err := tx.Query(ctx, `SELECT coalesce(v.linked,false),
+ coalesce(v.linked AND (NOT v.enabled OR v.rate=0 OR CASE WHEN f.direction='produces' THEN v.capacity*60-v.quantity60 ELSE v.quantity60 END < v.rate),false),
+ coalesce(v.unit_price,0),coalesce(v.unit_cost,0),i.id,c.id,f.direction,i.name,c.name,c.unit,l.name,
  v.capacity IS NOT NULL,coalesce(v.enabled,false),coalesce(v.capacity,0),coalesce(v.quantity60/60,0),
  coalesce(v.rate,0),coalesce(v.threshold,0),coalesce(v.target,0),
  CASE WHEN f.direction='consumes' AND v.enabled AND v.quantity60<=v.threshold*60 THEN v.target-v.quantity60/60 ELSE 0 END
@@ -170,6 +174,15 @@ func (s Store) Configure(ctx context.Context, p Setting) error {
 		}
 		if !belongs {
 			return Invalid("Choose an industry in this economy.")
+		}
+		if p.Remove || p.Rate == 0 {
+			var linked bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM inventory WHERE industry_id::text=$1 AND commodity_id::text=$2 AND direction=$3 AND linked)`, p.IndustryID, p.CommodityID, p.Direction).Scan(&linked); err != nil {
+				return err
+			}
+			if linked {
+				return Invalid("Unlink this inventory from its production recipe before removing it or setting a zero rate.")
+			}
 		}
 		var reserved bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM freight WHERE commodity_id::text=$1 AND
@@ -271,8 +284,7 @@ func (s Store) Tick(ctx context.Context, cmd Change) error {
 			return Invalid("Unknown clock action.")
 		}
 		if minutes > 0 {
-			_, err = tx.Exec(ctx, `UPDATE inventory SET quantity60=greatest(0,least(capacity*60,
- quantity60+rate*$1::bigint*CASE WHEN direction='produces' THEN 1 ELSE -1 END)) WHERE enabled AND industry_id IN (SELECT industry_id FROM industry_economy WHERE economy_id=$2)`, minutes, s.id())
+			err = s.advanceInventory(ctx, tx, minutes)
 			if err != nil {
 				return err
 			}

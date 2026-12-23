@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { Pause, Play, FastForward, Settings2 } from "lucide-react";
 import { inEconomy } from "./economies";
 import { request } from "./request";
+import { Recipes } from "./recipes";
 import "./economy.css";
 
 type Clock = {
@@ -14,6 +15,8 @@ type Clock = {
   revision: number;
 };
 type Stock = {
+  linked: boolean;
+  blocked: boolean;
   industryId: string;
   commodityId: string;
   direction: "produces" | "consumes";
@@ -298,7 +301,7 @@ function StockPanel({
           />
           <div className="meta">
             {isInput ? "Consumption" : "Production"} · {format(s.rate)} {s.unit}{" "}
-            per hour
+            per hour{s.linked && " · Linked to recipe"}
           </div>
           {!isInput && (
             <div className="meta">
@@ -475,15 +478,15 @@ export function Economy({
     () => void load(true),
     busy,
   );
-  async function write(inventory: boolean, body: object) {
+  async function write(resource: "inventory" | "clock" | "recipe", body: object) {
     if (!state || busy) return false;
     setBusy(true);
     seq.current++;
     try {
       await request(
-        inEconomy(inventory ? "economy/inventory" : "economy/clock", economyId),
+        inEconomy("economy/" + resource, economyId),
         { ...body, revision: state.clock.revision },
-        inventory ? "PUT" : "POST",
+        resource === "clock" ? "POST" : "PUT",
       );
       await load();
       return true;
@@ -535,10 +538,17 @@ export function Economy({
             open={!showIndustries}
             clock={state.clock}
             busy={busy}
-            write={(body) => write(false, body)}
+            write={(body) => write("clock", body)}
           />
           {showIndustries && (
             <>
+              <Recipes
+                key={state.clock.revision}
+                stocks={state.stocks}
+                running={state.clock.running}
+                busy={busy}
+                save={(body) => write("recipe", body)}
+              />
               <Statements rows={state.statements} />
               <div className="stockTools">
                 <h2>
@@ -570,7 +580,7 @@ export function Economy({
                       stock={s}
                       running={state.clock.running}
                       busy={busy}
-                      write={(body) => write(true, body)}
+                      write={(body) => write("inventory", body)}
                     />
                   ))}
                 </div>

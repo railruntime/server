@@ -325,7 +325,7 @@ Leave **Economy** untouched for a roster-only railroad. The simulation starts pa
 3. Configure the plant's input with a capacity of 250, starting stock of 54 and consumption of 4 per hour. Set the reorder threshold to 50 and target to 200.
 4. Advance 60 minutes. The mine should show 110 tons and the plant 50. The plant needs 150 tons to reach its target. This is a suggestion. Enable planning in Freight or generate orders manually to allocate cars. Inventory moves only on confirmation.
 
-**Clock settings** lets you set the calendar and a whole-number multiplier from 1× through 1440×. Changing the displayed date does not recalculate stock. Use **Advance** for manual operation or **Resume** for real-time or accelerated operation. Advance processes whole simulated minutes. Inventory stops at zero or capacity. Each input and output runs independently. Amounts and rates accept up to three decimal places.
+**Clock settings** lets you set the calendar and a whole-number multiplier from 1× through 1440×. Changing the displayed date does not recalculate stock. Use **Advance** for manual operation or **Resume** for real-time or accelerated operation. Advance processes whole simulated minutes. Inventory stops at zero or capacity. Inputs and outputs run independently unless linked in a recipe. Amounts and rates accept up to three decimal places.
 
 While running, the clock continues after the browser closes. Pause at the end of an operating session. By default the server restarts paused at the last saved tick. Enable offline progression to count downtime and resume a previously running clock on startup. The simulated calendar has no time zone or daylight saving adjustments.
 
@@ -338,6 +338,17 @@ During an active operating session, open **Freight** and select **Claim job** be
 Only the claimant can advance or cancel a claimed order. The claimant or admin can **Release job** for a handoff. This preserves the load, handling deadline and reservations. If someone signs out or loses access, admin can release their jobs. Claims coordinate freight work only. Other operators can still record manual car and consist positions.
 
 **Sessions → Switching assignments** shows who claimed each order and whether it is active, released, cancelled, delivered or unfinished. A handoff creates separate entries for each claim. Ending a session releases unfinished claims and keeps the freight orders available. Solo operation can continue without claims or a session.
+
+## Production recipes
+
+1. In **Industries**, give the same industry both inputs and outputs. For a steel mill, add coal and ore as inputs and steel as an output.
+2. Pause **Economy**. Configure and enable all three inventories. For example, set hourly rates of 12 tons of coal, 6 tons of ore and 9 tons of steel. Provide starting stock or arrange deliveries and leave space for the steel.
+3. Under **Production recipes**, expand the mill, select all three commodities and choose **Save recipe**. Each industry supports one linked group. Leave unrelated inventories unchecked.
+4. Advance or resume the clock. With only 3 tons of ore, the mill can run for 30 minutes, consuming 6 tons of coal and producing 4.5 tons of steel.
+
+The recipe stops if a member is disabled or there is too little material or storage for another whole minute. The status identifies the limiting inventory. Replenish inputs or ship outputs through Freight. Production resumes on the next clock advance once conditions allow. Missed production does not accumulate.
+
+Edit hourly rates in the inventory forms. To restore independent operation, clear every recipe checkbox and save. For freight margins, use production cost for processing expenses only if purchased materials are already recorded as purchases.
 
 ## Industry accounts
 

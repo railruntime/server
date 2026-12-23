@@ -1484,6 +1484,28 @@ paths:
       responses:
         '200': {description: Updated}
         default: {$ref: '#/components/responses/Error'}
+  /api/economy/recipe:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
+    put:
+      summary: Replace the production recipe while paused
+      description: Choose configured commodity IDs with positive rates at the industry. Send two empty lists to restore independent inventory operation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, industryId, inputs, outputs]
+              properties:
+                revision: {type: integer, format: int64}
+                industryId: {type: string, format: uuid}
+                inputs: {type: array, uniqueItems: true, items: {type: string, format: uuid}}
+                outputs: {type: array, uniqueItems: true, items: {type: string, format: uuid}}
+      responses:
+        '200': {description: Recipe updated}
+        '409': {description: Clock running or revision changed}
+        default: {$ref: '#/components/responses/Error'}
   /api/economy/inventory:
     parameters:
     - {$ref: '#/components/parameters/EconomyId'}
@@ -2107,6 +2129,8 @@ components:
     Inventory:
       type: object
       properties:
+        linked: {type: boolean, readOnly: true, description: Participates in the industry recipe}
+        blocked: {type: boolean, readOnly: true, description: This inventory prevents another minute of recipe operation}
         industryId: {type: string, format: uuid}
         commodityId: {type: string, format: uuid}
         direction: {type: string, enum: [produces, consumes]}

@@ -157,6 +157,13 @@ func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 			send(w, 400, "Unknown clock action.")
 		}
 	})
+	mux.HandleFunc("PUT /api/economy/recipe", func(w http.ResponseWriter, r *http.Request) {
+		var in economy.Recipe
+		if !decode(w, r, &in) {
+			return
+		}
+		result(w, 200, "Updated", sim(r).SetRecipe(r.Context(), in))
+	})
 	mux.HandleFunc("PUT /api/economy/inventory", func(w http.ResponseWriter, r *http.Request) {
 		var in economy.Setting
 		if !decode(w, r, &in) {

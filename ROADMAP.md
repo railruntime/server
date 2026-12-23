@@ -13,6 +13,7 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 - [x] Group independent plans by physical site, overlay saved plans at real offsets and isolate simulated routes, trains and detectors.
 - [x] Let layouts share an economy, join separate economies or remain unassigned. Each economy controls its clock, stock changes, freight planner, handling deadlines and receipts.
 - [x] Model freight transfers explicitly between disconnected layouts. Keep simulated travel separate from confirmed physical placement.
+- [x] Link inputs and outputs at an industry with one configurable production recipe.
 - [x] Record sales, production costs, purchases and transfer fees per industry on delivery.
 
 ## Next integration
