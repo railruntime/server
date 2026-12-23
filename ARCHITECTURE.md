@@ -91,6 +91,12 @@ The first message requests a full refresh. Visible tabs merge notifications over
 
 The handshake compares Origin with the scheme and Host received by Go. A proxy must support WebSocket upgrades and preserve the host and scheme. TLS termination with plain HTTP upstream fails this check and uses polling. Session expiry and logout close the subscription.
 
+## Firmware identification
+
+The Firmware view requests only `RR VERSION` from a user-selected serial port or accepts a pasted boot report. The browser compares two snapshots locally. Protocol equality is a conservative source compatibility check independent of application revisions and chip models. The reports are self-declared and have no effect on pairing, authorization or roster configuration.
+
+The update guide uses a fixed set of roles, targets and image profiles. The developer builds against the firmware repository’s protocol pin and writes the application manually from a local terminal. The server receives no binaries or serial data and never initiates a firmware write.
+
 ## Wired board inspection
 
 Devices uses optional Web Serial access on the browser computer. The pairing diagnostic adapter sends only `RR INFO` and compares role, logical ID, station address and reciprocal peer reports. It ignores boot messages before querying both consoles. The optional identity file is compatible with the local pairing utility. Only the user can select ports and import or save a file. No serial data or identity file is sent to the server.

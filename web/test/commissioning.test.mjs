@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import { parseVersion, compareVersions } from "../src/firmware.ts";
 import {
   assess,
   inspectPorts,
+  readVersion,
   parseFile,
   parseInfo,
 } from "../src/commissioning.ts";
@@ -113,4 +115,51 @@ test("serial disconnect, cancellation and duplicate selection", async () => {
   abort.abort();
   await assert.rejects(read, /cancelled/);
   assert.ok(pending.every((p) => p.closed && !p.writes.length));
+});
+
+const revision = "c".repeat(40);
+const versionLine =
+  "RR VERSION 1 1 esp32c3 pairing " + "a".repeat(40) + " " + revision;
+test("firmware matches across chips and independent app revisions only with clean shared sources", () => {
+  const d = parseVersion(versionLine);
+  const h = parseVersion(
+    "RR VERSION 1 2 esp32s3 pairing " + "b".repeat(40) + " " + revision,
+  );
+  assert.equal(compareVersions(d, h), "Matching profile and protocol revision");
+  assert.match(compareVersions(d, d), /one decoder/);
+  assert.match(
+    compareVersions(d, { ...h, profile: "wireless" }),
+    /Different image/,
+  );
+  assert.match(
+    compareVersions(d, { ...h, protocol: "d".repeat(40) }),
+    /revisions differ/,
+  );
+  assert.match(
+    compareVersions(
+      d,
+      parseVersion(versionLine.replace("1 1", "1 2") + "-dirty"),
+    ),
+    /Unconfirmed/,
+  );
+  assert.match(compareVersions(d, { ...h, app: "unknown" }), /Unconfirmed/);
+  for (const invalid of [
+    decoder,
+    versionLine + " extra",
+    versionLine.replace("esp32c3", "esp32"),
+    versionLine.replace("1 1", "2 1"),
+    versionLine.slice(0, -1),
+  ])
+    assert.equal(parseVersion(invalid), undefined);
+});
+test("version check sends only RR VERSION and closes its port", async () => {
+  const port = fake(versionLine);
+  const report = await readVersion(
+    port,
+    parseVersion,
+    new AbortController().signal,
+  );
+  assert.equal(report.protocol, revision);
+  assert.deepEqual(port.writes, ["RR VERSION\n"]);
+  assert.equal(port.closed, true);
 });

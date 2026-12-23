@@ -107,7 +107,7 @@ export function assess([a, b]: Pair, expected?: Identities) {
   };
 }
 
-// Web Serial is optional. Keep this adapter limited to the pairing image's INFO query.
+// Web Serial is optional. Keep this adapter limited to read-only diagnostic queries.
 export type ConsolePort = {
   open(options: { baudRate: number }): Promise<void>;
   readable: ReadableStream<Uint8Array> | null;
@@ -116,13 +116,17 @@ export type ConsolePort = {
 };
 export type Serial = { requestPort(): Promise<ConsolePort> };
 
-function observe(port: ConsolePort) {
+function observe<T>(
+  port: ConsolePort,
+  command: "RR INFO" | "RR VERSION",
+  parse: (line: string) => T | undefined,
+) {
   if (!port.readable || !port.writable) throw new Error("Console unavailable.");
   const reader = port.readable.getReader();
   const writer = port.writable.getWriter();
   const decoder = new TextDecoder();
   let buffer = "";
-  let board: Board | undefined;
+  let board: T | undefined;
   let error: Error | undefined;
   const stream = (async () => {
     try {
@@ -139,7 +143,7 @@ function observe(port: ConsolePort) {
               "Storage error. Inspect the console before continuing.",
             );
           }
-          const info = parseInfo(line);
+          const info = parse(line);
           if (info) board = info;
         }
       }
@@ -149,11 +153,11 @@ function observe(port: ConsolePort) {
     error ??= new Error("Console disconnected. Check the USB cable.");
   })();
   return {
-    async query(signal: AbortSignal): Promise<Board> {
+    async query(signal: AbortSignal): Promise<T> {
       signal.throwIfAborted();
       if (error) throw error;
       board = undefined;
-      await writer.write(new TextEncoder().encode("RR INFO\n"));
+      await writer.write(new TextEncoder().encode(command + "\n"));
       for (let i = 0; i < 15; i++) {
         signal.throwIfAborted();
         if (error) throw error;
@@ -161,7 +165,9 @@ function observe(port: ConsolePort) {
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
       throw new Error(
-        "No identity response. Check the pairing image and 115200 baud console.",
+        command === "RR INFO"
+          ? "No identity response. Check the pairing image and 115200 baud console."
+          : "No version response. Check the image and console or paste the boot report.",
       );
     },
     async close() {
@@ -173,6 +179,33 @@ function observe(port: ConsolePort) {
   };
 }
 
+export async function readVersion<T>(
+  port: ConsolePort,
+  parse: (line: string) => T | undefined,
+  signal: AbortSignal,
+): Promise<T> {
+  signal.throwIfAborted();
+  await port.open({ baudRate: 115200 });
+  try {
+    const reader = observe(port, "RR VERSION", parse);
+    try {
+      await settle(signal);
+      return await reader.query(signal);
+    } finally {
+      await reader.close();
+    }
+  } finally {
+    await port.close();
+  }
+}
+
+async function settle(signal: AbortSignal) {
+  for (let i = 0; i < 40; i++) {
+    signal.throwIfAborted();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 export async function inspectPorts(
   a: ConsolePort,
   b: ConsolePort,
@@ -180,19 +213,16 @@ export async function inspectPorts(
 ): Promise<Pair> {
   if (a === b) throw new Error("Select two different ports.");
   const opened: ConsolePort[] = [];
-  const readers: ReturnType<typeof observe>[] = [];
+  const readers: ReturnType<typeof observe<Board>>[] = [];
   try {
     for (const port of [a, b]) {
       signal.throwIfAborted();
       await port.open({ baudRate: 115200 });
       opened.push(port);
-      readers.push(observe(port));
+      readers.push(observe(port, "RR INFO", parseInfo));
     }
     // Discard boot announcements. Keep both consoles open during radio probes.
-    for (let i = 0; i < 40; i++) {
-      signal.throwIfAborted();
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    await settle(signal);
     const deadline = Date.now() + 10000;
     let ids: Identities | undefined;
     while (true) {

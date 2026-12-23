@@ -2,6 +2,19 @@
 
 Use a native server and the protocol desktop simulator on the same trusted workstation. Each simulated locomotive has its own desktop bench process and key. The native Go server polls them independently. Monitoring is the default. Browser commands require an explicit opt-in on each host simulator. USB boards cannot use this mode. The layout simulator and its emergency stop remain separate.
 
+## Firmware checks and USB updates
+
+Open **Devices → Firmware** as an administrator. **Try example** compares synthetic reports without USB. The two sides may use different chips and application commits. A match requires one decoder and one handheld with clean, known source revisions, a common image profile and the same full protocol commit. It does not confirm device identity, working radio communication or authenticity.
+
+1. Stop both devices. Use isolated development boards with track power and motor hardware disconnected. Close other serial viewers. Opening a port can reset the device.
+2. Read each board separately or paste the complete `RR VERSION` line from its 115200 baud console. The pairing and wireless profiles support this [report format](https://github.com/railruntime/protocol/blob/819f6bbe050d2446677bda41cb9f99baa2190efb/FIRMWARE.md). A startup failure may leave only the boot report. Older, discovery and default simulation images may not answer.
+3. Before an update, save the pairing identities and verify the intended application, target, protocol checkout and storage format. Unknown and modified builds require manual review. An identity file cannot restore credentials or flash data.
+4. In **USB update guide**, choose the repository role, actual chip and intended profile. Build from that repository using ESP-IDF and the sibling protocol checkout at the commit in `protocol.rev`. Inspect any local changes and stop on a failed build or pin check.
+5. Use the application-only command only for an existing installation with a compatible bootloader, partition layout and storage. Replace PORT with the correct local serial path. The command overwrites the application. It runs only in your terminal. This workflow does not initialize a blank board.
+6. After restarting, read both reports again and compare them with the intended commits. Verify identity retention and reciprocal peer reports on the pairing image. Test the wireless simulation separately.
+
+**Storage transition.** The former firmware pin used a 103-byte pairing record with a separate epoch. The new pin requires a combined 111-byte record. Old records block startup. There is no automatic migration. Stop if the existing storage is unknown and review the [recovery notes](https://github.com/railruntime/protocol/blob/819f6bbe050d2446677bda41cb9f99baa2190efb/PAIRING.md#power-loss-and-recovery). Never restore old counters or erase flash to bypass the check.
+
 ## Board setup
 
 Open **Devices → Board setup** as an administrator. Select **Rehearse without boards** to explore first setup, interrupted pairing, missing radio verification and a verified pair. These are fixed examples. Rehearsal opens no ports and cannot export identities.

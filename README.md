@@ -29,6 +29,7 @@ After the first successful startup, **before creating a railroad**, run `scripts
 
 ## Guides
 
+- [Compare firmware reports and prepare USB updates](docs/bench.md#firmware-checks-and-usb-updates) on an isolated bench.
 - [Rehearse board setup and compare wired identities](docs/bench.md#board-setup) from Devices.
 - [Pair, assign and monitor simulated locomotives](docs/bench.md) on the Devices page. [Enable browser driving and handheld handoff](docs/bench.md#drive-from-the-web-throttle) for selected host simulators.
 - [Run the two-decoder handoff test](docs/bench.md#two-decoder-handoff-test) with a disposable PostgreSQL cluster.

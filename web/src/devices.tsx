@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Firmware } from "./firmwarePanel";
 import { BoardSetup } from "./boardSetup";
 import { useState, useEffect } from "react";
 import type { Equipment } from "./main";
@@ -93,13 +94,13 @@ function name(e: Equipment) {
   return [e.reportingMark, e.roadNumber].filter(Boolean).join(" ");
 }
 export function Devices({ equipment }: { equipment: Equipment[] }) {
-  const [boards, setBoards] = useState(false);
+  const [view, setView] = useState("Simulators");
   const [devices, setDevices] = useState<State[]>();
   const [selected, setSelected] = useState("");
   const [failed, setFailed] = useState(false);
   const [revision, reload] = useState(0);
   useEffect(() => {
-    if (boards) return;
+    if (view !== "Simulators") return;
     let active = true;
     let timer: number;
     async function poll() {
@@ -126,7 +127,7 @@ export function Devices({ equipment }: { equipment: Equipment[] }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [revision, boards]);
+  }, [revision, view]);
   const current = devices?.find((d) => d.device === selected) ?? devices?.[0];
   const locos = equipment.filter((e) => e.kind === "Locomotive");
   const bound = (d: State) => locos.find((e) => e.id === d.equipmentId);
@@ -136,27 +137,25 @@ export function Devices({ equipment }: { equipment: Equipment[] }) {
         title="Devices"
         description="Set up a simulator or check a wired decoder and handheld."
       >
-        <Button
-          aria-pressed={!boards}
-          variant={!boards ? "primary" : "secondary"}
-          onClick={() => {
-            if (boards) {
-              setDevices(undefined);
-              setBoards(false);
-            }
-          }}
-        >
-          Simulators
-        </Button>
-        <Button
-          aria-pressed={boards}
-          variant={boards ? "primary" : "secondary"}
-          onClick={() => setBoards(true)}
-        >
-          Board setup
-        </Button>
+        {["Simulators", "Board setup", "Firmware"].map((label) => (
+          <Button
+            key={label}
+            aria-pressed={view === label}
+            variant={view === label ? "primary" : "secondary"}
+            onClick={() => {
+              if (view !== label) {
+                setDevices(undefined);
+                setView(label);
+              }
+            }}
+          >
+            {label}
+          </Button>
+        ))}
       </PageHeading>
-      {boards ? (
+      {view === "Firmware" ? (
+        <Firmware />
+      ) : view === "Board setup" ? (
         <BoardSetup />
       ) : failed ? (
         <p role="alert">Device monitor unavailable. Retrying…</p>
