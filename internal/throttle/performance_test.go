@@ -166,3 +166,50 @@ func TestCalibrationBeforeMomentum(t *testing.T) {
 		t.Fatal(c.Speed)
 	}
 }
+
+func TestConsistIndependentCurvesAndBraking(t *testing.T) {
+	var s Simulator
+	settings := Settings{Members: []Member{
+		{Unit: Unit{ID: "lead"}},
+		{Unit: Unit{ID: "helper", Trim: 10, Reversed: true}, Performance: &Performance{Maximum: 40, Acceleration: 10, Braking: 5, Momentum: true}, Calibration: &Calibration{Curve: []int{25, 50, 75, 100}, Reverse: -20}},
+	}}
+	driver := Controller{User: "alex", Tab: "a", Expiry: time.Now().Add(time.Hour)}
+	state, _, _ := s.Apply("consist:x", driver, nil, true, settings)
+	if state.Performance.Maximum != 36 {
+		t.Fatal(state)
+	}
+	state, _, err := s.Apply("consist:x", driver, &Command{Action: "take", Revision: state.Revision}, true, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := s.cabs["consist:x"]
+	start := time.Now()
+	c.aim(20, start)
+	c.advance(start.Add(time.Second))
+	units := s.Live()["consist:x"].Units
+	if units[0].Speed != 20 || units[1].Speed != 10 || units[1].Target != 22 || units[1].SpeedGoal != 18 || !units[1].Reverse || c.Speed != 15 {
+		t.Fatal(units, c.Speed)
+	}
+	c.aim(0, start.Add(time.Second))
+	c.advance(start.Add(2800 * time.Millisecond))
+	if c.Speed != 1 || c.unitReading(0).Speed != 0 || c.unitReading(1).Speed != 1 {
+		t.Fatal(c.State)
+	}
+	if s.execute(c, driver, Command{Action: "reverse", Revision: state.Revision}, start.Add(2800*time.Millisecond)) == nil {
+		t.Fatal("early reversal")
+	}
+	c.advance(start.Add(3 * time.Second))
+	if c.Speed != 0 {
+		t.Fatal("braking")
+	}
+	c.Reverse = true
+	c.aim(20, start.Add(4*time.Second))
+	if c.unitReading(1).SpeedGoal != 22 || c.unitReading(1).Reverse {
+		t.Fatal("direction gain")
+	}
+	c.stop()
+	c.advance(start.Add(time.Minute))
+	if c.Speed != 0 || c.unitReading(1).Target != 0 {
+		t.Fatal("emergency stop")
+	}
+}

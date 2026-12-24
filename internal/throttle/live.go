@@ -35,8 +35,8 @@ func (s *Simulator) Live() map[string]Reading {
 			}
 		}
 		if c.Owner != "" {
-			for _, unit := range c.Units {
-				reading.Units = append(reading.Units, unit.project(c.State))
+			for i := range c.Units {
+				reading.Units = append(reading.Units, c.unitReading(i))
 			}
 		}
 		result[id] = reading

@@ -41,10 +41,26 @@ func (p Performance) Validate() error {
 }
 
 func (c *cab) aim(target int, now time.Time) {
-	if target == c.Target {
+	if len(c.children) > 0 {
+		c.Target = target
+		for i, u := range c.children {
+			unit := c.Units[i]
+			u.Reverse = c.Reverse != unit.Reversed
+			demand := (target*10*(100+unit.Trim) + 50) / 100
+			goal := u.calibration.target(demand, u.Performance.Maximum, u.Reverse)
+			u.aimAt(wholeSpeed(demand), wholeSpeed(goal), now)
+		}
+		c.groupMotion()
 		return
 	}
-	old, goal := c.speedGoal(c.Target), c.speedGoal(target)
+	c.aimAt(target, c.speedGoal(target), now)
+}
+func (c *cab) aimAt(target, goal int, now time.Time) {
+	if target == c.Target && goal == c.SpeedGoal {
+		return
+	}
+	old := c.SpeedGoal
+	c.SpeedGoal = goal
 	if (old > c.Speed && goal > c.Speed) || (old < c.Speed && goal < c.Speed) {
 		c.Target = target
 		return
@@ -60,7 +76,18 @@ func (c *cab) aim(target int, now time.Time) {
 // Derive whole percentage points from elapsed time, independent of poll frequency.
 // Motion frames order snapshots without making the driver's next command stale.
 func (c *cab) advance(now time.Time) {
-	goal := c.speedGoal(c.Target)
+	if len(c.children) > 0 {
+		for _, u := range c.children {
+			before := u.Frame
+			u.advance(now)
+			if before != u.Frame {
+				c.Frame++
+			}
+		}
+		c.groupMotion()
+		return
+	}
+	goal := c.SpeedGoal
 	if c.Speed == goal || now.Before(c.started) {
 		return
 	}

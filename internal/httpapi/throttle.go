@@ -98,7 +98,7 @@ func driveMembers(ctx context.Context, db roster.Store, id string) ([]throttle.M
 	rows, err := db.DB.Query(ctx, `SELECT e.id::text,
  coalesce((c.drive->e.id::text->>'reversed')::boolean,false),
  coalesce((c.drive->e.id::text->>'trim')::int,0),
- e.throttle_profile,e.throttle_performance,e.out_of_service
+ e.throttle_profile,e.throttle_performance,e.speed_calibration,e.out_of_service
  FROM consist c JOIN consist_member m ON m.consist_id=c.id
  JOIN equipment e ON e.id=m.equipment_id
  WHERE c.id::text=$1 AND e.kind='Locomotive' ORDER BY m.ordinal`, id)
@@ -110,10 +110,10 @@ func driveMembers(ctx context.Context, db roster.Store, id string) ([]throttle.M
 	for rows.Next() {
 		var m throttle.Member
 		var unavailable bool
-		if err := rows.Scan(&m.ID, &m.Reversed, &m.Trim, &m.Profile, &m.Performance, &unavailable); err != nil {
+		if err := rows.Scan(&m.ID, &m.Reversed, &m.Trim, &m.Profile, &m.Performance, &m.Calibration, &unavailable); err != nil {
 			return nil, err
 		}
-		if unavailable || m.Trim < -20 || m.Trim > 20 || (m.Profile != nil && m.Profile.Validate() != nil) || (m.Performance != nil && m.Performance.Validate() != nil) {
+		if unavailable || (m.Calibration != nil && !m.Calibration.Valid()) || m.Trim < -20 || m.Trim > 20 || (m.Profile != nil && m.Profile.Validate() != nil) || (m.Performance != nil && m.Performance.Validate() != nil) {
 			return nil, nil
 		}
 		units = append(units, m)

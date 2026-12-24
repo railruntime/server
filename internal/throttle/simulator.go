@@ -88,7 +88,10 @@ type Simulator struct {
 }
 
 func (c *cab) stop() {
-	c.Speed, c.Target = 0, 0
+	c.Speed, c.Target, c.SpeedGoal = 0, 0, 0
+	for _, u := range c.children {
+		u.stop()
+	}
 	clear(c.Active[:])
 	clear(c.until[:])
 }
@@ -121,6 +124,9 @@ func (s *Simulator) Tick() bool {
 	changed := false
 	now := time.Now()
 	for _, c := range s.cabs {
+		if c.parent != nil {
+			continue
+		}
 		before, frame := c.Revision, c.Frame
 		c.expire(now)
 		changed = changed || before != c.Revision || frame != c.Frame
@@ -205,7 +211,7 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 		if err == nil && cmd.Action == "take" {
 			// Freeze calibration for the lease, including any handoff.
 			c.calibration = initial.Calibration
-			s.attach(c)
+			s.attach(c, initial.Members)
 		}
 
 	}
@@ -213,16 +219,16 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 		c.event(actor.User, cmd.Action)
 	}
 	state := c.State
-	state.SpeedGoal = c.speedGoal(c.Target)
+	state.Units = make([]Unit, len(c.Units))
+	for i := range c.Units {
+		state.Units[i] = c.unitReading(i)
+	}
 	state.Mine = c.Owner != "" && actor == c.driver
 	c.describeRequest(&state, actor)
 	return snapshot(state), c.Revision != before || c.Frame != frame, err
 }
 func snapshot(state State) State {
-	state.Units = append([]Unit(nil), state.Units...)
-	for i, m := range state.Units {
-		state.Units[i] = m.project(state)
-	}
+
 	state.Profile = append(Profile(nil), state.Profile...)
 	state.Light, state.Bell, state.Whistle, state.Aux = state.Active[0], state.Active[1], state.Active[2], state.Active[3]
 	state.Label = state.Profile[3].Label

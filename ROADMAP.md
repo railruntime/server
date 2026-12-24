@@ -16,7 +16,7 @@
 - [x] Validate named v2 commissioning checks, independently recompute speed expectations and exclude future-dated evidence.
 
 - [x] Share single-locomotive limits, momentum and speed curves across layout cabs and host benches. Require confirmation before web motion.
-- [ ] Reconcile the layout simulator’s aggregate consist dynamics with the bench’s per-unit curves and braking.
+- [x] Apply per-unit trim, direction, curves and braking in layout consists. Keep route speed nonzero until every member stops.
 
 - [x] Summarize simulated commissioning across the fleet with status filters and direct access to reports.
 - [x] Store simulated commissioning reports and compare settings per locomotive.

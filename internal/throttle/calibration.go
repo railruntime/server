@@ -26,6 +26,9 @@ func (c Calibration) Valid() bool {
 // tenths of a percent. The layout integrator uses whole percentage points.
 func (c *cab) speedGoal(demand int) int {
 	tenths := c.calibration.TargetTenths(demand, c.Performance.Maximum, c.Reverse)
+	return wholeSpeed(tenths)
+}
+func wholeSpeed(tenths int) int {
 	if tenths == 0 {
 		return 0
 	}
@@ -34,10 +37,13 @@ func (c *cab) speedGoal(demand int) int {
 
 // TargetTenths takes a whole-percent demand and returns an unsigned magnitude.
 func (k *Calibration) TargetTenths(demand, maximum int, reverse bool) int {
+	return k.target(demand*10, maximum, reverse)
+}
+func (k *Calibration) target(demand, maximum int, reverse bool) int {
 	if demand == 0 || k == nil {
-		return demand * 10
+		return demand
 	}
-	index := (demand - 1) / 25
+	index := (demand - 1) / 250
 	lower := 0
 	if index > 0 {
 		lower = k.Curve[index-1]
@@ -46,7 +52,7 @@ func (k *Calibration) TargetTenths(demand, maximum int, reverse bool) int {
 	if reverse {
 		gain = 100 + k.Reverse
 	}
-	offset := demand - index*25
-	tenths := ((lower*(25-offset)+k.Curve[index]*offset)*gain + 125) / 250
+	offset := demand - index*250
+	tenths := ((lower*(250-offset)+k.Curve[index]*offset)*gain + 1250) / 2500
 	return min(maximum*10, max(1, k.Minimum*10, tenths))
 }

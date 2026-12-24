@@ -51,6 +51,7 @@ export type ThrottleState = {
     trim: number;
     reverse: boolean;
     speed: number;
+    speedGoal: number;
     target: number;
   }[];
   performance: Performance;
@@ -473,7 +474,8 @@ function Cab({
             </div>
           </div>
           <div className="text-sm tabular-nums">
-            {u.reverse ? "Reverse" : "Forward"} · {u.speed}% → {u.target}%
+            {u.reverse ? "Reverse" : "Forward"} · {u.speed}% · Goal{" "}
+            {u.speedGoal}% · Demand {u.target}%
           </div>
         </div>
       ))}
@@ -570,9 +572,9 @@ function Cab({
                     </div>
                     {state.performance.momentum && (
                       <div className="text-signal text-sm">
-                        {state.target > state.speed
+                        {state.speedGoal > state.speed
                           ? "Accelerating"
-                          : state.target < state.speed
+                          : state.speedGoal < state.speed
                             ? "Braking"
                             : "Momentum on"}
                       </div>

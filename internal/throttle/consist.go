@@ -7,30 +7,46 @@ import (
 )
 
 type Unit struct {
-	ID       string `json:"id"`
-	Reversed bool   `json:"reversed"`
-	Trim     int    `json:"trim"`
-	Speed    int    `json:"speed"`
-	Target   int    `json:"target"`
-	Reverse  bool   `json:"reverse"`
+	ID        string `json:"id"`
+	Reversed  bool   `json:"reversed"`
+	Trim      int    `json:"trim"`
+	SpeedGoal int    `json:"speedGoal"`
+	Speed     int    `json:"speed"`
+	Target    int    `json:"target"`
+	Reverse   bool   `json:"reverse"`
 }
 type Member struct {
 	Unit
 	Profile     Profile
+	Calibration *Calibration
 	Performance *Performance
 }
 
-func (u Unit) project(c State) Unit {
-	scale := func(v int) int {
-		if v == 0 {
+func (c *cab) unitReading(i int) Unit {
+	u := c.Units[i]
+	u.Reverse = c.Reverse != u.Reversed
+	if i < len(c.children) {
+		child := c.children[i]
+		u.Target, u.Speed, u.SpeedGoal = child.Target, child.Speed, child.SpeedGoal
+	}
+	return u
+}
+
+// Routes need one representative speed. Preserve nonzero motion until the
+// last unit stops so a rounded average cannot permit an early reversal.
+func (c *cab) groupMotion() {
+	speed, goal := 0, 0
+	for _, u := range c.children {
+		speed += u.Speed
+		goal += u.SpeedGoal
+	}
+	mean := func(sum int) int {
+		if sum == 0 {
 			return 0
 		}
-		return max(1, (v*(100+u.Trim)+50)/100)
+		return max(1, (sum+len(c.children)/2)/len(c.children))
 	}
-	u.Speed = scale(c.Speed)
-	u.Target = scale(c.Target)
-	u.Reverse = c.Reverse != u.Reversed
-	return u
+	c.Speed, c.SpeedGoal = mean(speed), mean(goal)
 }
 
 func (s *Simulator) initCab(id string, initial Settings) *cab {
@@ -78,7 +94,11 @@ func (s *Simulator) prepare(c *cab, members []Member, now time.Time) {
 		p := u.Performance
 		// Round each projected output to the nearest point without exceeding a unit limit.
 		limit := func(rate int) int { return max(1, ((rate+1)*100-51)/(100+m.Trim)) }
-		perf.Maximum = min(perf.Maximum, limit(p.Maximum))
+		cap := ((p.Maximum*10+1)*100 - 51) / (10 * (100 + m.Trim))
+		if cap == 0 {
+			blocked = "Reduce trim or raise the unit limit before driving."
+		}
+		perf.Maximum = min(perf.Maximum, max(1, cap))
 		if p.Momentum {
 			perf.Momentum = true
 			perf.Acceleration = min(perf.Acceleration, limit(p.Acceleration))
@@ -98,9 +118,10 @@ func (s *Simulator) prepare(c *cab, members []Member, now time.Time) {
 	}
 }
 
-func (s *Simulator) attach(c *cab) {
-	for _, unit := range c.Units {
+func (s *Simulator) attach(c *cab, members []Member) {
+	for i, unit := range c.Units {
 		u := s.cabs[unit.ID]
+		u.calibration = members[i].Calibration
 		u.parent = c
 		c.children = append(c.children, u)
 		u.Revision++
@@ -125,9 +146,9 @@ func (c *cab) memberView(u *cab, id string) State {
 		if m.ID != id {
 			continue
 		}
-		projected := m.project(c.State)
+		projected := c.unitReading(i)
 		v.Speed, v.Target, v.Reverse = projected.Speed, projected.Target, projected.Reverse
-		v.SpeedGoal = projected.Target
+		v.SpeedGoal = projected.SpeedGoal
 		v.Owner = c.Owner
 		v.Emergency = c.Emergency
 		v.Revision += c.Revision
