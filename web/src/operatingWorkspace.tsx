@@ -10,6 +10,7 @@ import {
   type Layout,
 } from "./layoutModel";
 import { Cab, type CabGuard } from "./throttle";
+import { LocalFreight } from "./localFreight";
 import { Manifest } from "./manifest";
 import { manifestFor } from "./dispatchModel";
 import { Instructions, steps, type Board } from "./freight";
@@ -129,21 +130,25 @@ export function OperatingWorkspace({
   const [action, code] = order ? steps[order.stage] : ["", ""];
   const spot = (id: string) => locationName(layout, id);
   const trainReady = !train || !!attached;
-  const claimBlock = !order
-    ? "No active job"
-    : foreign
-      ? "Coordinate with " + foreign.owner
-      : manifest.handling
-        ? "Handling order #" + manifest.handling.id
-        : locked
-          ? "Job claimed by " + order.owner
-          : handling
-            ? pickup
-              ? "Loading in progress"
-              : "Unloading in progress"
-            : unavailable
-              ? "Cab unavailable"
-              : undefined;
+  const local = board?.locals.find(
+    (p) => p.consistId === train?.id && p.tasks.length,
+  );
+  const claimBlock =
+    !order && !local
+      ? "No active job"
+      : foreign
+        ? "Coordinate with " + foreign.owner
+        : manifest.handling
+          ? "Handling order #" + manifest.handling.id
+          : locked
+            ? "Job claimed by " + order.owner
+            : handling
+              ? pickup
+                ? "Loading in progress"
+                : "Unloading in progress"
+              : disabled || (!!order && unavailable)
+                ? "Cab unavailable"
+                : undefined;
   function pick(id: number, candidateId = "") {
     remember("");
     choose(candidateId);
@@ -355,6 +360,36 @@ export function OperatingWorkspace({
                 ))}
               </select>
             </label>
+          )}
+          {train && board && cab && (
+            <LocalFreight
+              key={train.id}
+              train={train}
+              board={board}
+              layout={layout}
+              equipment={equipment}
+              here={trainPlace ?? ""}
+              blocked={hold || disabled || occupied || immobilized}
+              busy={hold || disabled}
+              selected={selected}
+              pick={pick}
+              save={(fields, message) =>
+                void write(path("freight/local"), fields, message)
+              }
+              arrive={(location) =>
+                void write(
+                  "consists/" + train.id + "/movements",
+                  {
+                    destination: location,
+                    revision: train.revision,
+                    localRevision: local?.revision,
+                    economyId: economy.id,
+                    note: "Local switch list · " + train.name,
+                  },
+                  "Recorded " + train.name + " at " + spot(location) + ".",
+                )
+              }
+            />
           )}
           {train && board && (
             <Manifest

@@ -500,6 +500,24 @@ A manifest lists the active orders in the selected economy for cars coupled to a
 
 The switch list groups cars by their next handling location, with work at the current stop first. Other stops follow the first occurrence in the lineup. Each row shows the car, cargo, supplier, customer, owner and next action. Select a row to work that order. The list does not calculate track access or reserve a route.
 
+### Local switch list
+
+Use **View train** with no job selected or open an order already on the train. Expand **Local switch list** to plan pickups before coupling. Each named train with a serviceable locomotive has one shared list per economy. All stops must be on the train’s current layout.
+
+- Add an order to schedule any pickup, loading and delivery still needed. The manifest shows the order once its car is coupled.
+- Choose an empty car and destination to schedule a setout. An uncoupled car gets a pickup at its recorded location first. The server treats an unassigned freight car as empty. Check the actual car before moving it.
+- Add a visit for a stop without car work. Move steps earlier or later to interleave cars while preserving each car’s sequence. Removing a car’s step drops its remaining work from the plan and leaves the order and train intact.
+
+The server saves each edit and up to 128 remaining steps. Disbanding the train deletes its list. Plans do not reserve cars, check siding capacity, set routes or issue throttle commands. Coordinate with the crew before moving. If another operator changes the plan, review the current first step. If a car moves elsewhere or its assignment changes, remove its remaining steps and plan again.
+
+**Demo run**
+
+1. Generate the demo coal orders. In **Workspace**, select **Twin Peaks** under **View train**. Add one coal order and then plan an empty move for hopper PRR 303 from River Bend to West Yard.
+2. After reaching Pine Ridge, record arrival. Once coupled, choose **Confirm pickup**. Reopen the same train after a restart to resume here.
+3. Open the order. Start loading, advance the demo clock 15 minutes and confirm loaded. Choose **Verify load** in the list.
+4. Record arrival at River Bend after moving the train. Start unloading, advance 10 minutes and confirm delivery. **Verify delivery** checks the receipt. The delivered hopper stays on the train.
+5. Confirm pickup of PRR 303 at River Bend. Return to West Yard, record arrival and confirm the empty setout after uncoupling. Check that 303 remains at the yard and that the run produced one receipt.
+
 ### Run the two-hopper coal extra
 
 1. On a fresh Pine Ridge & River demo, start a session and generate both coal orders. Open one in Workspace. Choose **Twin Peaks**, record the train at Pine Ridge and add the hopper. Under **Available here**, pick up the other order and confirm **Add car to Twin Peaks**.

@@ -3,7 +3,8 @@
 ## Current focus
 
 - [x] Run a [multi-order train manifest](docs/operations.md#train-manifests) with grouped stops, parallel handling, crew handoff, setout and restart checks.
-- [ ] Rehearse a mixed local with pickups at multiple stops and review whether crews need a saved stop order before coupling.
+- [x] Save a [local switch list](docs/operations.md#local-switch-list) before coupling and rehearse mixed pickups, delivery and empty setout across a restart in the browser.
+- [ ] Trial the mixed local with a crew on a physical layout and review siding capacity and recovery when a planned car moves.
 - [x] Add optional [signal enforcement](docs/operations.md#signal-enforcement) to automatic test trains with configurable approach speed and recovery.
 - [x] Calculate [automatic block and route signals](docs/operations.md#simulated-signals) on the server and explain live aspects in Dispatcher.
 - [x] Rehearse [delayed throws, stuck points and sensor loss](docs/operations.md#turnout-feedback) in Dispatcher with separate requested and reported positions.

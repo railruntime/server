@@ -40,16 +40,17 @@ type Receipt struct {
 	Date        string `json:"date"`
 }
 type Board struct {
-	Links        []Link     `json:"links"`
-	Trips        []Trip     `json:"trips"`
-	TransferCost float64    `json:"transferCost"`
-	Crew         []string   `json:"crew"`
-	SessionID    int64      `json:"sessionId"`
-	SessionName  string     `json:"sessionName"`
-	Auto         bool       `json:"auto"`
-	Capacities   []Capacity `json:"capacities"`
-	Orders       []Order    `json:"orders"`
-	Receipts     []Receipt  `json:"receipts"`
+	Locals       []LocalPlan `json:"locals"`
+	Links        []Link      `json:"links"`
+	Trips        []Trip      `json:"trips"`
+	TransferCost float64     `json:"transferCost"`
+	Crew         []string    `json:"crew"`
+	SessionID    int64       `json:"sessionId"`
+	SessionName  string      `json:"sessionName"`
+	Auto         bool        `json:"auto"`
+	Capacities   []Capacity  `json:"capacities"`
+	Orders       []Order     `json:"orders"`
+	Receipts     []Receipt   `json:"receipts"`
 }
 type Dispatch struct {
 	Manifest        []ManifestJob `json:"manifest,omitempty"`
@@ -93,6 +94,10 @@ func (s Store) Freight(ctx context.Context) (out Board, err error) {
 			return e
 		}
 		out.Receipts, e = list[Receipt](ctx, tx, `SELECT id,car,cargo,origin,destination,to_char(delivered_at,'YYYY-MM-DD HH24:MI') FROM freight_receipt WHERE economy_id=$1 ORDER BY delivered_at DESC,id DESC LIMIT 50`, s.id())
+		if e != nil {
+			return e
+		}
+		out.Locals, e = list[LocalPlan](ctx, tx, "SELECT consist_id,revision,tasks FROM local_freight WHERE economy_id=$1 ORDER BY consist_id", s.id())
 		if e != nil {
 			return e
 		}

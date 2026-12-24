@@ -23,9 +23,11 @@ type Consist struct {
 }
 
 type TrainMove struct {
-	Revision    int64   `json:"revision"`
-	Destination *string `json:"destination"`
-	Note        string  `json:"note"`
+	LocalRevision *int64  `json:"localRevision,omitempty"`
+	EconomyID     string  `json:"economyId,omitempty"`
+	Revision      int64   `json:"revision"`
+	Destination   *string `json:"destination"`
+	Note          string  `json:"note"`
 }
 
 const stale = Conflict("The consist changed or was disbanded. Refresh and try again.")
@@ -124,6 +126,24 @@ func (s Store) MoveConsist(ctx context.Context, id string, in TrainMove, actor s
 		}
 		if err != nil {
 			return err
+		}
+		// Local edits also lock the consist, so the next stop cannot change
+		// between this check and the movement journal write.
+		if in.LocalRevision != nil {
+			var ok bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM local_freight p
+ JOIN location dest ON dest.id::text=p.tasks->0->>'location'
+ JOIN track_layout l ON l.id=dest.layout_id AND l.economy_id=p.economy_id
+ JOIN consist_member m ON m.consist_id=p.consist_id
+ JOIN equipment e ON e.id=m.equipment_id
+ JOIN location origin ON origin.id=e.location_id AND origin.layout_id=dest.layout_id
+ WHERE p.consist_id::text=$1 AND p.economy_id=$2 AND p.revision=$3 AND dest.id::text=$4)`,
+				id, in.EconomyID, *in.LocalRevision, *in.Destination).Scan(&ok); err != nil {
+				return err
+			}
+			if !ok {
+				return Conflict("Switch list changed. Review the next stop before recording arrival.")
+			}
 		}
 		dest := "Unknown"
 		if *in.Destination != "" {
