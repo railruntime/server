@@ -1110,6 +1110,13 @@ paths:
                 action: {type: string, enum: [start, pause, resume, remove]}
                 rfidConsist: {type: string, description: Optional roster consist ID for test observations}
                 rfidRevision: {type: integer, format: int64, description: Expected revision of the selected consist}
+                approachSpeed:
+                  type: number
+                  default: 0
+                  description: At start, omit or use zero for advisory signals. A positive value enables automatic test train enforcement and must not exceed speed.
+                  oneOf:
+                    - {enum: [0]}
+                    - {minimum: 0.5, maximum: 48}
                 speed: {type: number, description: Inches per second. Required for start only (0.5 to 48).}
                 length: {type: number, description: Inches. Required for start only (1 to 240).}
       responses:
@@ -2378,6 +2385,8 @@ components:
               reverse: {type: boolean, default: false}
               speed: {type: number, minimum: 0, maximum: 48}
               length: {type: number, minimum: 1, maximum: 240}
+              approachSpeed: {type: number, minimum: 0.5, maximum: 48, description: Present for signal-enforced test trains only}
+              restriction: {type: string, description: Last approach or hold reason. A signal hold has zero speed and is distinct from manual pause.}
               distance: {type: number, description: Front distance from route entrance}
               total: {type: number, description: Track length without the train length}
               paused: {type: boolean}

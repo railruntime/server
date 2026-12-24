@@ -218,7 +218,28 @@ async function rehearseSignals(page) {
   await aspect(0, "Approach");
   await aspect(1, "Stop");
   await panel.locator("summary").click();
-  console.log("Route signal and linked automatic block indications passed");
+  const route = page.getByLabel("Simulated route");
+  await route.selectOption("North main");
+  await button(page, "Align and lock").click();
+  await page.getByLabel("Speed (in/s)", {exact:true}).fill("48");
+  await page.getByLabel("Signal enforcement", {exact:true}).selectOption("enforce");
+  const limit = page.getByLabel("Approach (in/s)");
+  await limit.fill("49");
+  assert.ok(await button(page, "Run test train").isDisabled());
+  await limit.fill("3");
+  await button(page, "Run test train").click();
+  const train = page.getByRole("group", {name:"Train on North main"});
+  await train.getByText(/Approach · North home/).waitFor();
+  await train.getByText(/3 in\/s/).waitFor();
+  await button(train, "Pause").click();
+  await train.getByText("Signal enforcement paused").waitFor();
+  await route.selectOption("South main");
+  await button(page, "Align and lock").click();
+  await button(train, "Resume").click();
+  await train.getByText(/48 in\/s/).waitFor();
+  await train.waitFor({state:"detached"});
+  await button(page, "Release route").click();
+  console.log("Linked signals, enforced approach, pause and recovery passed");
 }
 
 async function rehearseHubs(page) {

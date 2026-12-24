@@ -254,8 +254,10 @@ export function useDetection(revision?: number | "current") {
       length = 0,
       speed = 0,
       consist?: import("./layoutModel").Consist,
+      approachSpeed = 0,
     ) =>
       write("layout/train", {
+        approachSpeed,
         route,
         action,
         length,

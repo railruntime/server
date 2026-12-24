@@ -6,6 +6,8 @@ Run a model railroad from a browser on your local network. Catalog equipment, dr
 
 With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-from-the-web-throttle) between a browser and a simulated handheld.
 
+Try [signal enforcement](docs/operations.md#signal-enforcement) on a test train to rehearse restricted speed, stops and clearance recovery.
+
 Configure [automatic block signals](docs/operations.md#simulated-signals) and inspect the reason for each aspect in Dispatcher.
 
 Connect a [local hub process](docs/operations.md#local-hub-process) to simulate point feedback and section readings from another terminal. Run the [hub failure rehearsal](docs/alpha.md#hub-failure-rehearsal) to check two hubs during a connection loss.

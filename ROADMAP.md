@@ -2,6 +2,7 @@
 
 ## Current focus
 
+- [x] Add optional [signal enforcement](docs/operations.md#signal-enforcement) to automatic test trains with configurable approach speed and recovery.
 - [x] Calculate [automatic block and route signals](docs/operations.md#simulated-signals) on the server and explain live aspects in Dispatcher.
 - [x] Rehearse [delayed throws, stuck points and sensor loss](docs/operations.md#turnout-feedback) in Dispatcher with separate requested and reported positions.
 - [x] Exercise [delayed, intermittent, stuck and expired occupancy reports](docs/operations.md#occupancy-sensor-rehearsal) from operator inputs and simulated trains.

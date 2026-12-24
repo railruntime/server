@@ -17,20 +17,23 @@ type CabBinding struct {
 
 // Distance, speed and length use drawing inches and wall-clock seconds.
 type TrainInput struct {
-	RFIDConsist  string         `json:"rfidConsist,omitempty"`
-	RFIDRevision int64          `json:"rfidRevision,omitempty"`
-	Observe      ReaderObserver `json:"-"`
-	Cab          *CabBinding    `json:"-"`
-	Revision     int64          `json:"revision"`
-	Version      int64          `json:"version"`
-	Route        string         `json:"route"`
-	Action       string         `json:"action"`
-	Speed        float64        `json:"speed"`
-	Length       float64        `json:"length"`
+	ApproachSpeed float64        `json:"approachSpeed,omitempty"`
+	RFIDConsist   string         `json:"rfidConsist,omitempty"`
+	RFIDRevision  int64          `json:"rfidRevision,omitempty"`
+	Observe       ReaderObserver `json:"-"`
+	Cab           *CabBinding    `json:"-"`
+	Revision      int64          `json:"revision"`
+	Version       int64          `json:"version"`
+	Route         string         `json:"route"`
+	Action        string         `json:"action"`
+	Speed         float64        `json:"speed"`
+	Length        float64        `json:"length"`
 }
 type TrainState struct {
-	Cab     string `json:"cab,omitempty"`
-	Reverse bool   `json:"reverse,omitempty"`
+	ApproachSpeed float64 `json:"approachSpeed,omitempty"`
+	Restriction   string  `json:"restriction,omitempty"`
+	Cab           string  `json:"cab,omitempty"`
+	Reverse       bool    `json:"reverse,omitempty"`
 
 	Route    string  `json:"route"`
 	Speed    float64 `json:"speed"`
@@ -55,6 +58,8 @@ type readerCrossing struct {
 }
 
 type testTrain struct {
+	entries    []blockEntry
+	footprint  map[sectionKey]bool
 	readers    []readerCrossing
 	nextReader int
 	observe    ReaderObserver
@@ -111,6 +116,14 @@ func newTrain(d Drawing, r Route, in TrainInput, now time.Time) (*testTrain, err
 		return nil, Invalid("Use 0.5–48 inches per second and a length of 1–240 inches.")
 	}
 	t := &testTrain{observe: in.Observe, TrainState: TrainState{Route: r.Name, Speed: in.Speed, Length: in.Length}, blocks: map[string]bool{}, last: now, reported: now}
+	if in.ApproachSpeed != 0 {
+		if in.Cab != nil || in.ApproachSpeed < 0.5 || in.ApproachSpeed > in.Speed {
+			return nil, Invalid("Use an approach speed of 0.5 in/s up to the test train speed.")
+		}
+		t.ApproachSpeed = in.ApproachSpeed
+		t.maximum = in.Speed
+		t.footprint = map[sectionKey]bool{}
+	}
 	if in.Cab != nil {
 		t.cab = in.Cab
 		t.Cab = in.Cab.ID
@@ -125,6 +138,9 @@ func newTrain(d Drawing, r Route, in TrainInput, now time.Time) (*testTrain, err
 		key := sectionKey{s.Block, s.Section}
 		if s.Section == "" || s.Block == "" || key != prev && seen[key] {
 			return nil, Invalid("The train needs continuous detection with no return to a previous section.")
+		}
+		if t.ApproachSpeed > 0 && key.block != prev.block {
+			t.entries = append(t.entries, blockEntry{t.Total, key.block})
 		}
 		if key != prev {
 			if i > 0 {
@@ -197,6 +213,12 @@ func (sim *Detectors) commandTrain(d Drawing, in TrainInput, guard RouteStatus, 
 			if in.Cab != nil && !in.Cab.Ready() {
 				return Conflict("Take control and stop in Forward before placing this cab.")
 			}
+			if next.ApproachSpeed > 0 {
+				sim.protectedStep(next, 0)
+				if next.Speed == 0 {
+					return Conflict(next.Restriction)
+				}
+			}
 			sim.trains[in.Route] = next
 			sim.crossings(next, now)
 			return nil
@@ -259,6 +281,13 @@ func (sim *Detectors) crossings(t *testTrain, now time.Time) bool {
 	for t.cursor < len(t.events) && t.events[t.cursor].at <= t.Distance {
 		e := t.events[t.cursor]
 		t.cursor++
+		if t.footprint != nil {
+			if e.state == "occupied" {
+				t.footprint[e.key] = true
+			} else {
+				delete(t.footprint, e.key)
+			}
+		}
 		sim.observeSection(sim.trainPlan, e.key, e.state, now)
 		changed = true
 	}
@@ -309,6 +338,14 @@ func (sim *Detectors) tickOne(t *testTrain, now time.Time) bool {
 	}
 	from := t.Distance
 	step := elapsed * t.Speed
+	if t.ApproachSpeed > 0 {
+		oldSpeed, oldReason := t.Speed, t.Restriction
+		step = sim.protectedStep(t, elapsed)
+		motionChanged = oldSpeed != t.Speed || oldReason != t.Restriction
+		if step == 0 {
+			return motionChanged
+		}
+	}
 	if t.Reverse {
 		if p, ok := sim.progress[t.Route]; ok && t.Distance > 0 && p.Fault == "" {
 			p.Fault = "Train reversed."
@@ -323,6 +360,9 @@ func (sim *Detectors) tickOne(t *testTrain, now time.Time) bool {
 		}
 	} else {
 		t.Distance += step
+		if len(t.entries) > 1 && t.Distance >= t.entries[1].at {
+			t.entries = t.entries[1:]
+		}
 	}
 	t.observeReaders(from, step, now, elapsed)
 	changed := sim.crossings(t, now)
@@ -332,7 +372,11 @@ func (sim *Detectors) tickOne(t *testTrain, now time.Time) bool {
 	if changed {
 		sim.version++
 	}
-	if changed || motionChanged || now.Sub(t.reported) >= time.Second {
+	reportInterval := time.Second
+	if t.ApproachSpeed > 0 {
+		reportInterval = 250 * time.Millisecond
+	}
+	if changed || motionChanged || now.Sub(t.reported) >= reportInterval {
 		t.reported = now
 		return true
 	}

@@ -27,7 +27,7 @@ The emergency stop stays at the top for operators. Scroll down for functions, ow
 3. Enter the total train length and the speed at 100% throttle in drawing inches per second. Choose **Place on track**. The first section becomes occupied. The same route controls and map are available in **Cab mode**.
 4. Drive with the normal speed controls. The map follows actual simulated speed including momentum. Stop before reversing. Backing up returns along the same path and disables automatic release for that run. The cab stops at the entrance when backing up, retaining occupancy. Forward travel stops when the rear clears the exit. Release a remaining lock when clear.
 
-Emergency stop, simulated link loss or loss of control stops the train in place. Reclaim the same cab to resume. To abandon the run, stop and use **Remove train** in Dispatcher. This leaves affected readings unknown. Signals remain advisory. The map supports one cab-driven or automatic test train per independently locked route. Recorded equipment positions do not change.
+Emergency stop, simulated link loss or loss of control stops the train in place. Reclaim the same cab to resume. To abandon the run, stop and use **Remove train** in Dispatcher. This leaves affected readings unknown. Signals remain advisory for cab trains. The map supports one cab-driven or automatic test train per independently locked route. Recorded equipment positions do not change.
 
 ### Run multiple trains
 
@@ -259,7 +259,7 @@ Administrators can use **Devices → Layout hubs** to group turnout outputs and 
 1. On Pine Ridge & River, add **Mine tower**. Assign output **Summit** to channel 1 and input **North / Curve** to channel 2. Each turnout output includes its simulated position feedback. The same target cannot belong to two channels.
 2. In Dispatcher, select North, set Curve clear and then occupied. Back in Devices, **Replay clear** tests the first saved input. The rejected count increases, and Curve stays occupied. Reports from previous sessions, reports five seconds old or older and repeated or lower sequence numbers are rejected. Sequence numbers apply to inputs before per-section delay and fault simulation.
 3. Choose **Pause heartbeat**. The hub stays connected while silent until five seconds have elapsed since its last heartbeat. **Disconnect** and **Restart hub** take it offline immediately. Other hubs keep working. Check that Summit and Curve both show unknown, any pending throw or reading is cancelled and competing routes remain unavailable.
-4. **Reconnect** opens a new session with the existing assignments. The simulated points are sampled again without repeating a command. Supply fresh section readings in Dispatcher. An existing simulated train can continue moving during an outage. Check the whole route, wait for the train to exit or remove it, then release and lock again before starting another train.
+4. **Reconnect** opens a new session with the existing assignments. The simulated points are sampled again without repeating a command. Supply fresh section readings in Dispatcher. Trains in advisory mode can continue moving during an outage. Check the whole route, wait for the train to exit or remove it, then release and lock again before starting another train.
 5. Release affected routes before changing assignments. Unassigning returns a target to independent simulation. Remove an empty hub with **Remove hub**.
 
 ### Local hub process
@@ -269,7 +269,7 @@ Use a native server and the sibling hub checkout on the same trusted computer. T
 1. Use the assignments above. Resolve any wiring reviews and reset channel faults and detector timers. As an administrator in **Devices → Layout hubs**, choose **Disconnect**, then **Pair local process**.
 2. From the hub repository run `python3 -B peer.py` with Python 3.10 or newer. Append `--port PORT` if the server uses a different port from 8080. Paste the one-use code at the prompt within two minutes. Keep the terminal open. Only this process supplies readings for its assigned channels.
 3. Check the printed assignments. Points start normal and sections start unknown. Enter `2 clear`, then request reverse for Summit in Dispatcher. Watch for acknowledgement followed by position feedback. Enter `1 stuck` and request normal. The points should still read reverse. Enter `1 free` and issue a new request.
-4. Enter `2 occupied`, then `quit`. After five seconds without valid reports, both indications become unknown. A throw without a known result for ten seconds also ends the session. **Disconnect process** revokes it immediately. Inspect interrupted routes before manual release. Existing simulated trains can continue moving.
+4. Enter `2 occupied`, then `quit`. After five seconds without valid reports, both indications become unknown. A throw without a known result for ten seconds also ends the session. **Disconnect process** revokes it immediately. Inspect interrupted routes before manual release. Signal-enforced test trains hold on interrupted routes. Cab and advisory trains can keep moving.
 5. Pair again with a fresh code and verify new readings. **Reconnect** switches to built-in simulation. A server restart or plan save also requires a fresh session.
 
 Use the [hub failure rehearsal](alpha.md#hub-failure-rehearsal) to test delayed acknowledgements, a dropped reply and replacement while another hub continues reporting.
@@ -298,7 +298,7 @@ On Pine Ridge & River, choose **North**, then **Curve**. Set **Report delay** to
 - **Drop every second report** passes the first known input, drops the next and repeats. Dropped reports produce unknown. Resending counts as another input.
 - **Stuck occupied** forces occupancy until reconfigured. It overrides delay and expiry. Removing the fault requires a fresh reading before the section can clear.
 
-Changing settings discards previous evidence. While a train controls a block, operators can inject sensor faults but cannot manually supply readings. Keep the input separate from the indication used for signals and interlocking. The simulator runs an existing train through a sensor failure. Loss of evidence prevents automatic release for that lock cycle. After the train exits or is removed, verify all sections clear and release manually. RFID sightings never clear a section.
+Changing settings discards previous evidence. While a train controls a block, operators can inject sensor faults but cannot manually supply readings. Keep the input separate from the indication used for signals and interlocking. An advisory train can continue through a sensor failure. Loss of evidence prevents automatic release for that lock cycle. After the train exits or is removed, verify all sections clear and release manually. RFID sightings never clear a section.
 
 ### Named routes
 
@@ -340,11 +340,22 @@ These readings cannot identify a train or prove it traversed the route.
 
 1. Use a saved named route with a detector section on every segment. Adjacent segments can share one detector. The path cannot return to a previous detector. In **Track layout → Blocks**, initialize the route blocks to clear.
 2. Open **Dispatcher**, select the route and choose **Align and lock**. Set the train length in inches and speed in inches per second. Choose **Run test train**.
-3. Watch the train in Dispatcher, Overview or Blocks. Its front occupies each section and its rear clears it. Signals respond to the resulting block states. The run follows the locked path regardless of signal aspect. Automatic routes release after the rear leaves. Manual routes stay locked.
+3. Watch the train in Dispatcher, Overview or Blocks. Its front occupies each section and its rear clears it. Signals respond to the resulting block states. By default, signals are advisory. Choose **Enforce** before launch to apply them to this run. Automatic routes release after the rear leaves. Manual routes stay locked.
 
 Operators and admins can pause, resume or remove each test train from its own row below the map. Closing a browser leaves it running. Manual detector edits on its blocks are disabled during the run. **Remove train** changes its occupied sections to unknown and leaves the lock in place. Restore simulated readings in Blocks before manual release.
 
 The test train uses wall-clock time, independent of the economy clock, cab throttle and roster positions. Restarting the server discards the run.
+
+### Signal enforcement
+
+In Dispatcher, lock a clear route and set **Signals** to **Enforce**. Choose an approach speed from 0.5 in/s up to the train speed. This setting lasts for one automatic test train. Cab and handheld driving stay under operator control.
+
+Try North main in the fresh Pine Ridge & River demo. Set all North and South detectors clear. Lock North main only. Run at 6 in/s with Approach set to 2 in/s. South home is at Stop, so the train starts at 2 in/s. Lock South main while the train runs. Watch the train row return to 6 in/s. **Pause** overrides automatic recovery until you choose **Resume**.
+
+- The simulator uses the first track of each block along the route as its boundary. Signal icon placement is visual. A train observes the most restrictive automatic signal and any signal assigned to its own route. Occupied or unknown blocks are protected even without a signal.
+- An entrance Stop prevents launch. A Stop on the current block holds immediately. A Stop ahead caps speed at Approach and holds the front 0.25 drawing inches before the boundary, or immediately if closer. The train resumes on fresh clearance. The simulation applies limits instantly and checks at most one new block per tick. It does not model physical braking distance.
+- Dispatcher shows occupied track behind the train's front. Only the train's own motion check discounts its simulated footprint. External readings, stuck detectors and missing feedback still count. An interrupted route stays held after hub reconnection. Remove the train, verify the track, restore readings, then release and lock again.
+- For a two-block exercise, use a manual-release route with the second block monitored by a local hub process. After launch, report the downstream section occupied. Watch for Approach and then Held. Report clear to continue. Manual browser readings remain disabled on the train's blocks.
 
 ### Simulated signals
 
@@ -364,7 +375,7 @@ In **Track layout → Signals**, choose **New signal** and tap beside the track.
 
 Try a fresh Pine Ridge & River demo. Set all three sections in each of North and South clear and leave Summit and Junction normal. South home stays at Stop until **South main** is locked. North home shows Approach. Align and lock South main to see both signals clear. Release the route to restore Stop and Approach. Existing saved plans retain their original settings.
 
-The server calculates aspects from the same snapshot as interlocking. Saved signals use live readings even when the editor previews the drawing's initial turnout positions. Unsaved drafts and views without a current snapshot show Stop. Hiding block colors leaves signals visible. These indications are advisory. They cannot stop a train or grant movement authority.
+The server calculates aspects from the same snapshot as interlocking. Saved signals use live readings even when the editor previews the drawing's initial turnout positions. Unsaved drafts and views without a current snapshot show Stop. Hiding block colors leaves signals visible. Only [signal-enforced test trains](#signal-enforcement) respond automatically. These indications grant no physical movement authority.
 
 ## Record a move
 

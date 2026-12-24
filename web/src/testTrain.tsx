@@ -10,6 +10,8 @@ import type { useDetection } from "./blocks";
 import { Button } from "./ui";
 
 export type TrainState = {
+  approachSpeed?: number;
+  restriction?: string;
   cab?: string;
   reverse?: boolean;
   route: string;
@@ -93,6 +95,13 @@ function TrainRow({
             " in/s"}{" "}
         · {train.length} in · {percent}%
       </span>
+      {!!train.approachSpeed && (
+        <span role="status" className="font-medium">
+          {train.paused
+            ? "Signal enforcement paused"
+            : (train.restriction ?? "Signals enforced")}
+        </span>
+      )}
       {operate && (
         <>
           {!train.cab && (
@@ -150,6 +159,9 @@ export function LaunchTrain({
   const stale = !!hasReaders && !!selection && !consist;
   const [length, setLength] = useState("12");
   const [speed, setSpeed] = useState("6");
+  const [enforce, setEnforce] = useState(false);
+  const [approach, setApproach] = useState("2");
+  const invalidApproach = enforce && !(+approach >= 0.5 && +approach <= +speed);
   const status = route && monitor.interlocking?.[route.name];
   if (
     !operate ||
@@ -193,6 +205,37 @@ export function LaunchTrain({
           onChange={(e) => setSpeed(e.target.value)}
         />
       </label>
+      <label>
+        Signals
+        <select
+          aria-label="Signal enforcement"
+          value={enforce ? "enforce" : "advisory"}
+          onChange={(e) => setEnforce(e.target.value === "enforce")}
+        >
+          <option value="advisory">Advisory</option>
+          <option value="enforce">Enforce</option>
+        </select>
+      </label>
+      {enforce && (
+        <>
+          <label>
+            Approach (in/s)
+            <input
+              type="number"
+              min="0.5"
+              max={speed}
+              step="any"
+              value={approach}
+              onChange={(e) => setApproach(e.target.value)}
+            />
+          </label>
+          <small className="basis-full">
+            {invalidApproach
+              ? "Use 0.5 in/s up to the train speed."
+              : "Stops before blocked track. Resumes automatically on clearance unless paused."}
+          </small>
+        </>
+      )}
       {hasReaders && (
         <label>
           RFID consist
@@ -213,13 +256,21 @@ export function LaunchTrain({
       )}
       <Button
         disabled={
+          invalidApproach ||
           stale ||
           monitor.busy ||
           !!status.reason ||
           !(+length >= 1 && +length <= 240 && +speed >= 0.5 && +speed <= 48)
         }
         onClick={() =>
-          monitor.run(route.name, "start", +length, +speed, consist)
+          monitor.run(
+            route.name,
+            "start",
+            +length,
+            +speed,
+            consist,
+            enforce ? +approach : 0,
+          )
         }
       >
         <TrainFront size={16} />
@@ -250,7 +301,9 @@ export function TrainLayer({
     const start = performance.now();
     let frame = 0;
     const fixed =
-      train.paused || matchMedia("(prefers-reduced-motion: reduce)").matches;
+      !!train.approachSpeed ||
+      train.paused ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches;
     function paint(now: number) {
       // Extrapolate only to the next expected snapshot. Detector state stays authoritative.
       const elapsed = fixed

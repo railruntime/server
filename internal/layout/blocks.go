@@ -320,6 +320,10 @@ func (sim *Detectors) evaluateStored(revision int64, drawing Drawing, in *Detect
 	return result, nil
 }
 func (sim *Detectors) blockReadings(segments []Segment) []BlockReading {
+	return sim.trainBlocks(segments, nil)
+}
+
+func (sim *Detectors) trainBlocks(segments []Segment, footprint map[sectionKey]bool) []BlockReading {
 	blocks := []BlockReading{}
 	indices := map[string]int{}
 	for _, s := range segments {
@@ -347,6 +351,12 @@ func (sim *Detectors) blockReadings(segments []Segment) []BlockReading {
 				block.Sensors[s.Section] = sensor.SensorReport
 				if sensor.Status == "pending" {
 					state = "unknown"
+				}
+			}
+			key := sectionKey{s.Block, s.Section}
+			if state == "occupied" && footprint[key] && !sim.external(HubTarget{Block: s.Block, Section: s.Section}) {
+				if sensor := sim.sensors[key]; sensor == nil || sensor.Status == "reported" {
+					state = "clear"
 				}
 			}
 			block.Sections[s.Section] = state

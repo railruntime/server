@@ -12,6 +12,14 @@ This exercise borrows the session and ordering checks from the protocol reposito
 
 An optional [local process](operations.md#local-hub-process) takes exclusive responsibility for readings on one hub. The protocol repository's HUB_PEER.md describes the loopback HTTP exchange. One-use pairing and per-session bearer credentials live in memory. A complete, ordered snapshot acts as the heartbeat. Acknowledgement records acceptance only. A later sample reports the points. Simulated crossings cannot write external inputs, and a snapshot cannot establish the order of multiple detector changes. The process is trusted to report current values. Durable enrollment, physical feedback and independent protection remain open.
 
+## Automatic test train limits
+
+[Signal enforcement](operations.md#signal-enforcement) runs under the layout simulation lock before moving an automatic test train. The browser displays confirmed distances for these runs. A delayed tick can enter at most one new block. Detector crossings and RFID windows use only the distance actually travelled.
+
+Dispatcher, interlocking and automatic release retain the full detector history. The motion check builds a temporary view excluding the train's own local occupied sections so it can leave a block after its entrance signal turns red behind it. External occupancy, missing evidence and stuck detectors remain visible. The simulation knows the footprint because it generated the crossings. A real detector cannot establish that identity on its own.
+
+There is no braking model or command path from this check to a cab, decoder or physical hub. Independent embedded protection remains necessary.
+
 ## Saved virtual wiring
 
 The server assigns opaque IDs to drawing segments, turnouts and detection sections. A section shares one ID across its segments. Existing plans without IDs receive layout-local identifiers based on the original revision and order, which the next save writes into the drawing. Subsequent saves preserve recognized IDs and mint new ones for additions. Clients should preserve returned IDs when editing the same equipment and omit them on replacement.
