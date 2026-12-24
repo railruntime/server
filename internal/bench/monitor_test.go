@@ -90,3 +90,40 @@ func TestFleetConfig(t *testing.T) {
 		t.Fatal("mixed configuration")
 	}
 }
+
+func TestInterruptedWebSupervision(t *testing.T) {
+	m := &Monitor{}
+	now := time.Now()
+	report := func(owner string, at time.Time) *Observation {
+		o := observation(1, 1, 0)
+		o.Control = &Control{Owner: owner, Actor: "alice", State: "accepted", Revision: 4}
+		m.update(o, at)
+		return o
+	}
+	report("none", now)
+	if report("web", now).Control.Recovery {
+		t.Fatal("fresh claim blocked")
+	}
+	m.update(nil, now)
+	for i := 1; i <= 2; i++ {
+		o := report("web", now.Add(time.Duration(i)*time.Second))
+		req := Request{Instance: o.Instance, Action: "keep", Revision: 4}
+		if _, err := authorize(o, "alice", req); err == nil {
+			t.Fatal("restored a stale lease")
+		}
+		req.Action = "stop"
+		if _, err := authorize(o, "other", req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if report("handheld", now.Add(5*time.Second)).Control.Recovery {
+		t.Fatal("handheld requires web supervision")
+	}
+	if !report("web", now.Add(8*time.Second)).Control.Recovery {
+		t.Fatal("silent gap missed")
+	}
+	report("none", now.Add(9*time.Second))
+	if report("web", now.Add(10*time.Second)).Control.Recovery {
+		t.Fatal("fresh claim blocked")
+	}
+}

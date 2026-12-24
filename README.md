@@ -4,6 +4,8 @@ Run a model railroad from a browser on your local network. Catalog equipment, dr
 
 **0.1.0-alpha candidate.** This is a simulator. The cab, emergency stop, signals and turnout controls have no connection to physical equipment. Installation requires dependencies or images. Normal operation needs no cloud account or internet connection.
 
+With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-from-the-web-throttle) between a browser and a simulated handheld.
+
 ## Start locally
 
 From the repository root with Docker Compose v2 and OpenSSL, generate private credentials once and start the services.

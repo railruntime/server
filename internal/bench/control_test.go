@@ -75,3 +75,33 @@ func TestFunctionAuthority(t *testing.T) {
 	c.State = "uncertain"
 	check("tab", "")
 }
+
+func TestReservedTransfer(t *testing.T) {
+	speed := 10
+	c := Control{PeerControl: true, Owner: "web", Actor: "one", Revision: 5, State: "accepted", Speed: &speed}
+	o := Observation{Instance: "current", Ready: true, Control: &c}
+	check := func(actor, action string, ok bool) {
+		t.Helper()
+		got, err := authorize(&o, actor, Request{Instance: o.Instance, Revision: 5, Action: action})
+		if (err == nil) != ok || (ok && got != action) {
+			t.Fatalf("%s %s got %q %v", actor, action, got, err)
+		}
+	}
+	check("one", "request", false)
+	check("two", "request", true)
+	c.Requester = "two"
+	check("three", "request", false)
+	check("two", "approve", false)
+	check("one", "approve", false)
+	check("two", "cancel", true)
+	check("one", "decline", true)
+	check("three", "cancel", false)
+	check("one", "handoff", false)
+	speed = 0
+	check("one", "approve", true)
+	c.Owner, c.Actor, c.Requester, c.Reserved, c.Offered = "none", "none", "", "two", "web"
+	check("one", "claim", false)
+	check("three", "claim", false)
+	check("two", "claim", true)
+	check("one", "stop", true)
+}

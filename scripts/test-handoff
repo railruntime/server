@@ -108,9 +108,16 @@ class Run:
             api("api/devices", {"device": d["device"], "paired": True}, "PUT")
             api("api/devices", {"device": d["device"], "equipmentId": loco["id"]}, "PUT")
         self.device = devices[0]["device"]
-        self.wait("both profiles", lambda: api("api/decoder-cabs"),
+        rows = self.wait("both profiles", lambda: api("api/decoder-cabs"),
                   lambda rows: len(rows) == 2 and all(d["control"] and
                       d["control"].get("profileId") == d["profileId"] for d in rows))
+        peers = set()
+        for row in rows:
+            for role, prefix in (("decoderId", "D"), ("handheldId", "T"), ("gatewayId", "W")):
+                peer = row["control"][role]
+                require(peer == prefix + row["device"][:11], "wrong simulator peer identity")
+                peers.add(peer)
+        require(len(peers) == 6, "duplicate simulator peer identity")
 
     def spawn(self, args, env):
         process = subprocess.Popen(args, env=env)
@@ -194,6 +201,23 @@ class Run:
         self.guard = True
         self.a.local("decoder web")
         self.claim()
+        self.server.call("api/devices", {"device": self.device, "equipmentId": ""}, "PUT", expected=409)
+        other = secrets.token_hex(16)
+        self.web("request", tab=other)
+        pending = self.wait("second browser request", self.cab, lambda d: d.get("requestedBy"))
+        require(not pending["requested"] and "requester" not in pending["control"], "private actor leaked")
+        self.web("approve")
+        offered = self.wait("reserved offer", self.cab, lambda d: d.get("reservedFor"))
+        require(not offered["invited"] and "reserved" not in offered["control"], "reservation leaked")
+        self.web("claim", expected=409)
+        self.web("claim", tab=other)
+        self.wait("second browser owner", self.cab, lambda d: not d["mine"] and d["control"]["owner"]=="web")
+        self.web("drive", 100, expected=409)
+        self.web("stop")
+        self.actual(self.a, "none", 0)
+        self.a.local("decoder web")
+        self.claim()
+        print("Reserved browser transfer, stale owner rejection and non-owner stop passed", flush=True)
         self.web("drive", 401, expected=409)
         self.drive(250)
         self.observed(speed=180)

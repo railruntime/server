@@ -122,6 +122,12 @@ func (m *Monitor) poll(ctx context.Context) *Observation {
 	if json.Unmarshal(data, &o) != nil || len(o.Instance) != 32 {
 		return nil
 	}
+	if c := o.Control; c != nil && c.PeerControl {
+		suffix := m.device[:11]
+		if c.DecoderID != "D"+suffix || c.HandheldID != "T"+suffix || c.GatewayID != "W"+suffix {
+			return nil
+		}
+	}
 	return &o
 }
 
@@ -146,6 +152,14 @@ func (m *Monitor) update(o *Observation, now time.Time) []string {
 	} else if old == nil {
 		events = append(events, "Bench reconnected")
 	}
+	// Observing an existing browser owner after a gap never reinstates
+	// control. A handheld can continue independently while the server is down.
+	if c := o.Control; c != nil && c.Owner == "web" {
+		c.Recovery = old == nil || !old.Ready || old.Control == nil || old.Control.Recovery || now.Sub(m.last) >= 2*time.Second
+		if c.Recovery && (old == nil || old.Control == nil || !old.Control.Recovery) {
+			events = append(events, "Web supervision interrupted · stop required")
+		}
+	}
 	d := o.Diagnostics.Decoder
 	if d.StorageError && (old == nil || !old.Diagnostics.Decoder.StorageError) {
 		events = append(events, "Storage failure")
@@ -154,6 +168,17 @@ func (m *Monitor) update(o *Observation, now time.Time) []string {
 		events = append(events, "Decoder trip")
 	}
 	if old != nil {
+		if a, b := old.Control, o.Control; a != nil && b != nil {
+			if a.Owner != b.Owner || a.Actor != b.Actor {
+				events = append(events, "Control · "+b.Owner)
+			}
+			if a.Requester != b.Requester && b.Requester != "" {
+				events = append(events, "Control requested")
+			}
+			if a.Reserved != b.Reserved && b.Reserved != "" {
+				events = append(events, "Transfer reserved")
+			}
+		}
 		prev := old.Diagnostics.Decoder
 		if old.Trip && o.Ready && !o.Trip {
 			events = append(events, "Trip cleared")

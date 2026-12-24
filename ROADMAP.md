@@ -2,6 +2,9 @@
 
 ## Current focus
 
+- [x] Identify simulated peers and browser controllers, reserve transfers for a requester and restrict interrupted web sessions to stop.
+- [ ] Review physical gateway enrollment and controller revocation with the protocol and firmware projects.
+
 - [x] Validate named v2 commissioning checks, independently recompute speed expectations and exclude future-dated evidence.
 
 - [x] Share single-locomotive limits, momentum and speed curves across layout cabs and host benches. Require confirmation before web motion.

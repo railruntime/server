@@ -17,6 +17,13 @@ import (
 
 // Control is present only when a signed host simulation opts into web commands.
 type Control struct {
+	DecoderID     string  `json:"decoderId,omitempty"`
+	GatewayID     string  `json:"gatewayId,omitempty"`
+	HandheldID    string  `json:"handheldId,omitempty"`
+	Recovery      bool    `json:"recovery,omitempty"`
+	PeerControl   bool    `json:"peerControl,omitempty"`
+	Requester     string  `json:"requester,omitempty"`
+	Reserved      string  `json:"reserved,omitempty"`
 	MotionProfile bool    `json:"motionProfile,omitempty"`
 	Speed         *int    `json:"speed,omitempty"`
 	OutputEffects bool    `json:"outputEffects,omitempty"`
@@ -45,10 +52,32 @@ func authorize(o *Observation, actor string, req Request) (string, error) {
 		return "", errors.New("Decoder state changed. Check the current owner and retry.")
 	}
 	c := o.Control
+	if c.Recovery && req.Action != "stop" {
+		return "", errors.New("Web supervision interrupted. Stop the decoder and claim a fresh offer.")
+	}
 	switch req.Action {
 	case "stop":
 		return "stop", nil
+	case "request":
+		if c.PeerControl && actor != "" && c.Owner != "none" && c.Actor != actor && c.Requester == "" && c.State == "accepted" && !o.Trip {
+			return "request", nil
+		}
+	case "cancel":
+		if c.PeerControl && actor != "" && actor == c.Requester {
+			return "cancel", nil
+		}
+	case "approve", "decline":
+		if !c.PeerControl || actor == "" || actor != c.Actor || c.Owner != "web" || c.Requester == "" || c.State != "accepted" || o.Trip {
+			break
+		}
+		if req.Action == "approve" && (c.Demand != 0 || c.Speed == nil || *c.Speed != 0) {
+			return "", errors.New("Wait for zero demand and standstill before approving.")
+		}
+		return req.Action, nil
 	case "claim":
+		if c.Reserved != "" && c.Reserved != actor {
+			break
+		}
 		if c.Offered == "web" && c.Owner == "none" && !o.Trip {
 			return "claim", nil
 		}
@@ -66,6 +95,9 @@ func authorize(o *Observation, actor string, req Request) (string, error) {
 				value = "1"
 			}
 			return "fn " + strconv.Itoa(*req.Slot) + " " + value, nil
+		}
+		if req.Action == "handoff" && c.Requester != "" {
+			return "", errors.New("Approve or decline the pending request first.")
 		}
 		if req.Action == "handoff" && c.Demand != 0 {
 			return "", errors.New("Apply zero before handing off.")

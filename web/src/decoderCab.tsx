@@ -21,10 +21,22 @@ type Cab = {
   };
   calibration?: object;
   profileId: string;
+  outOfService: boolean;
+  controller: string;
+  ownerLabel?: string;
+  requestedBy?: string;
+  requested: boolean;
+  reservedFor?: string;
+  invited: boolean;
   mine: boolean;
   trip: boolean;
   control: null | {
     revision: number;
+    peerControl?: boolean;
+    decoderId?: string;
+    handheldId?: string;
+    gatewayId?: string;
+    recovery?: boolean;
     motionProfile?: boolean;
     speed?: number;
     profileId?: string;
@@ -234,7 +246,11 @@ function Controls({
           : c.state === "uncertain"
             ? "Command uncertain"
             : c.offered === "web"
-              ? "Browser may claim"
+              ? cab.invited
+                ? "Your transfer is ready"
+                : cab.reservedFor
+                  ? "Reserved for " + cab.reservedFor
+                  : "Browser may claim"
               : c.offered === "handheld"
                 ? "Waiting for handheld claim"
                 : active
@@ -257,7 +273,14 @@ function Controls({
         </Button>
       </div>
       {error && <p role="alert">{error}</p>}
-      {!c ? (
+      {cab.outOfService || c?.recovery ? (
+        <p role="alert">
+          {cab.outOfService
+            ? "Out of service. Emergency stop remains available while connected."
+            : "Web supervision interrupted. Stop the decoder, then claim a fresh offer."}{" "}
+          Use Local stop at the bench if needed.
+        </p>
+      ) : !c ? (
         <p>
           Check the simulator connection and start the keyed bench with{" "}
           <code>--web-control</code>. Use Local stop at the bench.
@@ -268,6 +291,71 @@ function Controls({
             Owner · {cab.mine ? "This browser" : c.owner} · Radio response ·{" "}
             {c.state}
           </p>
+          {c.peerControl && (
+            <div className="my-3 text-sm">
+              <p>
+                Decoder {c.decoderId} · Handheld {c.handheldId} · Gateway{" "}
+                {c.gatewayId}
+              </p>
+              <p>
+                This tab {cab.controller}{" "}
+                {cab.ownerLabel && " · Owner " + cab.ownerLabel}
+              </p>
+              {cab.requestedBy && (
+                <p role="status">
+                  {cab.requested
+                    ? "Waiting for owner approval"
+                    : cab.requestedBy + " requested control"}{" "}
+                  · 10 s request window
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2 mt-2">
+                {!cab.mine && !cab.requestedBy && c.owner !== "none" && (
+                  <Button
+                    disabled={!synced || waiting || c.state !== "accepted"}
+                    onClick={() => void send("request")}
+                  >
+                    Request control
+                  </Button>
+                )}
+                {cab.requested && (
+                  <Button
+                    disabled={waiting}
+                    onClick={() => void send("cancel")}
+                  >
+                    Cancel request
+                  </Button>
+                )}
+                {cab.mine && cab.requestedBy && (
+                  <>
+                    <Button
+                      disabled={
+                        !active ||
+                        waiting ||
+                        !synced ||
+                        c.demand !== 0 ||
+                        c.speed !== 0
+                      }
+                      onClick={() => void send("approve")}
+                    >
+                      Approve transfer
+                    </Button>
+                    <Button
+                      disabled={!active || waiting}
+                      onClick={() => void send("decline")}
+                    >
+                      Decline
+                    </Button>
+                    {(!!c.demand || !!c.speed) && (
+                      <span>
+                        Apply zero and wait for standstill to approve.
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
           <div className="my-4 grid grid-cols-2 gap-4 rounded bg-rail p-5 text-white">
             <div>
               Reported demand
@@ -306,7 +394,12 @@ function Controls({
           </label>
           <div className="my-4 flex flex-wrap gap-2">
             <Button
-              disabled={waiting || !synced || c.offered !== "web"}
+              disabled={
+                waiting ||
+                !synced ||
+                c.offered !== "web" ||
+                (!!cab.reservedFor && !cab.invited)
+              }
               onClick={() => void send("claim")}
             >
               Claim decoder
@@ -337,7 +430,12 @@ function Controls({
             </Button>
             <Button
               disabled={
-                !active || waiting || !synced || c.demand !== 0 || c.speed !== 0
+                !active ||
+                waiting ||
+                !synced ||
+                !!cab.requestedBy ||
+                c.demand !== 0 ||
+                c.speed !== 0
               }
               onClick={() => void send("handoff")}
             >

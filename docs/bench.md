@@ -156,8 +156,16 @@ Use matching server and protocol checkouts. The host advertises motion support, 
 1. Bind an in-service locomotive in **Devices**. As an operator or administrator, open **Throttle → Decoder bench** and select the correct name and locomotive. The **Layout simulator** uses separate trains and controls.
 2. At the desktop bench choose **Offer to browser**. In the server tab choose **Claim decoder** before the ten-second window closes. The first eligible browser tab to claim owns the simulated cab. Confirm **You have control** before applying a target.
 3. Move the signed slider and press **Apply**. Compare acknowledged and reported demand. Use **Keep alive** every few seconds to maintain supervision. This is manual. A late renewal can have less than ten seconds remaining.
-4. To reverse or hand off, choose **Zero target**, apply 0% and wait for acknowledgement and zero simulated speed. Choose **Pass to handheld**. At the bench choose **Claim**. To return, apply zero from the handheld, choose **Pass to browser** and claim in the server tab. The receiving side always starts at zero. A browser offer is open to eligible operators, not reserved for a named user.
+4. To reverse or hand off, choose **Zero target**, apply 0% and wait for acknowledgement and zero simulated speed. Choose **Pass to handheld**. At the bench choose **Claim**. To return, apply zero from the handheld, choose **Pass to browser** and claim in the server tab. The receiving side always starts at zero. This open offer is available to eligible operators.
 5. **Emergency stop** in Decoder bench requests a wireless stop for that selected decoder, even when another operator owns it. It can be lost. **Local stop** in the bench acts directly. Check the decoder console if a command is uncertain. A lost stop acknowledgement blocks automatic handoff. Recover with Local stop, a fresh offer and a new claim.
+
+### Request a specific transfer
+
+The desktop and browser show the same decoder (D), handheld (T) and gateway (W) IDs. The suffix comes from the simulator fingerprint. Each browser tab gets a short label scoped to its login, tab, device and locomotive. Labels are for recognition only.
+
+Choose **Request control** from the receiving tab or handheld. A single request can wait ten seconds. Cancel it from the requester or decline it from the owner. The owner can approve after applying zero and waiting for standstill. Once the decoder confirms inhibition, only the requester can claim the new offer within ten seconds. Other tabs cannot take it, even under the same account. Keep supervising the current session while deciding.
+
+An interrupted server connection to a web-owned bench requires a stop and fresh claim. This includes server restart, a failed observation or a gap of two seconds. Handheld operation can continue independently. An out-of-service locomotive remains visible for emergency stop. Devices rejects binding edits when the latest observation shows active control, an offer, motion or uncertainty. Offline edits cannot establish that a decoder stopped.
 
 Changing pages, losing the server, signing out or removing a binding can leave the last demand active until the local watchdog expires. Stop explicitly before leaving, editing bindings or marking equipment out of service. Reloading the page creates a new controller identity. There is no automatic claim, retry, renewal or recovery of movement. The independent layout simulator's stop cannot stop a decoder bench. No functionality here controls physical motors.
 
@@ -227,7 +235,7 @@ RAILRUNTIME_TEST_CLUSTER=yes scripts/test-handoff --cycles 20
 
 The default is five round trips. Increase the count for longer runs. The script builds a temporary native server, launches two keyed host simulators on loopback, signs in and pairs two new locomotives. It uses the same HTTP endpoints as the web throttle and desktop handheld console. No browser, USB connection or physical decoder is required.
 
-- Yard alternates direction between rounds and transfers control in both directions at zero. The test checks that a moving handoff, a different browser tab and a browser request during handheld ownership are rejected.
+- Yard alternates direction between rounds and transfers control in both directions at zero. The test checks six peer IDs, active binding protection, a transfer reserved for a second browser, stale owner rejection and a non-owner stop. It also rejects moving handoffs and unauthorized drive commands.
 - Main remains under handheld control at −25% demand. The test sends explicit keepalives and checks ownership, demand and the watchdog counter while Yard changes hands and during faults.
 - Losing a stop reply during handoff must leave Yard inhibited without offering control. Recovery uses a local stop and a fresh offer.
 - Losing the stop command during a radio outage leaves Yard at its last demand until the local watchdog expires. The test checks telemetry expiry, inhibited motion and cleared function state on reconnection.

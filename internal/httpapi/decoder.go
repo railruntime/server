@@ -13,6 +13,13 @@ import (
 )
 
 type decoderView struct {
+	OutOfService bool   `json:"outOfService"`
+	Controller   string `json:"controller"`
+	OwnerLabel   string `json:"ownerLabel,omitempty"`
+	RequestedBy  string `json:"requestedBy,omitempty"`
+	ReservedFor  string `json:"reservedFor,omitempty"`
+	Requested    bool   `json:"requested"`
+	Invited      bool   `json:"invited"`
 	bench.Configuration
 	ProfileID   string         `json:"profileId"`
 	Device      string         `json:"device"`
@@ -25,6 +32,17 @@ type decoderView struct {
 	Trip        bool           `json:"trip"`
 }
 
+// Labels identify a tab to operators. Only full server-derived IDs authorize actions.
+func controllerLabel(actor string) string {
+	switch actor {
+	case "", "none":
+		return ""
+	case "handheld":
+		return "Handheld"
+	default:
+		return "Browser " + actor[:min(8, len(actor))]
+	}
+}
 func actorID(session, tab, device, equipment string) string {
 	hash := sha256.Sum256([]byte(session + "\x00" + tab + "\x00" + device + "\x00" + equipment))
 	return hex.EncodeToString(hash[:])
@@ -43,19 +61,21 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 			send(w, 200, views)
 			return
 		}
-		rows, err := store.DB.Query(ctx, `SELECT b.device,b.equipment_id::text,e.throttle_profile,e.throttle_performance,e.speed_calibration,p.label FROM bench_binding b JOIN bench_pairing p USING(device) JOIN equipment e ON e.id=b.equipment_id WHERE b.device=ANY($1::text[]) AND e.kind='Locomotive' AND NOT e.out_of_service`, s.Devices.IDs())
+		rows, err := store.DB.Query(ctx, `SELECT b.device,b.equipment_id::text,e.throttle_profile,e.throttle_performance,e.speed_calibration,p.label,e.out_of_service FROM bench_binding b JOIN bench_pairing p USING(device) JOIN equipment e ON e.id=b.equipment_id WHERE b.device=ANY($1::text[]) AND e.kind='Locomotive'`, s.Devices.IDs())
 		if err != nil {
 			result(w, 200, nil, err)
 			return
 		}
 		defer rows.Close()
 		labels := map[string]string{}
+		out := map[string]bool{}
 		bindings := map[string]string{}
 		profiles := map[string]bench.Configuration{}
 		for rows.Next() {
 			var d, id, label string
+			var unavailable bool
 			var cfg bench.Configuration
-			if err := rows.Scan(&d, &id, &cfg.Profile, &cfg.Performance, &cfg.Calibration, &label); err != nil {
+			if err := rows.Scan(&d, &id, &cfg.Profile, &cfg.Performance, &cfg.Calibration, &label, &unavailable); err != nil {
 				result(w, 200, nil, err)
 				return
 			}
@@ -65,6 +85,7 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 			profiles[id] = cfg
 			bindings[d] = id
 			labels[d] = label
+			out[d] = unavailable
 		}
 		for _, d := range s.Devices {
 			status := d.Monitor.Status(time.Now())
@@ -72,7 +93,7 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 			if id == "" {
 				continue
 			}
-			v := decoderView{Configuration: profiles[id], ProfileID: profiles[id].ID(id), Name: d.Name, Device: status.Device, EquipmentID: id}
+			v := decoderView{OutOfService: out[status.Device], Configuration: profiles[id], ProfileID: profiles[id].ID(id), Name: d.Name, Device: status.Device, EquipmentID: id}
 			if labels[status.Device] != "" {
 				v.Name = labels[status.Device]
 			}
@@ -80,8 +101,15 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 				v.Instance, v.Sample, v.Trip = o.Instance, o.Sample, o.Trip
 				if o.Control != nil && o.Ready {
 					c := *o.Control
-					v.Mine = c.Actor == actorID(session, tab, status.Device, id)
-					c.Actor = ""
+					actor := actorID(session, tab, status.Device, id)
+					v.Controller = controllerLabel(actor)
+					v.OwnerLabel = controllerLabel(c.Actor)
+					v.RequestedBy = controllerLabel(c.Requester)
+					v.ReservedFor = controllerLabel(c.Reserved)
+					v.Mine = c.Actor == actor
+					v.Requested = c.Requester == actor
+					v.Invited = c.Reserved == actor
+					c.Actor, c.Requester, c.Reserved = "", "", ""
 					v.Control = &c
 				}
 			}
@@ -120,7 +148,7 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 			send(w, 409, "Binding unavailable. Check the decoder console.")
 			return
 		}
-		if req.Action == "claim" || req.Action == "keep" || req.Action == "function" || req.Action == "handoff" || (req.Action == "drive" && req.Demand != nil && *req.Demand != 0) {
+		if req.Action == "request" || req.Action == "approve" || req.Action == "claim" || req.Action == "keep" || req.Action == "function" || req.Action == "handoff" || (req.Action == "drive" && req.Demand != nil && *req.Demand != 0) {
 			o := d.Monitor.Status(time.Now()).Reading
 			if !cfg.Normalize() || o == nil || o.Control == nil || !o.Control.MotionProfile || o.Control.ProfileID == nil || *o.Control.ProfileID != cfg.ID(id) {
 				send(w, 409, "Stop the decoder and wait for locomotive settings to sync.")
@@ -170,7 +198,7 @@ func (s *Server) saveDecoderProfile(store roster.Store, w http.ResponseWriter, r
 		}
 		o := status.Reading
 		if o == nil || !o.Ready || o.Instance != in.Instance || o.Trip || o.Control == nil || o.Control.ProfileID == nil ||
-			o.Control.Revision != in.Revision || o.Control.State == "uncertain" ||
+			o.Control.Recovery || o.Control.Revision != in.Revision || o.Control.State == "uncertain" ||
 			(o.Control.Owner != "none" && (o.Control.Actor != actorID(session, tab, in.Device, in.EquipmentID) || o.Control.Demand != 0 || o.Control.State != "accepted")) {
 			send(w, 409, "Stop the decoder and check control before saving.")
 			return

@@ -1,6 +1,6 @@
 # Connecting a future controller
 
-The [desktop bench](bench.md) supports observation and opt-in host-only commands. Browser and handheld inputs share a single simulated paired cab. Independent radio controllers and physical devices remain proposals.
+The [desktop bench](bench.md) supports observation and opt-in host-only commands. The simulated gateway and handheld use distinct paired identities. The host arbitrates browser actors and the simulated decoder enforces the active radio session. Physical multi-peer pairing remains a proposal.
 
 ## What exists
 

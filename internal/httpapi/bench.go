@@ -46,7 +46,7 @@ func (server *Server) devices(s roster.Store, r *http.Request) ([]deviceView, er
 		view := deviceView{ConfiguredName: device.Name, Port: device.Port, Status: device.Monitor.Status(time.Now())}
 		if view.Reading != nil && view.Reading.Control != nil {
 			c := *view.Reading.Control
-			c.Actor = ""
+			c.Actor, c.Requester, c.Reserved = "", "", ""
 			view.Reading.Control = &c
 		}
 		if err := rows.Scan(&view.PairedAt, &view.Name, &view.EquipmentID, &view.Events); err != nil {
@@ -111,6 +111,13 @@ func saveBinding(s roster.Store, w http.ResponseWriter, r *http.Request, status 
 	if device == "" || equipment == nil {
 		send(w, 409, "Refresh the bench connection.")
 		return
+	}
+	if o := status.Reading; o != nil && o.Control != nil {
+		c := o.Control
+		if c.Owner != "none" || c.Offered != "none" || c.State == "uncertain" || c.Demand != 0 || (c.Speed != nil && *c.Speed != 0) {
+			send(w, 409, "Stop the decoder and close any offer before changing its binding.")
+			return
+		}
 	}
 	if *equipment == "" {
 		_, err := s.DB.Exec(ctx, "DELETE FROM bench_binding WHERE device=$1", status.Device)
