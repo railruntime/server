@@ -60,6 +60,7 @@ export type FreightRun = {
   carLabel: string;
 };
 type Props = {
+  openWorkspace: (id: number) => void;
   openCab: (run: FreightRun) => void;
   economyId: string;
   focusOrder?: number;
@@ -76,13 +77,13 @@ type Props = {
   clock: () => void;
   refresh: () => Promise<void>;
 };
-const steps = {
+export const steps = {
   assigned: ["Start loading", "load"],
   loading: ["Confirm loaded", "depart"],
   loaded: ["Start unloading", "unload"],
   unloading: ["Confirm delivery", "deliver"],
 };
-function Instructions({
+export function Instructions({
   order,
   layout,
   current,
@@ -216,6 +217,7 @@ export function FreightBrief({
 }
 
 export function Freight({
+  openWorkspace,
   openCab,
   economyId,
   focusOrder,
@@ -451,6 +453,9 @@ export function Freight({
                     <b>
                       Order #{o.id} · {o.stage}
                     </b>
+                    <Button disabled={busy} onClick={() => openWorkspace(o.id)}>
+                      Open workspace
+                    </Button>
                     {board.sessionId > 0 && (
                       <div className="flex flex-wrap items-center gap-2 text-sm">
                         <strong>

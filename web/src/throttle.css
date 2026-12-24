@@ -190,3 +190,9 @@
   width: auto;
   margin: 0;
 }
+
+@media (width < 80rem) {
+  html:has(#layout-cab) {
+    scroll-padding-bottom: 84px;
+  }
+}

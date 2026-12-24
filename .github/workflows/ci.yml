@@ -38,6 +38,8 @@ jobs:
       - run: scripts/test-install native
       - name: Run a two-operator freight session across restarts
         run: node tests/browser/session.mjs
+      - name: Run the same freight session inside Operating Workspace
+        run: node tests/browser/session.mjs --workspace
       - name: Exercise recovery with matching PostgreSQL clients
         run: |
           docker run --rm --network host -v "$PWD:/repo:ro" -w /repo \

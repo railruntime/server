@@ -29,6 +29,7 @@ npm --prefix web ci
 npm --prefix web run build
 npm --prefix tests/browser ci
 RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs
+RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --workspace
 ```
 
 The test creates a random database and builds a temporary server. It drops that database on exit. It uses no decoder or physical interfaces.
@@ -40,7 +41,7 @@ The test creates a random database and builds a temporary server. It drops that 
 
 The 70-ton load earns Summit Mine 280 credits at four credits per ton. Production costs 70 credits. River Power pays 280. Over 25 simulated minutes the mine produces five tons and the plant consumes five. Expected closing stocks are 115 and 85 tons respectively.
 
-**Operator feedback to collect.** Returning from the throttle focuses the original order. Advancing the clock and recording the consist move each require navigating back to Freight and finding the order again. Try this with a longer job list before changing navigation. This short automated run does not exercise extended shifts or physical train handling.
+The second run repeats the delivery in [Operating workspace](operations.md#operating-workspace). It checks order retention on reload, live handoff, cab controls, phone-width emergency stop visibility, delivery and selection of another order. Both paths must produce the same inventory, accounting and session totals. A longer human session and physical train handling remain untested.
 
 ## Handoff
 

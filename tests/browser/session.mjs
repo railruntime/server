@@ -21,6 +21,7 @@ const db = "rr_session_" + randomBytes(10).toString("hex");
 const password = randomBytes(24).toString("hex");
 const work = mkdtempSync(join(tmpdir(), "railruntime-session-"));
 const binary = join(work, "server");
+const workspace = process.argv.includes("--workspace");
 const errors = [];
 let child,
   browser,
@@ -163,8 +164,29 @@ async function main() {
   assert.equal(order.stage, "assigned");
   const job = (page) => page.locator("#order-" + order.id);
   const act = (page, name) => button(job(page), name).click();
-  await act(dispatcher, "Claim job");
-  await button(job(dispatcher), "Release job").waitFor();
+  async function openWorkspace(page) {
+    await act(page, "Open workspace");
+    // Hash navigation returns before React replaces the multi-order board.
+    const sheet = page.getByRole("region", { name: "Operating assignment" });
+    await sheet
+      .getByRole("list", {
+        name: "Switching steps for order " + order.id,
+        exact: true,
+      })
+      .waitFor();
+    assert.equal(
+      await sheet.getByLabel("Freight order").inputValue(),
+      String(order.id),
+    );
+  }
+  if (workspace) {
+    await openWorkspace(dispatcher);
+    await button(dispatcher, "Claim job").click();
+    await button(dispatcher, "Release job").waitFor();
+  } else {
+    await act(dispatcher, "Claim job");
+    await button(job(dispatcher), "Release job").waitFor();
+  }
   const roster = (await read(dispatcher, "roster")).equipment;
   const hopper = roster.find((e) => e.id === order.carId);
   console.log(
@@ -175,35 +197,54 @@ async function main() {
     hopper.roadNumber,
   );
   // Bring the power to the car before adding it to the train.
-  await go(dispatcher, "Consists");
-  await move(dispatcher, "Pine Ridge");
-  await button(dispatcher, "Edit consist").click();
-  await dispatcher.getByLabel("Add equipment").selectOption(order.carId);
-  await button(dispatcher, "Save consist").click();
-  await dispatcher.getByText("Saved Twin Peaks.", { exact: true }).waitFor();
-  await go(dispatcher, "Freight");
-  await act(dispatcher, "Start loading");
-  await job(dispatcher)
-    .getByText(/· loading$/)
-    .waitFor();
-  await go(dispatcher, "Consists");
-  await dispatcher
-    .locator(".trainMove select")
-    .selectOption({ label: "River Bend" });
-  await button(dispatcher, "Record consist move").click();
-  await dispatcher
-    .getByText("Finish loading or unloading before recording this move.", {
-      exact: true,
-    })
-    .waitFor();
-  assert.equal((await report(dispatcher)).moves, 1);
-  console.log("Premature movement blocked during loading");
-  await go(dispatcher, "Freight");
-  await advance(dispatcher, job(dispatcher), 15);
-  await act(dispatcher, "Confirm loaded");
-  await job(dispatcher)
-    .getByText(/· loaded$/)
-    .waitFor();
+  if (workspace) {
+    const power = dispatcher.getByLabel("Consist for pickup");
+    await power.selectOption({ label: "Twin Peaks · West Yard" });
+    await button(dispatcher, "Record Twin Peaks at Pine Ridge").click();
+    await button(dispatcher, "Add car to Twin Peaks").click();
+    await button(dispatcher, "Start loading").click();
+    await button(dispatcher, "Advance 15 min").waitFor();
+    assert.equal(await button(dispatcher, "Take control").count(), 0);
+    await button(dispatcher, "Advance 15 min").click();
+    await button(dispatcher, "Confirm loaded").click();
+    await button(dispatcher, "Record Twin Peaks at River Bend").waitFor();
+    await dispatcher.reload();
+    await button(dispatcher, "Record Twin Peaks at River Bend").waitFor();
+    assert.equal(
+      await dispatcher.getByLabel("Freight order").inputValue(),
+      String(order.id),
+    );
+  } else {
+    await go(dispatcher, "Consists");
+    await move(dispatcher, "Pine Ridge");
+    await button(dispatcher, "Edit consist").click();
+    await dispatcher.getByLabel("Add equipment").selectOption(order.carId);
+    await button(dispatcher, "Save consist").click();
+    await dispatcher.getByText("Saved Twin Peaks.", { exact: true }).waitFor();
+    await go(dispatcher, "Freight");
+    await act(dispatcher, "Start loading");
+    await job(dispatcher)
+      .getByText(/· loading$/)
+      .waitFor();
+    await go(dispatcher, "Consists");
+    await dispatcher
+      .locator(".trainMove select")
+      .selectOption({ label: "River Bend" });
+    await button(dispatcher, "Record consist move").click();
+    await dispatcher
+      .getByText("Finish loading or unloading before recording this move.", {
+        exact: true,
+      })
+      .waitFor();
+    assert.equal((await report(dispatcher)).moves, 1);
+    console.log("Premature movement blocked during loading");
+    await go(dispatcher, "Freight");
+    await advance(dispatcher, job(dispatcher), 15);
+    await act(dispatcher, "Confirm loaded");
+    await job(dispatcher)
+      .getByText(/· loaded$/)
+      .waitFor();
+  }
   const loaded = await economy(dispatcher);
   assert.equal(
     loaded.stocks.find((s) => s.industry === "Summit Mine").quantity,
@@ -231,14 +272,29 @@ async function main() {
     "admin",
   );
   await go(dispatcher, "Freight");
-  await act(dispatcher, "Release job");
-  await act(crew, "Claim job");
-  await button(job(crew), "Release job").waitFor();
-  await act(crew, "Open Twin Peaks throttle");
-  await crew
-    .getByLabel("Freight assignment")
-    .getByText(/Summit Mine → River Power/)
-    .waitFor();
+  if (workspace) {
+    await openWorkspace(crew);
+    await crew.getByText(/Claimed by admin/).waitFor();
+    assert.equal(await button(crew, "Take control").count(), 0);
+    await openWorkspace(dispatcher);
+    await button(dispatcher, "Release job").click();
+    await button(crew, "Claim job").click();
+    await button(crew, "Release job").waitFor();
+    await dispatcher.getByText(/Claimed by casey/).waitFor();
+    await button(crew, "Jump to cab").click();
+    await crew.waitForFunction(
+      () => document.activeElement?.id === "layout-cab",
+    );
+  } else {
+    await act(dispatcher, "Release job");
+    await act(crew, "Claim job");
+    await button(job(crew), "Release job").waitFor();
+    await act(crew, "Open Twin Peaks throttle");
+    await crew
+      .getByLabel("Freight assignment")
+      .getByText(/Summit Mine → River Power/)
+      .waitFor();
+  }
   assert(
     await crew.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -252,23 +308,54 @@ async function main() {
   await crew.locator("output").filter({ hasText: /^5%$/ }).first().waitFor();
   assert(await button(crew, "Return to freight").isDisabled());
   assert(await button(crew, "Release control").isDisabled());
+  if (workspace) {
+    await button(crew, "Job sheet").click();
+    await crew.waitForFunction(
+      () => document.activeElement?.id === "work-order",
+    );
+    const stop = await button(crew, "Emergency stop").boundingBox();
+    assert(
+      stop && stop.y >= 0 && stop.y + stop.height <= crew.viewportSize().height,
+      "mobile emergency stop out of view",
+    );
+    assert(await crew.getByLabel("Freight order").isDisabled());
+    assert(await button(crew, "Release job").isDisabled());
+    assert(await button(crew, "Record Twin Peaks at River Bend").isDisabled());
+  }
   await button(crew, "Stop").click();
   await button(crew, "Release control").click();
-  await button(crew, "Return to freight").click();
-  await job(crew).waitFor();
-  await crew.waitForFunction(
-    (id) => document.activeElement?.id === "order-" + id,
-    order.id,
-  );
-  assert.equal((await report(crew)).moves, 1);
-  console.log("Restart, handoff and throttle passed");
-  await act(crew, "Record Twin Peaks at River Bend");
-  await move(crew, "River Bend");
-  await go(crew, "Freight");
-  await act(crew, "Start unloading");
-  await advance(crew, job(crew), 10);
-  await act(crew, "Confirm delivery");
-  await job(crew).waitFor({ state: "detached" });
+  if (workspace) {
+    assert.equal((await report(crew)).moves, 1);
+    await button(crew, "Record Twin Peaks at River Bend").click();
+    await button(crew, "Start unloading").click();
+    await button(crew, "Advance 10 min").click();
+    await button(crew, "Confirm delivery").click();
+    await crew.getByText(/Delivered order #/).waitFor();
+    await crew.getByLabel("Freight order").selectOption(String(orders[1].id));
+    await button(crew, "Claim job").waitFor();
+    assert.equal(await button(crew, "Take control").count(), 0);
+    assert.equal(await crew.getByLabel("Consist for pickup").inputValue(), "");
+    assert.equal(new URL(crew.url()).hash, "#/workspace");
+    console.log(
+      "Workspace pickup, restart, live handoff, throttle and delivery passed",
+    );
+  } else {
+    await button(crew, "Return to freight").click();
+    await job(crew).waitFor();
+    await crew.waitForFunction(
+      (id) => document.activeElement?.id === "order-" + id,
+      order.id,
+    );
+    assert.equal((await report(crew)).moves, 1);
+    console.log("Restart, handoff and throttle passed");
+    await act(crew, "Record Twin Peaks at River Bend");
+    await move(crew, "River Bend");
+    await go(crew, "Freight");
+    await act(crew, "Start unloading");
+    await advance(crew, job(crew), 10);
+    await act(crew, "Confirm delivery");
+    await job(crew).waitFor({ state: "detached" });
+  }
   const final = await freight(crew);
   assert.equal(final.receipts.length, 1);
   assert.deepEqual(

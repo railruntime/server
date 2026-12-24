@@ -203,7 +203,10 @@ export function Throttle({
   );
 }
 
-function Cab({
+export type CabGuard = { pinned: boolean; occupied: boolean };
+export function Cab({
+  worksheet,
+  claimBlock,
   run,
   returnToFreight,
   layout,
@@ -212,12 +215,14 @@ function Cab({
   select,
   viewer,
 }: {
+  worksheet?: (guard: CabGuard) => React.ReactNode;
+  claimBlock?: string;
   layout?: Layout;
   run?: FreightRun;
-  returnToFreight: () => void;
+  returnToFreight?: () => void;
   engine: Choice;
   engines: Choice[];
-  select: (id: string) => void;
+  select?: (id: string) => void;
   viewer: boolean;
 }) {
   const [headers] = useState(() => ({
@@ -305,7 +310,7 @@ function Cab({
             : state.connected
               ? state.blocked
                 ? "Unavailable"
-                : "Available"
+                : claimBlock || "Available"
               : "Link down"}
       </strong>
       {viewer ? (
@@ -318,7 +323,7 @@ function Cab({
         <Button disabled={busy || offline} onClick={() => send("cancel")}>
           Cancel request
         </Button>
-      ) : state.owner && !state.blocked ? (
+      ) : claimBlock ? null : state.owner && !state.blocked ? (
         <Button
           disabled={busy || offline || state.emergency || state.pending}
           onClick={() => send("request")}
@@ -524,121 +529,160 @@ function Cab({
     </div>
   );
   return (
-    <section className="cab">
-      <div className="flex flex-wrap items-end gap-4">
-        <label className="grow min-w-0">
-          Locomotive or consist
-          <select
-            value={engine.id}
-            disabled={mine || waiting || busy}
-            onChange={(e) => select(e.target.value)}
-          >
-            {engines.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!expanded && owner}
-        <Button disabled={!state} onClick={() => expand(true)}>
-          <Maximize2 size={17} />
-          Cab mode
-        </Button>
-      </div>
-      {run && layout && !expanded && (
-        <FreightBrief
-          run={run}
-          layout={layout}
-          back={returnToFreight}
-          blocked={mine || busy || waiting}
-        />
-      )}
-      {expanded && state ? (
-        <CabMode
-          name={engine.name}
-          state={state}
-          offline={offline}
-          close={() => expand(false)}
-          owner={owner}
-          emergency={emergency}
-          drive={drive}
-          units={units}
-          functions={functions}
-          notice={notice}
-          track={track}
-        />
-      ) : (
-        <>
-          {notice}
-          {state && (
-            <>
-              {state.blocked && <p role="status">{state.blocked}</p>}
-              <div className="cabPanel">
-                <div className="flex justify-between items-center gap-2 flex-wrap">
-                  <div>
-                    <div className="text-mist text-sm">
-                      {offline
-                        ? "Last known speed"
-                        : state.emergency
-                          ? "Emergency stop latched"
-                          : state.reverse
-                            ? "Reverse"
-                            : "Forward"}
-                    </div>
-                    <output className="text-5xl font-semibold tabular-nums">
-                      {state.speed}%
-                    </output>
-                    <div className="text-mist text-sm tabular-nums mt-2">
-                      Demand {state.target}% · Goal {state.speedGoal}% · Limit{" "}
-                      {state.performance.maximum}%
-                    </div>
-                    {state.performance.momentum && (
-                      <div className="text-signal text-sm">
-                        {state.speedGoal > state.speed
-                          ? "Accelerating"
-                          : state.speedGoal < state.speed
-                            ? "Braking"
-                            : "Momentum on"}
+    <>
+      {worksheet?.({
+        pinned: mine || waiting || busy,
+        occupied:
+          !state ||
+          offline ||
+          busy ||
+          !!state.owner ||
+          waiting ||
+          !stopped ||
+          !!state.blocked,
+      })}
+      <section
+        className="cab min-w-0"
+        id={worksheet ? "layout-cab" : undefined}
+        tabIndex={worksheet ? -1 : undefined}
+      >
+        <div className="flex flex-wrap items-end gap-4">
+          {select ? (
+            <label className="grow min-w-0">
+              Locomotive or consist
+              <select
+                value={engine.id}
+                disabled={mine || waiting || busy}
+                onChange={(e) => select(e.target.value)}
+              >
+                {engines.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <h2 className="grow">{engine.name}</h2>
+          )}
+          {worksheet && !expanded && (
+            <Button
+              className="xl:hidden!"
+              onClick={() => document.getElementById("work-order")?.focus()}
+            >
+              Job sheet
+            </Button>
+          )}
+          {!expanded && owner}
+          <Button disabled={!state} onClick={() => expand(true)}>
+            <Maximize2 size={17} />
+            Cab mode
+          </Button>
+        </div>
+        {run && returnToFreight && layout && !expanded && (
+          <FreightBrief
+            run={run}
+            layout={layout}
+            back={returnToFreight}
+            blocked={mine || busy || waiting}
+          />
+        )}
+        {expanded && state ? (
+          <CabMode
+            name={engine.name}
+            state={state}
+            offline={offline}
+            close={() => expand(false)}
+            owner={owner}
+            emergency={emergency}
+            drive={drive}
+            units={units}
+            functions={functions}
+            notice={notice}
+            track={track}
+          />
+        ) : (
+          <>
+            {notice}
+            {state && (
+              <>
+                {state.blocked && <p role="status">{state.blocked}</p>}
+                <div className="cabPanel">
+                  <div className="flex justify-between items-center gap-2 flex-wrap">
+                    <div>
+                      <div className="text-mist text-sm">
+                        {offline
+                          ? "Last known speed"
+                          : state.emergency
+                            ? "Emergency stop latched"
+                            : state.reverse
+                              ? "Reverse"
+                              : "Forward"}
                       </div>
+                      <output className="text-5xl font-semibold tabular-nums">
+                        {state.speed}%
+                      </output>
+                      <div className="text-mist text-sm tabular-nums mt-2">
+                        Demand {state.target}% · Goal {state.speedGoal}% · Limit{" "}
+                        {state.performance.maximum}%
+                      </div>
+                      {state.performance.momentum && (
+                        <div className="text-signal text-sm">
+                          {state.speedGoal > state.speed
+                            ? "Accelerating"
+                            : state.speedGoal < state.speed
+                              ? "Braking"
+                              : "Momentum on"}
+                        </div>
+                      )}
+                    </div>
+                    {worksheet && mine ? (
+                      <div className="max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:z-10 max-xl:flex max-xl:items-center max-xl:justify-between max-xl:gap-2 max-xl:bg-rail max-xl:p-3">
+                        <span className="xl:hidden text-sm font-semibold truncate">
+                          {engine.name} ·{" "}
+                          {offline ? "Offline" : state.speed + "%"}
+                        </span>
+                        {emergency}
+                      </div>
+                    ) : (
+                      emergency
                     )}
                   </div>
-                  {emergency}
+                  {drive}
                 </div>
-                {drive}
-              </div>
-              {track}
-              {units}
-              {functions}
-            </>
-          )}
-        </>
-      )}
-      {state && mine && (
-        <>
-          <p className="text-sm">
-            Stop before changing direction or releasing control. Leaving this
-            screen or hiding the tab for six seconds stops the simulator and
-            releases control.
-          </p>
-          <details>
-            <summary>Simulator settings</summary>
-            {!state.units && (
-              <DrivingEditor
-                key={engine.id}
-                value={state.performance}
-                profile={state.profile}
-                disabled={!!locked || !stopped}
-                save={(fields) => send("configure", fields)}
-              />
+                {track}
+                {units}
+                {functions}
+              </>
             )}
-            <Button disabled={busy} onClick={() => send("disconnect")}>
-              Simulate link loss
-            </Button>
-          </details>
-        </>
-      )}
-    </section>
+          </>
+        )}
+        {state && mine && (
+          <>
+            <p className="text-sm">
+              Stop before changing direction or releasing control. Leaving this
+              screen or hiding the tab for six seconds stops the simulator and
+              releases control.
+            </p>
+            <details>
+              <summary>Simulator settings</summary>
+              {!state.units && (
+                <DrivingEditor
+                  key={engine.id}
+                  value={state.performance}
+                  profile={state.profile}
+                  disabled={!!locked || !stopped}
+                  save={(fields) => send("configure", fields)}
+                />
+              )}
+              <Button disabled={busy} onClick={() => send("disconnect")}>
+                Simulate link loss
+              </Button>
+            </details>
+          </>
+        )}
+      </section>
+    </>
   );
 }
 

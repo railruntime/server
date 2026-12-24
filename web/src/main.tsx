@@ -9,6 +9,7 @@ import { Sites } from "./sites";
 import { LiveOperations } from "./liveOperations";
 import { PresetLibrary } from "./presetLibrary";
 import { RosterDriving } from "./drivingTemplates";
+import { OperatingWorkspace } from "./operatingWorkspace";
 import { Throttle } from "./throttle";
 import { useChanges, useConnection } from "./live";
 import { Button, PageHeading } from "./ui";
@@ -210,6 +211,7 @@ function App() {
   const [selected, select] = useState("");
   const [identity, setIdentity] = useState<Identity>();
   const [run, setRun] = useState<FreightRun>();
+  const [workspaceOrder, openOrder] = useState<number>();
   const [focusOrder, setFocusOrder] = useState<number>();
   const route = usePage();
   const page = identity && canVisit(identity.role, route) ? route : "Overview";
@@ -219,6 +221,7 @@ function App() {
   useEffect(() => {
     if (page !== "Movements") select("");
     if (page !== "Throttle") setRun(undefined);
+    if (page !== "Workspace") openOrder(undefined);
     if (page !== "Freight") setFocusOrder(undefined);
   }, [page]);
   const [layout, setLayout] = useState<Layout>();
@@ -738,11 +741,36 @@ function App() {
                 equipment={data.equipment}
               />
             )}
+            {page === "Workspace" && layout && identity && currentEconomy && (
+              <OperatingWorkspace
+                key={identity.username + ":" + currentEconomy.id}
+                initial={workspaceOrder}
+                economy={currentEconomy}
+                layout={layout}
+                equipment={data.equipment}
+                identity={identity}
+                stale={stale || !!layoutError}
+                refreshLayout={refreshLayout}
+                changeEconomy={(id) => {
+                  openOrder(undefined);
+                  changeEconomy(id);
+                }}
+                back={(id) => {
+                  setWorkFilter("all");
+                  setFocusOrder(id);
+                  navigate("Freight");
+                }}
+              />
+            )}
             {page === "Freight" && layout && identity && currentEconomy && (
               <Freight
                 key={currentEconomy.id}
                 economyId={currentEconomy.id}
                 focusOrder={focusOrder}
+                openWorkspace={(id) => {
+                  openOrder(id);
+                  navigate("Workspace");
+                }}
                 openCab={(next) => {
                   setRun(next);
                   navigate("Throttle");
