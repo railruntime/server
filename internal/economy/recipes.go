@@ -66,8 +66,14 @@ func (s Store) advanceInventory(ctx context.Context, tx pgx.Tx, minutes int64) e
  SELECT v.*, CASE WHEN direction='produces' THEN rate ELSE -rate END AS delta
  FROM inventory v JOIN industry_economy m USING(industry_id) WHERE m.economy_id=$2
  ), runtime AS (
- SELECT industry_id,least($1::bigint,min(`+flowMinutes+`)) AS minutes
+ SELECT industry_id,least($1::bigint,min(`+flowMinutes+`)) AS minutes,bool_and(enabled) AS enabled
  FROM flows v WHERE linked GROUP BY industry_id
+ ), measured AS (
+ INSERT INTO industry_runtime(economy_id,industry_id,enabled_minutes,productive_minutes)
+ SELECT $2,industry_id,$1::bigint,minutes::bigint FROM runtime WHERE enabled
+ ON CONFLICT (economy_id,industry_id) DO UPDATE SET
+ enabled_minutes=industry_runtime.enabled_minutes+excluded.enabled_minutes,
+ productive_minutes=industry_runtime.productive_minutes+excluded.productive_minutes
  )
  UPDATE inventory v SET quantity60=greatest(0,least(f.capacity*60,
  f.quantity60+f.delta*CASE WHEN f.linked THEN r.minutes ELSE $1::bigint END))

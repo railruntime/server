@@ -115,7 +115,15 @@ func TestCustomerContract(t *testing.T) {
 	if len(receipts) != 2 || *receipts[0].LateMinutes != 5 || receipts[0].Discount != "30.00" || *receipts[1].LateMinutes != 0 || receipts[1].Discount != "0.00" {
 		t.Fatal(receipts)
 	}
-	for _, r := range state().Statements {
+	accounts := state().Statements
+	if len(accounts) != 2 {
+		t.Fatal(accounts)
+	}
+	for _, r := range accounts {
+		if r.Industry == "River Power" && (r.Received != 2 || r.ContractLoads != 2 || r.LateLoads != 1 || r.WorstDelay != 5) ||
+			r.Industry == "Summit Mine" && (r.Sent != 2 || r.ContractLoads != 0 || r.Received != 0) {
+			t.Fatal(r)
+		}
 		if r.Industry == "Summit Mine" && r.Sales != "370.00" || r.Industry == "River Power" && r.Purchases != "370.00" {
 			t.Fatal(r)
 		}

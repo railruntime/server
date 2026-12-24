@@ -46,7 +46,13 @@ export type Stock = {
   target: number;
   demand: number;
 };
+type Runtime = { industryId: string; enabledMinutes: number; productiveMinutes: number };
 type Statement = {
+  received: number;
+  sent: number;
+  contractLoads: number;
+  lateLoads: number;
+  worstDelay: number;
   industryId: string;
   industry: string;
   sales: string;
@@ -55,7 +61,7 @@ type Statement = {
   transfers: string;
   margin: string;
 };
-export type Snapshot = { railroad: RailroadAccount; shipments: Shipment[]; clock: Clock; stocks: Stock[]; statements: Statement[] };
+export type Snapshot = { runtime: Runtime[]; railroad: RailroadAccount; shipments: Shipment[]; clock: Clock; stocks: Stock[]; statements: Statement[] };
 
 function Statements({ rows }: { rows: Statement[] }) {
   return (
@@ -558,7 +564,7 @@ export function Economy({
           />
           {showIndustries && (
             <>
-              <SupplyChain stocks={state.stocks} shipments={state.shipments} openFreight={showFreight} />
+              <SupplyChain state={state} openFreight={showFreight} />
               <Recipes
                 key={state.clock.revision}
                 stocks={state.stocks}

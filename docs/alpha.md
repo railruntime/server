@@ -50,11 +50,11 @@ The second run repeats the delivery in [Operating workspace](operations.md#opera
 
 ### Customer contract variant
 
-The `--contracts` run sets up a [contract](operations.md#customer-contracts) for 70 tons every 15 simulated minutes with a 25% discount. It confirms a delivery ten minutes late, checks the 70-credit reduction against the sale and generates the next cycle.
+The `--contracts` run sets up a [contract](operations.md#customer-contracts) for 70 tons every 15 simulated minutes with a 25% discount. It confirms a delivery ten minutes late, checks the 70-credit reduction against the sale, generates the next cycle and checks the late count and longest delay in Industry performance.
 
 ### Steel mill variant
 
-The `--steel` run installs the [steel mill demo](operations.md#run-the-steel-mill-demo) through the native script. It checks the forecast against booked loads, advances the clock with a missing input and confirms four deliveries through two factories to the warehouse.
+The `--steel` run installs the [steel mill demo](operations.md#run-the-steel-mill-demo) through the native script. It checks the forecast against booked loads, advances the clock with a missing input and confirms four deliveries through two factories to the warehouse. It also checks that River Steel ran for 60 of 120 enabled minutes while Valley Works remained idle.
 
 ### Empty supply variant
 

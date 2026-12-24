@@ -71,6 +71,7 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 - [x] Visualize suppliers, customers, available stock and active freight across layouts.
 - [x] Link inputs and outputs at an industry with one configurable production recipe.
 - [x] Record sales, production costs, purchases and transfer fees per industry on delivery.
+- [x] Measure enabled recipe runtime and surface industry constraints, unbooked demand and contract delivery history.
 
 ## Next integration
 

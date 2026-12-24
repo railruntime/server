@@ -87,6 +87,7 @@ For a [steel mill operating session](docs/operations.md#run-the-steel-mill-demo)
 - [Follow a supply chain](docs/operations.md#follow-a-supply-chain) across layouts and inspect shortages and active loads.
 - [Set up a production recipe](docs/operations.md#production-recipes) to turn inbound materials into outbound freight.
 - [Review industry accounts](docs/operations.md#industry-accounts) and set per-unit prices and production costs.
+- [Review industry performance](docs/operations.md#industry-performance) for unbooked demand, production constraints, contract delays and recipe utilization.
 - [Transfer freight between layouts](docs/operations.md#transfer-freight-between-layouts) with timed connections and local cars at each end.
 - [Manage economies](docs/operations.md#manage-economies) to share industry demand between layouts, run independent clocks or leave a layout outside the simulation.
 - [Operator guide](docs/operations.md) covers layout editing, cab controls, sessions, accounts and freight.

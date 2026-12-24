@@ -1852,6 +1852,16 @@ paths:
                       fee: {type: string}
                       cost: {type: string}
                       totals: {$ref: '#/components/schemas/RailroadTotals'}
+                  runtime:
+                    type: array
+                    description: Cumulative simulated recipe minutes by industry in this economy since migration 041. Disabled intervals are excluded.
+                    items:
+                      type: object
+                      required: [industryId, enabledMinutes, productiveMinutes]
+                      properties:
+                        industryId: {type: string, format: uuid}
+                        enabledMinutes: {type: integer, format: int64, minimum: 1}
+                        productiveMinutes: {type: integer, format: int64, minimum: 0}
                   statements:
                     type: array
                     description: Cumulative credits per industry for completed priced receipts
@@ -2790,6 +2800,11 @@ components:
     IndustryStatement:
       type: object
       properties:
+        received: {type: integer, minimum: 0, description: Confirmed incoming loads}
+        sent: {type: integer, minimum: 0, description: Confirmed outgoing loads}
+        contractLoads: {type: integer, minimum: 0, description: Incoming loads with a contract deadline}
+        lateLoads: {type: integer, minimum: 0, description: Incoming contract loads confirmed after the deadline}
+        worstDelay: {type: integer, minimum: 0, description: Maximum delay in simulated minutes across incoming contract loads}
         industryId: {type: string, format: uuid}
         industry: {type: string}
         sales: {type: string}

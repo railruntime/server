@@ -12,6 +12,9 @@ export async function runContracts(page, { button, go, read, advance }) {
   await plant.getByLabel("Late discount").fill("25");
   await button(plant, "Save inventory").click();
   await plant.getByText("Contract · 70 tons every 15 min").waitFor();
+  const performance = page.getByRole("region", { name: "Industry performance" });
+  await performance.getByRole("combobox").selectOption("demand");
+  await performance.getByText("Coal · 70 tons unbooked").waitFor();
   await go(page, "Freight");
   await click("Generate orders");
   const job = page.locator(".job").filter({ hasText: "River Power" });
@@ -39,5 +42,10 @@ export async function runContracts(page, { button, go, read, advance }) {
   );
   await click("Generate orders");
   await job.getByText("Due in 15 min · 25% late discount").waitFor();
+  await go(page, "Economy");
+  await performance.getByRole("combobox").selectOption("late");
+  await performance.getByText("1 of 1 late").waitFor();
+  await performance.getByText("Longest delay · 10 min").waitFor();
+  assert.equal(await button(performance, "Follow Summit Mine").count(), 0);
   console.log("Recurring order, deadline, late discount and renewal passed");
 }

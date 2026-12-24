@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Deadline } from "./contracts";
-import { useState } from "react";
+import { IndustryPerformance } from "./industryPerformance";
+import { useRef, useState } from "react";
 import { ArrowRight, Factory } from "lucide-react";
-import type { Stock } from "./economy";
+import type { Snapshot, Stock } from "./economy";
 import { Button } from "./ui";
 import "./supplyChain.css";
 
@@ -81,11 +82,12 @@ function ProductionForecast({ local }: { local: Stock[] }) {
   );
 }
 
-export function SupplyChain({ stocks, shipments, openFreight }: {
-  stocks: Stock[];
-  shipments: Shipment[];
+export function SupplyChain({ state, openFreight }: {
+  state: Snapshot;
   openFreight?: (orderId?: number) => void;
 }) {
+  const { stocks, shipments } = state;
+  const picker = useRef<HTMLSelectElement>(null);
   const [selected, select] = useState("");
   const industries = new Map(stocks.map((s) => [s.industryId, s]));
   const focus = industries.get(selected) ?? stocks.find((s) => s.linked) ?? stocks[0];
@@ -144,6 +146,12 @@ export function SupplyChain({ stocks, shipments, openFreight }: {
   }
 
   return (
+    <>
+    <IndustryPerformance state={state} follow={id => {
+      select(id);
+      picker.current?.focus({preventScroll: true});
+      picker.current?.scrollIntoView({block: "center"});
+    }} />
     <section className="supplyChain">
       <div className="stockTools">
         <h2>Supply chain</h2>
@@ -151,7 +159,7 @@ export function SupplyChain({ stocks, shipments, openFreight }: {
       </div>
       <label>
         Follow industry
-        <select value={focus.industryId} onChange={(e) => select(e.target.value)}>
+        <select ref={picker} value={focus.industryId} onChange={(e) => select(e.target.value)}>
           {[...industries.values()].map((s) => (
             <option key={s.industryId} value={s.industryId}>
               {s.industry} · {place(s)}{attention.has(s.industryId) ? " · Needs attention" : ""}
@@ -184,5 +192,6 @@ export function SupplyChain({ stocks, shipments, openFreight }: {
       </div>
       <p className="meta">Select a partner to follow the chain. Matches share a commodity. Only numbered loads are booked. Available and needed quantities exclude reservations.</p>
     </section>
+    </>
   );
 }

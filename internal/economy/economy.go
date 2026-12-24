@@ -39,14 +39,24 @@ type Clock struct {
 	Offline    bool   `json:"offline"`
 	Revision   int64  `json:"revision"`
 }
+type Runtime struct {
+	IndustryID        string `json:"industryId"`
+	EnabledMinutes    int64  `json:"enabledMinutes"`
+	ProductiveMinutes int64  `json:"productiveMinutes"`
+}
 type Statement struct {
-	IndustryID string `json:"industryId"`
-	Industry   string `json:"industry"`
-	Sales      string `json:"sales"`
-	Production string `json:"production"`
-	Purchases  string `json:"purchases"`
-	Transfers  string `json:"transfers"`
-	Margin     string `json:"margin"`
+	Received      int64  `json:"received"`
+	Sent          int64  `json:"sent"`
+	ContractLoads int64  `json:"contractLoads"`
+	LateLoads     int64  `json:"lateLoads"`
+	WorstDelay    int64  `json:"worstDelay"`
+	IndustryID    string `json:"industryId"`
+	Industry      string `json:"industry"`
+	Sales         string `json:"sales"`
+	Production    string `json:"production"`
+	Purchases     string `json:"purchases"`
+	Transfers     string `json:"transfers"`
+	Margin        string `json:"margin"`
 }
 type Shipment struct {
 	DueIn       *int64  `json:"dueIn,omitempty"`
@@ -89,6 +99,7 @@ type Stock struct {
 	Demand          float64         `json:"demand"`
 }
 type State struct {
+	Runtime    []Runtime   `json:"runtime"`
 	Railroad   Railroad    `json:"railroad"`
 	Shipments  []Shipment  `json:"shipments"`
 	Statements []Statement `json:"statements"`
@@ -178,15 +189,22 @@ func (s Store) Read(ctx context.Context) (out State, err error) {
 		if err != nil {
 			return err
 		}
+		out.Runtime, err = list[Runtime](ctx, tx, `SELECT industry_id,enabled_minutes,productive_minutes
+ FROM industry_runtime WHERE economy_id=$1 ORDER BY industry_id`, s.id())
+		if err != nil {
+			return err
+		}
 		// Return exact decimal strings even when totals exceed JavaScript's safe integer range.
 		out.Statements, err = list[Statement](ctx, tx, `WITH entries AS (
- SELECT id,supplier_id AS industry,origin AS label,sale AS sales,production_cost AS production,0.00 AS purchases,0.00 AS transfers
+ SELECT false AS inbound,NULL::bigint AS delay,id,supplier_id AS industry,origin AS label,sale AS sales,production_cost AS production,0.00 AS purchases,0.00 AS transfers
  FROM freight_receipt WHERE economy_id=$1 AND supplier_id IS NOT NULL
  UNION ALL
- SELECT id,customer_id,destination,0.00,0.00,sale,transfer_cost
+ SELECT true,late_minutes,id,customer_id,destination,0.00,0.00,sale,transfer_cost
  FROM freight_receipt WHERE economy_id=$1 AND customer_id IS NOT NULL
  )
- SELECT entries.industry,coalesce(i.name,(array_agg(label ORDER BY entries.id DESC))[1]) AS name,
+ SELECT count(*) FILTER (WHERE inbound),count(*) FILTER (WHERE NOT inbound),
+ count(delay),count(*) FILTER (WHERE delay>0),coalesce(max(delay),0),
+ entries.industry,coalesce(i.name,(array_agg(label ORDER BY entries.id DESC))[1]) AS name,
  sum(sales)::text,sum(production)::text,sum(purchases)::text,sum(transfers)::text,
  sum(sales-production-purchases-transfers)::text
  FROM entries LEFT JOIN industry i ON i.id=entries.industry

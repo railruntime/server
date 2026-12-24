@@ -43,6 +43,10 @@ export async function runSteel(page, { button, go, read }) {
   const inputs = (await board()).orders;
   assert.equal(inputs.length, 2);
   await go(page, "Economy");
+  const performance = page.getByRole("region", { name: "Industry performance" });
+  const filter = performance.getByRole("combobox");
+  await filter.selectOption("constraints");
+  await button(performance, "Follow River Steel").click();
   await forecast.getByText("On hand · 0 min").waitFor();
   await forecast.getByText("With booked inputs · 60 min").waitFor();
   await deliver(inputs[0], "River Bend");
@@ -56,6 +60,9 @@ export async function runSteel(page, { button, go, read }) {
     .locator(".chainOrder")
     .getByText(/24 tons/)
     .waitFor();
+  await filter.selectOption("runtime");
+  await performance.getByText("50.0% · 60 / 120 min").waitFor();
+  await performance.getByText("0.0% · 0 / 120 min").waitFor();
   const [steel] = (await board()).orders;
   assert.equal(steel.cargo, "24 tons Steel");
   assert.equal((await stock("River Steel", "Ore")).quantity, 0);

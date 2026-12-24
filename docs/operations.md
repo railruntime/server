@@ -453,6 +453,17 @@ For example, set River Power to 70 tons of coal every 60 minutes. A supplier pri
 - **Renewal.** Early completion waits for the original deadline before opening the next cycle. Late completion opens the next cycle at confirmation. Only one cycle can be outstanding, even across long clock advances. Cancelling an unfilled load returns its quantity to the same cycle without extending its deadline.
 - **Changes.** Finish or cancel open orders before editing inventory. Saving unchanged terms preserves progress. Changing quantity, period or discount starts a fresh cycle and clears partial progress. End contracts before moving the layout between economies.
 
+## Industry performance
+
+Open **Economy → Industry performance** and select an industry name to follow its supply chain. The list covers industries with commodity flows on layouts in the selected economy. It combines current inventory with cumulative results across operating sessions and solo operations.
+
+- **Unbooked demand** shows the remaining quantities to book after reservations. A booked load can still be in transit. Check the production constraints to see whether the plant can run until it arrives.
+- **Production constraints** shows the first input or output that would stop a linked recipe within the next simulated hour, including ties. This projection uses current stock and free space, assuming no deliveries or pickups. A disabled flow stops the recipe.
+- **Late or overdue contracts** includes customers with an overdue obligation or a late receipt, ordered by late load count. Compare this count with the total number of contract loads. Each confirmed car counts once, including split orders. A car delivered on the due minute is on time. The longest delay uses simulated minutes. Independent orders only contribute to received and sent counts.
+- **Lowest utilization first** ranks measured industries by productive minutes divided by enabled recipe minutes. For example, a mill that runs for 30 minutes and then lacks ore for 30 minutes records 50% utilization. Each minute counts once regardless of the number of inputs or outputs. Check current constraints to investigate possible causes. Past causes are not recorded.
+
+Migration 041 starts measuring linked recipes on the next clock advance. The clock records the same whole minutes used for production, including offline catch-up. Time with a disabled recipe or independent flows is excluded. Totals stay with the industry and economy across recipe edits. Moving a layout to another economy keeps the prior measurements separate. No measured runtime means there is no sample yet. Delivery counts use all available receipts with recorded industry identifiers.
+
 ## Follow a supply chain
 
 In **Economy → Supply chain**, choose an industry or select a supplier or customer to follow its connections. On small screens the diagram runs from top to bottom. Each industry shows its site, layout and location.
