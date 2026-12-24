@@ -453,6 +453,19 @@ For example, set River Power to 70 tons of coal every 60 minutes. A supplier pri
 - **Renewal.** Early completion waits for the original deadline before opening the next cycle. Late completion opens the next cycle at confirmation. Only one cycle can be outstanding, even across long clock advances. Cancelling an unfilled load returns its quantity to the same cycle without extending its deadline.
 - **Changes.** Finish or cancel open orders before editing inventory. Saving unchanged terms preserves progress. Changing quantity, period or discount starts a fresh cycle and clears partial progress. End contracts before moving the layout between economies.
 
+## Dispatch suggestions
+
+Open **Economy → Dispatch suggestions** for the selected economy. The panel appears when there are booked loads or unbooked demand. It shows up to three entries in each list initially. Choose **Show all suggestions** to expand it.
+
+- **Booked loads** lists each shipment once. Use **Review order** to inspect a car assignment in Freight. For a transfer, use **Review transfers** and match the order number. A load in transit or being handled may still have time remaining.
+- **Still to book** shows only the quantity left after reservations. **Check suppliers** opens the customer's supply chain. Verify available stock, connections, car capacity and siding space before generating orders.
+
+Each list uses the earliest of the contract deadline, a linked recipe's first constraint in the next simulated hour, or a projected stockout within the hour for an independent consumer. Overdue contracts come first. For equal urgency, booked loads without a remaining timer come first, then the lower order number. Routine loads follow timed needs.
+
+For example, an ore load for a mill that stops in 10 minutes ranks ahead of a routine load due in 25 minutes. If coal runs out at the same time, both inputs matter. Loading a supplier's output can free storage until the load is confirmed. A disabled recipe needs an inventory change before it can run.
+
+Suggestions use current stock and consumption rates. They do not estimate travel time, reserve track, check route safety or authorize movement. A warning appears when the current stage alone would exceed a pending deadline. Reviewing suggestions never creates orders, changes crew claims or commands equipment.
+
 ## Industry performance
 
 Open **Economy → Industry performance** and select an industry name to follow its supply chain. The list covers industries with commodity flows on layouts in the selected economy. It combines current inventory with cumulative results across operating sessions and solo operations.

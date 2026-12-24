@@ -72,6 +72,7 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 - [x] Link inputs and outputs at an industry with one configurable production recipe.
 - [x] Record sales, production costs, purchases and transfer fees per industry on delivery.
 - [x] Measure enabled recipe runtime and surface industry constraints, unbooked demand and contract delivery history.
+- [x] Rank booked loads and unbooked demand by contract deadlines, production constraints and projected stockouts.
 
 ## Next integration
 

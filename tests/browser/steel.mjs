@@ -43,6 +43,10 @@ export async function runSteel(page, { button, go, read }) {
   const inputs = (await board()).orders;
   assert.equal(inputs.length, 2);
   await go(page, "Economy");
+  const advice = page.getByRole("region", { name: "Dispatch suggestions" });
+  await advice.getByText("Booked loads · 2").waitFor();
+  await advice.getByText("River Steel stopped · needs Coal").first().waitFor();
+  await advice.getByText("River Steel stopped · needs Ore").first().waitFor();
   const performance = page.getByRole("region", { name: "Industry performance" });
   const filter = performance.getByRole("combobox");
   await filter.selectOption("constraints");

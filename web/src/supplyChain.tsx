@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Deadline } from "./contracts";
+import { DispatchAdvice, stages } from "./dispatchAdvice";
 import { IndustryPerformance } from "./industryPerformance";
 import { useRef, useState } from "react";
 import { ArrowRight, Factory } from "lucide-react";
 import type { Snapshot, Stock } from "./economy";
 import { Button } from "./ui";
 import "./supplyChain.css";
-
-const stages = {
-  assigned: "Assigned", loading: "Loading", loaded: "Loaded", unloading: "Unloading",
-  transit: "In transit", confirmation: "Confirm arrival", pickup: "Awaiting pickup",
-};
 
 export type Shipment = {
   dueIn?: number;
@@ -145,13 +141,16 @@ export function SupplyChain({ state, openFreight }: {
     );
   }
 
+  function follow(id: string) {
+    select(id);
+    picker.current?.focus({preventScroll: true});
+    picker.current?.scrollIntoView({block: "center"});
+  }
+
   return (
     <>
-    <IndustryPerformance state={state} follow={id => {
-      select(id);
-      picker.current?.focus({preventScroll: true});
-      picker.current?.scrollIntoView({block: "center"});
-    }} />
+    <DispatchAdvice state={state} follow={follow} openFreight={openFreight} />
+    <IndustryPerformance state={state} follow={follow} />
     <section className="supplyChain">
       <div className="stockTools">
         <h2>Supply chain</h2>
