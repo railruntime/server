@@ -164,8 +164,23 @@ async function main() {
   assert.equal(order.stage, "assigned");
   const job = (page) => page.locator("#order-" + order.id);
   const act = (page, name) => button(job(page), name).click();
+  async function openWorkspace(page) {
+    await act(page, "Open workspace");
+    // Hash navigation returns before React replaces the multi-order board.
+    const sheet = page.getByRole("region", { name: "Operating assignment" });
+    await sheet
+      .getByRole("list", {
+        name: "Switching steps for order " + order.id,
+        exact: true,
+      })
+      .waitFor();
+    assert.equal(
+      await sheet.getByLabel("Freight order").inputValue(),
+      String(order.id),
+    );
+  }
   if (workspace) {
-    await act(dispatcher, "Open workspace");
+    await openWorkspace(dispatcher);
     await button(dispatcher, "Claim job").click();
     await button(dispatcher, "Release job").waitFor();
   } else {
@@ -258,10 +273,10 @@ async function main() {
   );
   await go(dispatcher, "Freight");
   if (workspace) {
-    await act(crew, "Open workspace");
+    await openWorkspace(crew);
     await crew.getByText(/Claimed by admin/).waitFor();
     assert.equal(await button(crew, "Take control").count(), 0);
-    await act(dispatcher, "Open workspace");
+    await openWorkspace(dispatcher);
     await button(dispatcher, "Release job").click();
     await button(crew, "Claim job").click();
     await button(crew, "Release job").waitFor();
