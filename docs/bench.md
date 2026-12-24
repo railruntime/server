@@ -12,6 +12,14 @@ Select **Handheld → Menu → Locomotive**. Choose a locomotive, press **Offer 
 
 The authenticated `GET /api/handheld-fleet` route takes repeated `id` parameters in slot order. One PostgreSQL query reads reporting marks, road numbers, classifications and saved profiles into a `railruntime.handheld.v1` snapshot. The roster bench applies function settings and the saved speed limit in both directions. With momentum enabled it ramps simulated speed at the selected acceleration and braking rates. Compare the orange demand trace with the teal local speed trace. Wait for zero speed before reversing or releasing. A delivered emergency stop, local stop, trip or watchdog expiry bypasses normal braking. The file contains no credentials or live state. Export and relaunch after edits or service changes unless automatic refresh is enabled. Keep using separate monitored simulators for live web control.
 
+## Commissioning history
+
+In **Roster**, open the locomotive’s wrench icon and expand **Commissioning history · Simulation**. Choose **Import bench report** and select the JSON saved by the standalone bench. Operators and administrators can import. Use a run made with a server roster export. Synthetic locomotives lack the required equipment ID.
+
+Expand a run to review its checks, tested settings and importer. Ten runs appear per page, newest import first. The run time comes from the bench clock. **Refresh** compares the stored function profile, performance settings and speed calibration with the current roster. For example, changing braking flags performance. Restoring the original value clears that difference. This comparison covers snapshots, not intervening edits. Consist orientation and trim do not affect the comparison.
+
+Reports are unsigned operator records. A failed claim can be recorded without subsequent checks. Exact repeat imports are rejected. The server stores the report separately from maintenance and physical verification. It never applies the imported settings. Deleting a locomotive retains its archived reports in PostgreSQL but removes its roster view.
+
 ## Handheld consists
 
 Save a consist with two to four in-service locomotives in **Consists**. Set each locomotive’s orientation and trim, then open **Devices → Handheld → Control mode** and select the saved consist. Check the powered-unit order and download **handheld.json**. Use the same `--roster` command as for individual locomotives.

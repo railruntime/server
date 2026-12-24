@@ -681,6 +681,44 @@ paths:
               schema: {$ref: '#/components/schemas/Equipment'}
         '409': {description: Missing railroad or stale shared template}
         default: {$ref: '#/components/responses/Error'}
+  /api/equipment/{id}/commissioning:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Compare simulated bench reports with current locomotive settings
+      parameters:
+        - {name: before, in: query, description: Exclusive import ID, schema: {type: string}}
+      responses:
+        '200':
+          description: Up to ten reports in descending import order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  more: {type: boolean}
+                  records:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}
+                        importedAt: {type: string, format: date-time}
+                        importedBy: {type: string}
+                        changed: {type: array, items: {type: string}}
+                        report: {$ref: '#/components/schemas/SimulatedReport'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Import an unsigned standalone bench report up to 64 KiB (operator or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SimulatedReport'}
+      responses:
+        '201': {description: Report saved without changing settings or service status}
+        '409': {description: Duplicate report or unavailable locomotive}
+        default: {$ref: '#/components/responses/Error'}
   /api/equipment/{id}/maintenance:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1666,6 +1704,36 @@ components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
+    SimulatedReport:
+      type: object
+      required: [format, simulated, timestamp, slot, locomotive, checks]
+      properties:
+        format: {type: string, enum: [railruntime.simulated-commissioning.v1]}
+        simulated: {type: boolean, enum: [true]}
+        timestamp: {type: string, format: date-time}
+        slot: {type: integer, minimum: 0, maximum: 3}
+        locomotive:
+          type: object
+          description: Bench snapshot including equipment ID, profile, performance and optional calibration
+          required: [id, name, profile, performance]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
+            model: {type: string}
+            profile: {type: array, minItems: 8, maxItems: 8, items: {type: object}}
+            performance: {type: object}
+            calibration: {type: object}
+        checks:
+          type: array
+          minItems: 1
+          maxItems: 24
+          items:
+            type: object
+            required: [stage, passed, detail]
+            properties:
+              stage: {type: string, enum: [Pairing, Functions, Direction, Speed calibration, Safety]}
+              passed: {type: boolean}
+              detail: {type: string}
     Site:
       type: object
       required: [name]

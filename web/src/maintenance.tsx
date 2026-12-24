@@ -1,3 +1,4 @@
+import { CommissionHistory } from "./commissionHistory";
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "./ui";
@@ -181,6 +182,7 @@ export function Maintenance({ item, close, saved }: Props) {
         </Button>
       </div>
       <ServiceSummary item={item} />
+      {item.kind === "Locomotive" && <CommissionHistory id={item.id} />}
       <form
         key={"form-" + base.serviceRevision}
         className="mt-4 grid gap-4 sm:grid-cols-2"

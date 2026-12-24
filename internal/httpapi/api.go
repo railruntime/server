@@ -61,6 +61,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		limit = 7 << 20
 	}
 	switch v.(type) {
+	case *commissionReport:
+		limit = 64 << 10
 	case *presetFile:
 		limit = 2 << 20
 	case *layout.Plan, *layout.TraceRequest:
@@ -179,6 +181,7 @@ func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 		send(w, 200, "ok")
 	})
 	calibrationRoutes(mux, s)
+	commissionRoutes(mux, s)
 	mux.HandleFunc("GET /api/handheld-fleet", func(w http.ResponseWriter, r *http.Request) { handheldFleet(s, w, r) })
 	mux.HandleFunc("GET /api/roster", func(w http.ResponseWriter, r *http.Request) {
 		v, err := s.Read(r.Context())
