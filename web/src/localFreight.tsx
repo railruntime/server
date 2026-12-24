@@ -106,6 +106,21 @@ export function LocalFreight({
     return e ? label(e) : "Missing car";
   };
   const spot = (id: string) => locationName(layout, id);
+  function pickupIssue(i: number) {
+    const id = tasks[i]?.carId;
+    if (!id || !projection[i].invalidPickup) return "";
+    const actual = positions.get(id);
+    const train = layout.consists.find((c) => c.members.includes(id));
+    return (
+      car(id) +
+      (train
+        ? " is already coupled to " + train.name
+        : actual
+          ? " is recorded at " + spot(actual)
+          : " has no recorded location") +
+      ". Verify its location or remove and replan this car."
+    );
+  }
   const canAdd =
     mode === "order"
       ? orders.some((o) => String(o.id) === choice)
@@ -152,7 +167,9 @@ export function LocalFreight({
               {first.carId && car(first.carId)}
             </strong>
             <div className="mt-2 flex flex-wrap gap-2">
-              {!place || place.layoutId !== network ? (
+              {projection[0].invalidPickup ? (
+                <span role="alert">{pickupIssue(0)}</span>
+              ) : !place || place.layoutId !== network ? (
                 <span>Review the changed stop before moving.</span>
               ) : here !== first.location ? (
                 <Button
@@ -195,7 +212,9 @@ export function LocalFreight({
             </div>
           </div>
         )}
-        {projection.some((p) => p.limit > 0 && p.count > p.limit) && (
+        {projection.some(
+          (p) => p.reliable && p.limit > 0 && p.count > p.limit,
+        ) && (
           <p
             role="status"
             className="mb-2 rounded bg-amber-50 p-2 text-amber-900"
@@ -203,6 +222,9 @@ export function LocalFreight({
             Planned arrivals exceed a car limit. Review the highlighted steps
             before moving.
           </p>
+        )}
+        {projection.some((p) => !p.reliable) && (
+          <p role="status">Capacity estimates pause after a changed pickup.</p>
         )}
         <ol
           aria-label="Planned switching"
@@ -217,7 +239,12 @@ export function LocalFreight({
                 <div>
                   {names[t.kind]} {t.carId && car(t.carId)}{" "}
                   {t.orderId ? "· #" + t.orderId : ""}
-                  {projection[i].limit > 0 && (
+                  {i > 0 && projection[i].invalidPickup && (
+                    <div className="font-semibold text-amber-800">
+                      {pickupIssue(i)}
+                    </div>
+                  )}
+                  {projection[i].reliable && projection[i].limit > 0 && (
                     <div
                       className={
                         projection[i].count > projection[i].limit

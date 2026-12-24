@@ -615,6 +615,8 @@ For a train that will keep the car through loading and delivery, add the full **
 
 ### Local switch list
 
+If a planned pickup moves or joins another train, the list flags the car and hides capacity estimates after that step. When that pickup is next, the list withholds its arrival and pickup buttons. Verify the car’s position. Record a return only if it actually happened, or remove and replan that car’s work. Removing planned work preserves the underlying order and location.
+
 Use **View train** with no job selected or open an order already on the train. Expand **Local switch list** to plan pickups before coupling. Each named train with a serviceable locomotive has one shared list per economy. All stops must be on the train’s current layout.
 
 - Add an order to schedule any pickup, loading and delivery still needed. The manifest shows the order once its car is coupled.

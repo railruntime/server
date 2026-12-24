@@ -8,6 +8,7 @@ const equipment = ["engine", "a", "b", "c", "unknown"].map((id) => ({
   kind: id === "engine" ? "Locomotive" : "Hopper",
 }));
 const layout = {
+  consists: [],
   locations: [
     { id: "yard", name: "Yard", carLimit: 0 },
     { id: "mine", name: "Mine", carLimit: 1 },
@@ -48,5 +49,26 @@ test("local arrivals include parked cars, leave setouts behind and exclude power
   assert.deepEqual(
     result.map((p) => p.count > p.limit),
     [true, true, true, false, true],
+  );
+});
+
+test("a changed pickup invalidates subsequent capacity estimates", () => {
+  const tasks = [
+    { kind: "pickup", location: "mine", carId: "c" },
+    { kind: "visit", location: "yard" },
+  ];
+  const result = projectStops(layout, equipment, ["engine"], tasks);
+  assert.equal(result[0].invalidPickup, true);
+  assert.equal(result[1].reliable, false);
+  assert.equal(result[1].count, 1);
+  const coupled = { ...layout, consists: [{ members: ["b"] }] };
+  const pickup = [{ kind: "pickup", location: "mine", carId: "b" }];
+  assert.equal(
+    projectStops(coupled, equipment, [], pickup)[0].invalidPickup,
+    true,
+  );
+  assert.equal(
+    projectStops(layout, equipment, [], pickup)[0].invalidPickup,
+    false,
   );
 });

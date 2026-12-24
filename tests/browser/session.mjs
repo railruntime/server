@@ -389,7 +389,7 @@ async function main() {
   await go(dispatcher, "Freight");
   if (empties || process.argv.includes("--local")) {
     const rehearse = empties ? runEmpties : runLocal;
-    await rehearse(dispatcher, { button, go, read, restart: async () => {
+    await rehearse(dispatcher, { button, go, read, login, restart: async () => {
       await dispatcher.context().close();
       await stop();
       await start();

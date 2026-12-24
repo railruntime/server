@@ -103,6 +103,24 @@ func TestLocalFreight(t *testing.T) {
 	advance(10)
 	dispatch("deliver")
 	post(current("complete"), 200)
+	// Another operator moves the planned empty while this crew has the list open.
+	relocate := func(to string) {
+		t.Helper()
+		for _, p := range parse[layout.Map](t, check(t, h, "layout", "", 200)).Positions {
+			if p.EquipmentID == empty {
+				check(t, h, "movements", encode(layout.Move{EquipmentID: empty, Destination: &to, Revision: &p.Revision}), 201)
+				return
+			}
+		}
+		t.Fatal("missing empty car")
+	}
+	pickup := current("complete")
+	relocate(yard)
+	post(pickup, 409)
+	if current("complete") != pickup || len(train().Members) != 3 {
+		t.Fatal("failed pickup changed the plan or consist")
+	}
+	relocate(order.Dropoff)
 	post(current("complete"), 200)
 	if len(train().Members) != 4 {
 		t.Fatal("empty pickup missing")
