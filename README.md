@@ -4,6 +4,8 @@ Run a model railroad from a browser on your local network. Catalog equipment, dr
 
 **0.1.0-alpha candidate.** This is a simulator. The cab, emergency stop, signals and turnout controls have no connection to physical equipment. Installation requires dependencies or images. Normal operation needs no cloud account or internet connection.
 
+[Run the readiness checks](docs/readiness.md) for route decisions, host firmware, changed pickups and offline recovery.
+
 With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-from-the-web-throttle) between a browser and a simulated handheld.
 
 Run a [two-hopper coal extra](docs/operations.md#train-manifests) with a shared switch list and crew handoff, or [plan a multi-stop local](docs/operations.md#local-switch-list) before coupling the first car.
