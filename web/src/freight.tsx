@@ -40,6 +40,7 @@ type Receipt = {
   date: string;
 };
 export type Board = {
+  locals: import("./localFreight").LocalPlan[];
   links: Link[];
   trips: Trip[];
   transferCost: number;

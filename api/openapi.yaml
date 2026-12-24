@@ -1676,6 +1676,8 @@ paths:
               required: [destination, revision]
               properties:
                 destination: {type: string, description: Location UUID or empty string for Unknown}
+                localRevision: {type: integer, format: int64, description: For a local arrival supply the current switch list revision and economyId. Destination must match the first step.}
+                economyId: {type: string}
                 revision: {type: integer, format: int64}
                 note: {type: string, maxLength: 500}
       responses:
@@ -1947,6 +1949,33 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/TransferLink'}
         default: {$ref: '#/components/responses/Error'}
+  /api/freight/local:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
+    post:
+      summary: Plan local switching or confirm the first remaining step
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [consistId, consistRevision, revision, action]
+              properties:
+                consistId: {type: string, format: uuid}
+                consistRevision: {type: integer, format: int64}
+                revision: {type: integer, format: int64, description: Current list revision or zero for a new list}
+                action: {type: string, enum: [order, empty, visit, earlier, later, remove, complete]}
+                index: {type: integer, minimum: 0, description: Zero-based step for earlier or later or remove. Removing a car drops all its remaining steps.}
+                orderId: {type: integer, format: int64, description: Required for order}
+                carId: {type: string, format: uuid, description: Required for empty}
+                destination: {type: string, format: uuid, description: Location required for empty or visit}
+      responses:
+        '200': {description: Switch list saved}
+        '400': {description: Invalid steps or unfinished handling}
+        '403': {description: Operator access required}
+        '409': {description: Train or plan or work changed}
+        default: {$ref: '#/components/responses/Error'}
   /api/freight:
     parameters:
     - {$ref: '#/components/parameters/EconomyId'}
@@ -1969,6 +1998,25 @@ paths:
                   transferCost: {type: number, description: Total departure credits for the economy}
                   capacities: {type: array, items: {$ref: '#/components/schemas/CarCapacity'}}
                   orders: {type: array, items: {$ref: '#/components/schemas/FreightOrder'}}
+                  locals:
+                    type: array
+                    items:
+                      type: object
+                      required: [consistId, revision, tasks]
+                      properties:
+                        consistId: {type: string, format: uuid}
+                        revision: {type: integer, format: int64}
+                        tasks:
+                          type: array
+                          maxItems: 128
+                          items:
+                            type: object
+                            required: [kind, location]
+                            properties:
+                              kind: {type: string, enum: [pickup, load, deliver, setout, visit]}
+                              location: {type: string, format: uuid}
+                              carId: {type: string, format: uuid}
+                              orderId: {type: integer, format: int64}
                   receipts:
                     type: array
                     items:

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Run against a disposable PostgreSQL cluster with a freshly built web bundle.
+import { runLocal } from "./local.mjs";
 import { rehearsePeer } from "./hub-peer.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -343,7 +344,7 @@ async function main() {
     chromiumSandbox: !process.env.CI,
   });
   let dispatcher = await login("admin");
-  if (!workspace) await rehearseTurnout(dispatcher);
+  if (!workspace && !process.argv.includes("--local")) await rehearseTurnout(dispatcher);
   const account = await dispatcher.request.post(origin + "/api/accounts", {
     headers: { Origin: origin },
     data: { username: "casey", role: "operator", password },
@@ -366,6 +367,16 @@ async function main() {
   const orders = (await freight(dispatcher)).orders;
   assert.equal(orders.length, 2);
   const order = orders[0];
+  if (process.argv.includes("--local")) {
+    await runLocal(dispatcher, order, { button, go, read, restart: async () => {
+      await dispatcher.context().close();
+      await stop();
+      await start();
+      return login("admin");
+    }});
+    assert.deepEqual(errors, []);
+    return;
+  }
   const loads = manifest ? 2 : 1;
   const focus = (page, index) => button(page, "Open order #" + orders[index].id).click();
   assert.equal(order.cargo, "70 tons Coal");
@@ -383,7 +394,7 @@ async function main() {
       })
       .waitFor();
     assert.equal(
-      await sheet.getByLabel("Freight order").inputValue(),
+      await sheet.getByRole("combobox", { name: "Freight order", exact: true }).inputValue(),
       String(order.id),
     );
   }
@@ -436,7 +447,7 @@ async function main() {
     await dispatcher.reload();
     await button(dispatcher, "Record Twin Peaks at River Bend").waitFor();
     assert.equal(
-      await dispatcher.getByLabel("Freight order").inputValue(),
+      await dispatcher.getByRole("combobox", { name: "Freight order", exact: true }).inputValue(),
       String(order.id),
     );
   } else {
@@ -543,7 +554,7 @@ async function main() {
       stop && stop.y >= 0 && stop.y + stop.height <= crew.viewportSize().height,
       "mobile emergency stop out of view",
     );
-    assert(await crew.getByLabel("Freight order").isDisabled());
+    assert(await crew.getByRole("combobox", { name: "Freight order", exact: true }).isDisabled());
     assert(await button(crew, "Release job").isDisabled());
     if (manifest) {
       assert(await button(crew, "Release manifest").isDisabled());
@@ -574,7 +585,7 @@ async function main() {
       await crew.getByRole("button", {name: /^Set out Hopper PRR/}).click();
       await crew.getByText(/0 active orders · 3 units at River Bend/).waitFor();
     } else {
-      await crew.getByLabel("Freight order").selectOption(String(orders[1].id));
+      await crew.getByRole("combobox", { name: "Freight order", exact: true }).selectOption(String(orders[1].id));
       await button(crew, "Claim job").waitFor();
       assert.equal(await button(crew, "Take control").count(), 0);
       assert.equal(await crew.getByLabel("Consist for pickup").inputValue(), "");

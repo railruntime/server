@@ -42,6 +42,8 @@ jobs:
         run: node tests/browser/session.mjs --workspace
       - name: Hand off a two-car manifest and verify both receipts after restart
         run: node tests/browser/session.mjs --manifest
+      - name: Run a multi-stop local with a restart and empty car setout
+        run: node tests/browser/session.mjs --local
       - name: Exercise recovery with matching PostgreSQL clients
         run: |
           docker run --rm --network host -v "$PWD:/repo:ro" -w /repo \

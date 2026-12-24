@@ -6,7 +6,7 @@ Run a model railroad from a browser on your local network. Catalog equipment, dr
 
 With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-from-the-web-throttle) between a browser and a simulated handheld.
 
-Run a [two-hopper coal extra](docs/operations.md#train-manifests) with a shared switch list and crew handoff.
+Run a [two-hopper coal extra](docs/operations.md#train-manifests) with a shared switch list and crew handoff, or [plan a multi-stop local](docs/operations.md#local-switch-list) before coupling the first car.
 
 Try [signal enforcement](docs/operations.md#signal-enforcement) on a test train to rehearse restricted speed, stops and clearance recovery.
 

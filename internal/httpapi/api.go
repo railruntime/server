@@ -31,7 +31,7 @@ func result(w http.ResponseWriter, status int, v any, err error) {
 		send(w, status, v)
 	case errors.As(err, &simError):
 		send(w, 400, err.Error())
-	case errors.Is(err, economy.Conflict), errors.Is(err, economy.ClaimConflict):
+	case errors.Is(err, economy.LocalConflict), errors.Is(err, economy.Conflict), errors.Is(err, economy.ClaimConflict):
 		send(w, 409, err.Error())
 	case errors.As(err, &bad):
 		send(w, 400, err.Error())
@@ -136,6 +136,18 @@ func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 			return
 		}
 		result(w, 200, "Saved", sim(r).SetCapacity(r.Context(), in))
+	})
+	mux.HandleFunc("POST /api/freight/local", func(w http.ResponseWriter, r *http.Request) {
+		var cmd economy.LocalCommand
+		if !decode(w, r, &cmd) {
+			return
+		}
+		changed, err := sim(r).Local(r.Context(), cmd)
+		if err == nil && changed {
+			server.simulator.InvalidateConsist(cmd.ConsistID)
+			server.publish("railroad")
+		}
+		result(w, 200, "Saved", err)
 	})
 	mux.HandleFunc("POST /api/freight", func(w http.ResponseWriter, r *http.Request) {
 		var in economy.Dispatch
