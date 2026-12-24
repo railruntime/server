@@ -1097,6 +1097,35 @@ paths:
         '400': {description: Unknown route}
         '403': {description: Viewer cannot change positions}
         '409': {description: Plan or simulation changed or interlocking prevents the request}
+  /api/layout/hub:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
+    put:
+      summary: Manage a virtual hub for the saved layout as an administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, version, action]
+              properties:
+                revision: {type: integer, format: int64}
+                version: {type: integer, format: int64}
+                action: {type: string, enum: [create, remove, bind, unbind, disconnect, silence, restart, connect, replay]}
+                name: {type: string, maxLength: 48, description: Required for create}
+                id: {type: string, description: Required for every action except create}
+                channel: {type: integer, minimum: 1, maximum: 32, description: Required for binding and replay actions}
+                target: {$ref: '#/components/schemas/HubTarget'}
+      responses:
+        '200':
+          description: Updated simulation including the result of any diagnostic replay
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetectionResponse'}
+        '400': {description: Invalid hub settings or channel}
+        '403': {description: Administrator required}
+        '409': {description: State changed or an assignment or route conflicts}
   /api/layout/turnout:
     parameters:
     - {$ref: '#/components/parameters/LayoutId'}
@@ -2223,10 +2252,45 @@ components:
         fault: {type: string, enum: [none, intermittent, stuck]}
         delayMs: {type: integer, minimum: 0, maximum: 30000, default: 0}
         expireMs: {type: integer, minimum: 0, maximum: 300000, default: 0}
+    HubTarget:
+      type: object
+      description: Bind either one simulated turnout with point feedback or one detector
+      oneOf:
+        - required: [turnout]
+        - required: [block, section]
+      properties:
+        turnout: {type: string}
+        block: {type: string}
+        section: {type: string}
+    LayoutHub:
+      type: object
+      required: [id, name, status, session, heartbeats, ageMs, channels]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        status: {type: string, enum: [online, silent, timeout, offline, restarted]}
+        session: {type: integer}
+        heartbeats: {type: integer}
+        ageMs: {type: integer, format: int64}
+        channels:
+          type: array
+          items:
+            type: object
+            required: [number, target, sequence, rejected]
+            properties:
+              number: {type: integer, minimum: 1, maximum: 32}
+              target: {$ref: '#/components/schemas/HubTarget'}
+              sequence: {type: integer}
+              rejected: {type: integer}
+              reason: {type: string, description: Last report rejection}
+              saved: {type: string, description: First input retained for replay testing}
     DetectionResponse:
       type: object
-      required: [revision, version, blocks, positions, feedback, routes, interlocking, lockedTurnouts, trains]
+      required: [revision, version, blocks, positions, feedback, routes, interlocking, lockedTurnouts, trains, hubs]
       properties:
+        hubs:
+          type: array
+          items: {$ref: '#/components/schemas/LayoutHub'}
         trains:
           type: array
           description: Active trains in plan route order. One per locked route. Distances use drawing inches.

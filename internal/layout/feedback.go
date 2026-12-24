@@ -47,17 +47,19 @@ func (sim *Detectors) throw(name, target string, now time.Time) {
 		sim.positions[name] = "unknown"
 		sim.feedback[name] = f
 	} else {
-		sim.finishThrow(name, f)
+		sim.finishThrow(name, f, now)
 	}
 }
 
-func (sim *Detectors) finishThrow(name string, f TurnoutFeedback) {
+func (sim *Detectors) finishThrow(name string, f TurnoutFeedback, now time.Time) {
 	if f.Fault != "stuck" {
 		f.last = f.Requested
 	}
 	f.Moving = false
 	delete(sim.pendingThrows, name)
-	sim.positions[name] = f.last
+	if sim.report(HubTarget{Turnout: name}, f.last, now) {
+		sim.positions[name] = f.last
+	}
 	sim.feedback[name] = f
 }
 
@@ -84,7 +86,7 @@ func (sim *Detectors) finishDueThrows(now time.Time) bool {
 	changed := false
 	for name, due := range sim.pendingThrows {
 		if !now.Before(due) {
-			sim.finishThrow(name, sim.feedback[name])
+			sim.finishThrow(name, sim.feedback[name], now)
 			changed = true
 		}
 	}

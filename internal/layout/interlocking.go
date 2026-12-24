@@ -76,6 +76,9 @@ func (sim *Detectors) interlocking(d Drawing, settings map[string]map[string]str
 		if status.Reason == "" {
 			status.Reason = alignment
 		}
+		if hub := sim.interrupted[r.Name]; status.Locked && hub != "" && status.Reason == "" {
+			status.Reason = hub + " lost contact. Release and lock again after checking feedback."
+		}
 		out[r.Name] = status
 	}
 	return out, switches

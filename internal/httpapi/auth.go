@@ -150,7 +150,7 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			return
 		}
 		if r.Method != "GET" && r.Method != "HEAD" && login.identity.Role != "admin" {
-			if login.identity.Role != "operator" || r.URL.Path == "/api/railroad" || strings.HasPrefix(r.URL.Path, "/api/economies") || strings.HasPrefix(r.URL.Path, "/api/sites") || strings.HasPrefix(r.URL.Path, "/api/layouts") {
+			if login.identity.Role != "operator" || r.URL.Path == "/api/layout/hub" || r.URL.Path == "/api/railroad" || strings.HasPrefix(r.URL.Path, "/api/economies") || strings.HasPrefix(r.URL.Path, "/api/sites") || strings.HasPrefix(r.URL.Path, "/api/layouts") {
 				send(w, 403, "Permission denied.")
 				return
 			}

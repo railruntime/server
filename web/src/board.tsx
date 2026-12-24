@@ -199,6 +199,7 @@ export function BoardMap({
   const position = monitor.positions?.[name];
   const owner = monitor.lockedTurnouts.get(name);
   const feedback = monitor.feedback?.[name];
+  const binding = monitor.binding({ turnout: name });
   const inUse = monitor.trains.some((t) => t.route === owner);
   const active = names.includes(filter) || filter === " " ? filter : "";
   const selectedBlock = monitor.blocks.find((b) => b.name === active);
@@ -380,13 +381,18 @@ export function BoardMap({
                     ? "Retry required"
                     : ""}
           </div>
+          {binding && <small>{binding.label}</small>}
           {feedback && dispatch === "operate" && (
             <details className="pointControls">
               <summary>
                 Simulate ·{" "}
                 {feedback.delayMs ? feedback.delayMs / 1000 + " s" : "Instant"}
               </summary>
-              <fieldset disabled={monitor.busy || feedback.moving || inUse}>
+              <fieldset
+                disabled={
+                  monitor.busy || feedback.moving || inUse || binding?.offline
+                }
+              >
                 <label>
                   Throw delay
                   <select

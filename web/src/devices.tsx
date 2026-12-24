@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Hubs } from "./hubs";
 import { SpeedMatching } from "./speedMatching";
 import { Firmware } from "./firmwarePanel";
 import { BoardSetup } from "./boardSetup";
@@ -96,9 +97,11 @@ function name(e: Equipment) {
   return [e.reportingMark, e.roadNumber].filter(Boolean).join(" ");
 }
 export function Devices({
+  layoutId,
   equipment,
   consists,
 }: {
+  layoutId: string;
   equipment: Equipment[];
   consists: Consist[];
 }) {
@@ -147,6 +150,7 @@ export function Devices({
       >
         {[
           "Simulators",
+          "Layout hubs",
           "Handheld",
           "Speed matching",
           "Board setup",
@@ -167,7 +171,9 @@ export function Devices({
           </Button>
         ))}
       </PageHeading>
-      {view === "Speed matching" ? (
+      {view === "Layout hubs" ? (
+        <Hubs key={layoutId} />
+      ) : view === "Speed matching" ? (
         <SpeedMatching equipment={locos} consists={consists} />
       ) : view === "Handheld" ? (
         <HandheldFleet equipment={locos} consists={consists} />

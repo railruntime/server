@@ -138,6 +138,7 @@ async function rehearseTurnout(page) {
   await button(page, "Normal").click();
   await readout.getByText("Reported normal").waitFor();
   await rehearseSensors(page);
+  await rehearseHubs(page);
   await go(page, "Sessions");
 }
 
@@ -187,6 +188,41 @@ async function rehearseSensors(page) {
   await status("waiting");
   await delay.selectOption("0");
   await row.locator(".sensorStatus").waitFor({ state: "hidden" });
+}
+
+async function rehearseHubs(page) {
+  await go(page, "Devices");
+  await button(page, "Layout hubs").click();
+  await page.getByLabel("Hub name").fill("Mine tower");
+  await button(page, "Add hub").click();
+  await page.getByRole("heading", { name: "Mine tower" }).waitFor();
+  await page.getByLabel("Assignment", {exact:true}).selectOption({label:"Output · Summit"});
+  await button(page, "Assign").click();
+  await page.getByText("CH 1 · Output · Summit", {exact:true}).waitFor();
+  await page.getByLabel("Assignment", {exact:true}).selectOption({label:"Input · North / Curve"});
+  await button(page, "Assign").click();
+  await page.getByText("CH 2 · Input · North / Curve", {exact:true}).waitFor();
+  await button(page, "Restart hub").click();
+  await button(page, "Reconnect").click();
+  await page.getByText(/Session 2 ·/).waitFor();
+  await button(page, "Replay normal").click();
+  await page.getByText("1 rejected · Previous session").waitFor();
+  await button(page, "Pause heartbeat").click();
+  await button(page, "Reconnect").waitFor();
+  await go(page, "Dispatcher");
+  await page.getByLabel("Simulated turnout").selectOption("Summit");
+  await page.getByText("Mine tower · CH 1 · timeout").waitFor();
+  await page.locator(".pointReadout").getByText("Reported unknown").waitFor();
+  await page.getByLabel("Simulated block coverage").selectOption("North");
+  assert.ok(await page.getByLabel("North / Curve simulated reading").isDisabled());
+  await go(page, "Devices");
+  await button(page, "Layout hubs").click();
+  await button(page, "Reconnect").click();
+  await page.getByText(/Session 3 ·/).waitFor();
+  await button(page, "Unassign").first().click();
+  await button(page, "Unassign").first().click();
+  await button(page, "Remove hub").click();
+  await page.getByRole("heading", {name:"Connect a simulated layout"}).waitFor();
 }
 
 async function main() {

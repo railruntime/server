@@ -49,6 +49,9 @@ func (sim *Detectors) configureSensor(d Drawing, key sectionKey, cfg SensorSimul
 }
 
 func (sim *Detectors) observeSection(d Drawing, key sectionKey, state string, now time.Time) {
+	if !sim.report(HubTarget{Block: key.block, Section: key.section}, state, now) {
+		return
+	}
 	s := sim.sensors[key]
 	if s == nil {
 		sim.setReading(d, key, state)

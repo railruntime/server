@@ -6,6 +6,10 @@ The [desktop bench](bench.md) supports observation and opt-in host-only commands
 
 The browser uses the local HTTP API and WebSockets. Server memory holds simulator leases, active trains, route locks and readings. PostgreSQL holds equipment and location UUIDs, consist membership, the drawing and its revision. A pin refers to a location. A port identifies an endpoint within one drawing revision. Redrawing or splitting track can change port numbers.
 
+The [virtual hub rehearsal](operations.md#virtual-layout-hubs) runs inside the server. A layout revision scopes ephemeral hub IDs, numbered channels and bindings. Simulated device sessions restart on manual reconnection. A real-time ticker drives heartbeats and invalidates pending work before processing delayed deliveries. Position readback and block readings remain separate. Routes interrupted by loss of a bound channel require manual release and a new lock.
+
+This exercise borrows the session and ordering checks from the protocol repository’s TURNOUT.md rehearsal. It generates its own observations and saves the first report per binding for rejection tests. It does not implement an external transport, peer authentication, durable enrollment, a separate command acknowledgement or the bench snapshot exchange. The timing values are simulation choices.
+
 ## Proposed identities and ownership
 
 - Give each enrolled device a stable opaque ID and each addressable channel a stable ID within the device. Store explicit bindings to equipment or future stable turnout and section IDs. Names, network addresses, drawing offsets and port indices can change.

@@ -252,6 +252,18 @@ Use separate three-way joints for complex ladders. Removing a turnout leaves a d
 
 These simulated readings grant no movement authority. Verify actual occupancy and clearance on the railroad.
 
+### Virtual layout hubs
+
+Administrators can use **Devices → Layout hubs** to group turnout outputs and detector inputs on the selected layout. Each hub has 32 numbered channels. Create up to 32 hubs per layout. These are simulator limits. Unassigned equipment keeps working independently.
+
+1. On Pine Ridge & River, add **Mine tower**. Assign output **Summit** to channel 1 and input **North / Curve** to channel 2. Each turnout output includes its simulated position feedback. The same target cannot belong to two channels.
+2. In Dispatcher, select North, set Curve clear and then occupied. Back in Devices, **Replay clear** tests the first saved input. The rejected count increases, and Curve stays occupied. Reports from previous sessions, reports five seconds old or older and repeated or lower sequence numbers are rejected. Sequence numbers apply to inputs before per-section delay and fault simulation.
+3. Choose **Pause heartbeat**. The hub stays connected while silent until five seconds have elapsed since its last heartbeat. **Disconnect** and **Restart hub** take it offline immediately. Other hubs keep working. Check that Summit and Curve both show unknown, any pending throw or reading is cancelled and competing routes remain unavailable.
+4. **Reconnect** opens a new session with the existing assignments. The simulated points are sampled again without repeating a command. Supply fresh section readings in Dispatcher. An existing simulated train can continue moving during an outage. Check the whole route, wait for the train to exit or remove it, then release and lock again before starting another train.
+5. Release affected routes before changing assignments. Unassigning returns a target to independent simulation. Remove an empty hub with **Remove hub**.
+
+A virtual hub restart preserves the channel map for manual reconnection. Saving a new plan revision or restarting the server clears virtual hubs, channel assignments and simulation state. This rehearsal uses no physical outputs or external hub process.
+
 ### Occupancy sensor rehearsal
 
 Select a block from the **Dispatcher** map filter and open **Sensor** below the map for the section you want to change. The same controls appear in **Track layout → Blocks**. Operators and admins share the settings for the saved layout. Saving a new plan revision or restarting the server restores instant reporting with no expiry or fault.

@@ -77,6 +77,14 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, server *Server) {
 		v, err := s.Detect(r.Context(), detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Name: input.Name, Route: true, Release: input.Release})
 		result(w, 200, v, err)
 	})
+	scoped("PUT /api/layout/hub", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
+		var input layout.HubCommand
+		if !decode(w, r, &input) {
+			return
+		}
+		v, err := s.Detect(r.Context(), detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Hub: &input})
+		result(w, 200, v, err)
+	})
 	scoped("PUT /api/layout/turnout", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 		var input layout.TurnoutInput
 		if !decode(w, r, &input) {

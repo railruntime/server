@@ -31,7 +31,26 @@ export type TurnoutSimulation = {
   delayMs: number;
   fault: "none" | "stuck" | "offline";
 };
+export type HubTarget =
+  { turnout: string } | { block: string; section: string };
+export type Hub = {
+  id: string;
+  name: string;
+  status: "online" | "offline" | "silent" | "timeout" | "restarted";
+  session: number;
+  heartbeats: number;
+  ageMs: number;
+  channels: {
+    number: number;
+    target: HubTarget;
+    sequence: number;
+    rejected: number;
+    reason?: string;
+    saved?: string;
+  }[];
+};
 type Detection = {
+  hubs: Hub[];
   feedback: Record<
     string,
     TurnoutSimulation & { requested?: Turnout["position"]; moving: boolean }
@@ -67,7 +86,7 @@ export const colors = {
 };
 export type Layer = { name?: string; readings: Map<string, Indication> };
 
-export function useDetection(revision?: number) {
+export function useDetection(revision?: number | "current") {
   const request = useNetworkRequest();
   const [data, set] = useState<Detection>();
   const [failed, fail] = useState(false);
@@ -99,29 +118,55 @@ export function useDetection(revision?: number) {
   }
   useEffect(() => {
     report("");
-    void read();
+    if (revision !== "current") {
+      void read();
+      return;
+    }
+    let stopped = false;
+    let timer: number;
+    async function poll() {
+      await read();
+      if (!stopped) timer = window.setTimeout(poll, 1000);
+    }
+    void poll();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
   }, [revision]);
   useChanges(["detection", "plan"], read);
   async function write(
     path: string,
     fields: Record<
       string,
-      string | boolean | number | TurnoutSimulation | SensorSimulation
+      | string
+      | boolean
+      | number
+      | TurnoutSimulation
+      | SensorSimulation
+      | HubTarget
     >,
     headers?: Record<string, string>,
   ) {
-    if (!data || busy || failed || data.revision !== revision) return;
+    if (
+      !data ||
+      busy ||
+      failed ||
+      (revision !== "current" && data.revision !== revision)
+    )
+      return;
     ++seq.current;
     wait(true);
     report("");
     try {
       const next = await request<Detection>(
         path,
-        { revision, version: data.version, ...fields },
+        { revision: data.revision, version: data.version, ...fields },
         headers ? "POST" : "PUT",
         headers,
       );
       set((old) => latestDetection(old, next));
+      return next;
     } catch (e) {
       report((e as Error).message);
       await read();
@@ -129,12 +174,31 @@ export function useDetection(revision?: number) {
       wait(false);
     }
   }
-  const stale = !!data && data.revision !== revision;
+  const stale = !!data && revision !== "current" && data.revision !== revision;
   const snapshot = revision === undefined || failed || stale ? undefined : data;
   const blocks = snapshot?.blocks ?? [];
   const readings = new Map(blocks.map((b) => [b.name, b.state]));
   return {
     blocks,
+    hubs: snapshot?.hubs,
+    hubAction: (fields: Record<string, string | number | HubTarget>) =>
+      write("layout/hub", fields),
+    binding: (target: HubTarget) => {
+      for (const hub of snapshot?.hubs ?? []) {
+        const channel = hub.channels.find(({ target: t }) =>
+          "turnout" in t
+            ? "turnout" in target && t.turnout === target.turnout
+            : "block" in target &&
+              t.block === target.block &&
+              t.section === target.section,
+        );
+        if (channel)
+          return {
+            label: hub.name + " · CH " + channel.number + " · " + hub.status,
+            offline: hub.status !== "online" && hub.status !== "silent",
+          };
+      }
+    },
     readings,
     trains: snapshot?.trains ?? [],
     place: (
@@ -414,7 +478,8 @@ export function SectionReading({
   const { delayMs = 0, expireMs = 0, fault = "none" } = report ?? {};
   const reported = saved?.sections[area] ?? "unknown";
   const id = block + " / " + area;
-  const disabled = !saved || monitor.busy || viewOnly;
+  const binding = monitor.binding({ block, section: area });
+  const disabled = !saved || monitor.busy || viewOnly || binding?.offline;
   function configure(changes: Partial<SensorSimulation>) {
     void monitor.configureSensor(block, area, {
       delayMs,
@@ -478,6 +543,7 @@ export function SectionReading({
           ))}
         </select>
       )}
+      {binding && <small>{binding.label}</small>}
       {report && (
         <small
           role="status"

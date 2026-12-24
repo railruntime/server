@@ -56,6 +56,7 @@ type BlockReading struct {
 	Sections  map[string]string       `json:"sections"`
 }
 type TurnoutInput struct {
+	Hub        *HubCommand        `json:"-"`
 	Simulation *TurnoutSimulation `json:"simulation,omitempty"`
 	Train      *TrainInput        `json:"-"`
 	Release    bool               `json:"-"`
@@ -66,6 +67,7 @@ type TurnoutInput struct {
 	Position   string             `json:"position"`
 }
 type Detection struct {
+	Hubs           []HubView                    `json:"hubs"`
 	Feedback       map[string]TurnoutFeedback   `json:"feedback"`
 	Trains         []TrainState                 `json:"trains"`
 	Interlocking   map[string]RouteStatus       `json:"interlocking"`
@@ -80,7 +82,10 @@ type Detection struct {
 // Detectors holds simulated indications only. A restart or a new plan
 // invalidates every reading, including previously clear sections.
 type Detectors struct {
-	sensors map[sectionKey]*sensor
+	hubs        map[string]*virtualHub
+	bindings    map[HubTarget]*hubChannel
+	interrupted map[string]string
+	sensors     map[sectionKey]*sensor
 
 	sampleOrder       uint64
 	notifySensors     bool
@@ -137,6 +142,9 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		sim.version = 0
 		sim.readings = map[sectionKey]string{}
 		sim.sensors = map[sectionKey]*sensor{}
+		sim.hubs = map[string]*virtualHub{}
+		sim.bindings = map[HubTarget]*hubChannel{}
+		sim.interrupted = map[string]string{}
 		sim.trainPlan = drawing
 		sim.notifySensors = false
 		sim.positions = map[string]string{}
@@ -154,6 +162,9 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 	now := time.Now()
 	// A request can arrive between timer ticks. Never authorize against
 	// expired evidence, and still notify other browsers on the next tick.
+	if sim.updateHubs(now) {
+		sim.notifySensors = true
+	}
 	if sim.updateSensors(now) {
 		sim.notifySensors = true
 	}
@@ -165,7 +176,11 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 			return Detection{}, Invalid("Choose a single simulation action.")
 		}
 		guards, switches := sim.interlocking(drawing, routes, sim.blockReadings(segments))
-		if move.Train != nil {
+		if move.Hub != nil {
+			if err := sim.manageHub(*move.Hub, now); err != nil {
+				return Detection{}, err
+			}
+		} else if move.Train != nil {
 			if err := sim.commandTrain(drawing, *move.Train, guards[move.Train.Route], now); err != nil {
 				return Detection{}, err
 			}
@@ -186,6 +201,7 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 					return Detection{}, Conflict("Remove the train before releasing the route.")
 				}
 				delete(sim.locked, move.Name)
+				delete(sim.interrupted, move.Name)
 				delete(sim.progress, move.Name)
 			} else {
 				for name, target := range settings {
@@ -203,6 +219,9 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		} else {
 			if _, ok := sim.positions[move.Name]; !ok {
 				return Detection{}, Invalid("Choose a saved turnout.")
+			}
+			if sim.unavailable(HubTarget{Turnout: move.Name}) {
+				return Detection{}, Conflict("Turnout hub offline.")
 			}
 			if move.Simulation != nil {
 				if move.Position != "" {
@@ -249,6 +268,9 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 			return Detection{}, Invalid("Select a saved detection section.")
 		}
 		key := sectionKey{in.Block, in.Section}
+		if sim.unavailable(HubTarget{Block: in.Block, Section: in.Section}) {
+			return Detection{}, Conflict("Section hub offline.")
+		}
 		if in.Simulation != nil {
 			if in.State != "" {
 				return Detection{}, Invalid("Set sensor options separately from a reading.")
@@ -261,7 +283,7 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		}
 		sim.version++
 	}
-	result := Detection{Feedback: maps.Clone(sim.feedback), Routes: routes, Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: sim.blockReadings(segments)}
+	result := Detection{Hubs: sim.hubViews(now), Feedback: maps.Clone(sim.feedback), Routes: routes, Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: sim.blockReadings(segments)}
 	result.Trains = make([]TrainState, 0, len(sim.trains))
 	for _, r := range drawing.Routes {
 		if t := sim.trains[r.Name]; t != nil {

@@ -275,7 +275,8 @@ func (sim *Detectors) TickTrain(now time.Time) bool {
 	if sim.readings == nil {
 		return false
 	}
-	notify := sim.updateSensors(now) || sim.notifySensors
+	notify := sim.updateHubs(now) || sim.notifySensors
+	notify = sim.updateSensors(now) || notify
 	sim.notifySensors = false
 	notify = sim.finishDueThrows(now) || notify
 	for _, t := range sim.trains {
