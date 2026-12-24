@@ -497,6 +497,14 @@ The recipe stops if a member is disabled or there is too little material or stor
 
 Edit hourly rates in the inventory forms. To restore independent operation, clear every recipe checkbox and save. For freight margins, use production cost for processing expenses only if purchased materials are already recorded as purchases.
 
+## Compare sessions
+
+In **Sessions**, review a completed session and select **Pin for comparison**. Choose **Review** on another completed session, including one on an older history page. The pin lasts while you stay on Sessions. **Clear comparison** removes it. History bars show deliveries relative to the highest count on the visible page.
+
+The table always shows the earlier session first. Change is the later value minus the earlier one. Moves and deliveries cover the whole railroad. Deliveries per hour uses elapsed wall time, including breaks, so short runs can give high rates.
+
+Financial rows compare each economy separately. Profit per delivery divides operating profit, including extra expenses, by tracked deliveries. Rates are rounded to two places before comparing. A dash indicates missing records or an undefined rate. An expense-only shift can show a loss with no profit per delivery. Check the recorded rates and tracking coverage before attributing a change in profit to crew performance.
+
 ## Railroad finances
 
 Tracking starts off. In **Economy → Railroad finances**, pause the selected economy and choose **Edit railroad rates**. Check **Track railroad finances**, set a freight fee and operating cost per delivery, then save. Use simulated credits with up to two decimal places. Enter zero for either rate if appropriate.

@@ -10,6 +10,7 @@
 - [x] Forecast linked production and [run a steel mill chain](docs/operations.md#run-the-steel-mill-demo) from raw materials through two recipes and four deliveries.
 - [x] Schedule [recurring customer contracts](docs/operations.md#customer-contracts), dispatch earlier deadlines first and settle late discounts per car.
 - [x] Track optional [railroad finances](docs/operations.md#railroad-finances) with delivery rates, session expenses and operating profit by economy.
+- [x] Compare completed sessions across history pages by throughput and per-economy costs and profit.
 - [ ] Trial the mixed local with a crew on a physical layout and review siding capacity and recovery when a planned car moves.
 - [x] Add optional [signal enforcement](docs/operations.md#signal-enforcement) to automatic test trains with configurable approach speed and recovery.
 - [x] Calculate [automatic block and route signals](docs/operations.md#simulated-signals) on the server and explain live aspects in Dispatcher.

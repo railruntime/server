@@ -1,3 +1,4 @@
+import { accountGroups, workRows } from "./sessionMetrics";
 import { SessionFinance, type SessionFinances } from "./finance";
 import { useEffect, useRef, useState } from "react";
 import type { Identity } from "./accounts";
@@ -26,20 +27,21 @@ type EventRow = {
   destination: string;
   actor: string;
 };
-type Report = Session & SessionFinances & {
-  jobs: {
-    orderId: number;
-    car: string;
-    actor: string;
-    origin: string;
-    destination: string;
-    outcome: string;
-  }[];
-  crew: string[];
-  equipment: { id: string; label: string }[];
-  movements: EventRow[];
-  receipts: EventRow[];
-};
+type Report = Session &
+  SessionFinances & {
+    jobs: {
+      orderId: number;
+      car: string;
+      actor: string;
+      origin: string;
+      destination: string;
+      outcome: string;
+    }[];
+    crew: string[];
+    equipment: { id: string; label: string }[];
+    movements: EventRow[];
+    receipts: EventRow[];
+  };
 const stamp = (value: string) => new Date(value).toLocaleString();
 function duration(seconds: number) {
   return [
@@ -164,6 +166,75 @@ function Summary({ report: r, asOf }: { report: Report; asOf: number }) {
 }
 
 type Props = { identity: Identity; equipment: Equipment[] };
+function Comparison({ first, second }: { first: Report; second: Report }) {
+  const [a, b] = first.id < second.id ? [first, second] : [second, first];
+  const groups = accountGroups(a, b);
+  function rows(values: string[][]) {
+    return values.map(([label, earlier, later, delta]) => (
+      <tr key={label} className="border-b border-slate-200">
+        <th scope="row" className="py-2 pr-2 text-left font-normal">
+          {label}
+        </th>
+        {[earlier, later, delta].map((v, i) => (
+          <td key={i} className="pl-2 tabular-nums">
+            {v}
+          </td>
+        ))}
+      </tr>
+    ));
+  }
+  return (
+    <section aria-label="Session comparison">
+      <h2>Session comparison</h2>
+      <div className="my-3 grid gap-2 sm:grid-cols-2">
+        {[a, b].map((r, i) => (
+          <div key={r.id}>
+            <div className="meta">
+              {i ? "Later" : "Earlier"} · #{r.id}
+            </div>
+            <strong>{r.name}</strong>
+            <div className="meta">
+              {stamp(r.started)} · {duration(r.seconds)}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-right text-sm">
+          <thead>
+            <tr>
+              <th className="text-left">Railroad</th>
+              <th>Earlier</th>
+              <th>Later</th>
+              <th>Change</th>
+            </tr>
+          </thead>
+          <tbody>{rows(workRows(a, b))}</tbody>
+          {groups.map((g) => (
+            <tbody key={g.id}>
+              <tr>
+                <th
+                  scope="rowgroup"
+                  colSpan={4}
+                  className="pt-4 pb-1 text-left"
+                >
+                  {g.name} · credits
+                </th>
+              </tr>
+              {rows(g.rows)}
+            </tbody>
+          ))}
+        </table>
+      </div>
+      <p className="meta mt-3">
+        Hourly rates use elapsed time. Profit per delivery includes session
+        expenses and uses tracked deliveries only. A dash means missing records
+        or a zero divisor.
+      </p>
+    </section>
+  );
+}
+
 export function Sessions({ identity, equipment }: Props) {
   const [data, setData] = useState<{
     rows: Session[];
@@ -174,6 +245,7 @@ export function Sessions({ identity, equipment }: Props) {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [name, setName] = useState("");
+  const [pinned, setPinned] = useState<Report>();
   const [selected, setSelected] = useState(0);
   const [pages, setPages] = useState<number[]>([]);
   const version = useRef(0);
@@ -212,6 +284,8 @@ export function Sessions({ identity, equipment }: Props) {
   const rows = data?.rows ?? [];
   const active = !before && rows[0]?.ended === null ? rows[0] : undefined;
   const report = data?.report;
+  const completed = rows.filter((s) => s.ended);
+  const peak = Math.max(1, ...completed.map((s) => s.deliveries));
   const included = new Set(report?.equipment.map((e) => e.id));
   const available = equipment.filter(
     (e) => !e.outOfService && !included.has(e.id),
@@ -319,6 +393,22 @@ export function Sessions({ identity, equipment }: Props) {
           {active.name}
         </section>
       )}
+      {pinned && (
+        <section className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <strong>
+              Pinned · {pinned.name} (#{pinned.id})
+            </strong>
+            <div className="meta">
+              Review another completed session in history to compare.
+            </div>
+          </div>
+          <Button onClick={() => setPinned(undefined)}>Clear comparison</Button>
+        </section>
+      )}
+      {pinned && report?.ended && pinned.id !== report.id && (
+        <Comparison first={pinned} second={report} />
+      )}
       {report && data && (
         <section>
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -336,6 +426,11 @@ export function Sessions({ identity, equipment }: Props) {
                 </div>
               )}
             </div>
+            {report.ended && pinned?.id !== report.id && (
+              <Button onClick={() => setPinned(report)}>
+                {pinned ? "Pin this session instead" : "Pin for comparison"}
+              </Button>
+            )}
             {!viewer && !report.ended && report.id === active?.id && (
               <div className="flex flex-wrap gap-2">
                 {!report.crew.includes(identity.username) && (
@@ -363,9 +458,12 @@ export function Sessions({ identity, equipment }: Props) {
             report={report}
             editable={!viewer && !report.ended && active?.id === report.id}
             busy={busy}
-            save={(action, fields) => change(action, undefined, {
-              ...fields, expenseRevision: report.expenseRevision,
-            })}
+            save={(action, fields) =>
+              change(action, undefined, {
+                ...fields,
+                expenseRevision: report.expenseRevision,
+              })
+            }
           />
           {!viewer && !report.ended && active?.id === report.id && (
             <>
@@ -408,32 +506,45 @@ export function Sessions({ identity, equipment }: Props) {
       {data && (
         <section>
           <h2>Session history</h2>
-          {!rows.some((s) => s.ended) && (
+          {completed.length > 1 && (
+            <p className="meta">
+              Delivery volume · newest first · bars relative to the busiest
+              session on this page
+            </p>
+          )}
+          {!completed.length && (
             <div className="meta">No completed sessions yet.</div>
           )}
-          {rows
-            .filter((s) => s.ended)
-            .map((s) => (
-              <div
-                key={s.id}
-                className="flex flex-wrap items-center justify-between gap-2 border-0 border-t border-solid border-slate-200 py-3"
-              >
-                <div className="min-w-0">
-                  <strong>{s.name}</strong>
-                  <div className="meta">
-                    {stamp(s.started)} · {duration(s.seconds)} · Moves {s.moves}{" "}
-                    · Deliveries {s.deliveries}
-                  </div>
+          {completed.map((s) => (
+            <div
+              key={s.id}
+              className="flex flex-wrap items-center justify-between gap-2 border-0 border-t border-solid border-slate-200 py-3"
+            >
+              <div className="min-w-0 flex-1">
+                <strong>{s.name}</strong>
+                {pinned?.id === s.id && " · Pinned"}
+                <div className="meta">
+                  {stamp(s.started)} · {duration(s.seconds)} · Moves {s.moves} ·
+                  Deliveries {s.deliveries}
                 </div>
-                <Button
-                  aria-label={"Review " + s.name}
-                  disabled={busy || report?.id === s.id}
-                  onClick={() => select(s.id)}
-                >
-                  {report?.id === s.id ? "Viewing" : "Review"}
-                </Button>
+                {completed.length > 1 && (
+                  <div aria-hidden="true" className="mt-2 h-1 bg-slate-100">
+                    <div
+                      className="h-full bg-rail"
+                      style={{ width: (100 * s.deliveries) / peak + "%" }}
+                    />
+                  </div>
+                )}
               </div>
-            ))}
+              <Button
+                aria-label={"Review " + s.name}
+                disabled={busy || report?.id === s.id}
+                onClick={() => select(s.id)}
+              >
+                {report?.id === s.id ? "Viewing" : "Review"}
+              </Button>
+            </div>
+          ))}
           <div className="flex flex-wrap gap-2">
             {before && (
               <Button disabled={busy} onClick={() => page(pages.slice(0, -1))}>

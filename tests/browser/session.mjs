@@ -750,6 +750,27 @@ async function main() {
   console.log(
     "Closed session, assignments, balances and receipts survived restart",
   );
+  if (manifest) {
+    await button(review, "Pin for comparison").click();
+    await review.locator("input[name=sessionName]").fill("Shop shift");
+    await button(review, "Start session").click();
+    await review.getByLabel("Expense description").fill("Shop supplies");
+    await review.getByLabel("Amount in credits").fill("1.25");
+    await button(review, "Record expense").click();
+    await review.getByText("-1.25", { exact: true }).waitFor();
+    review.once("dialog", (d) => d.accept());
+    await button(review, "End session").click();
+    const comparison = review.getByRole("region", { name: "Session comparison" });
+    const profit = comparison.getByRole("row", { name: /Operating profit/ });
+    await profit.getByText("-36.55", { exact: true }).waitFor();
+    assert.deepEqual(await profit.locator("td").allTextContents(), ["35.30", "-1.25", "-36.55"]);
+    assert.equal(await comparison.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    await button(review, "Pin this session instead").click();
+    await button(review, "Review Pine Ridge coal extra").click();
+    await profit.getByText("-36.55", { exact: true }).waitFor();
+    await button(review, "Clear comparison").click();
+    await comparison.waitFor({ state: "detached" });
+  }
   assert.deepEqual(errors, []);
   console.log("Operating session passed");
 }
