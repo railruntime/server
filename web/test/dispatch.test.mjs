@@ -22,3 +22,18 @@ test("location filters include endpoints and the car's last recorded position",(
  assert(atLocation(order,"","unknown"))
  assert(atLocation(order,"","mine"))
 })
+
+test("manifest groups current work first and keeps lineup order within stops",async()=>{
+ const {manifestFor}=await import("../src/dispatchModel.ts")
+ const jobs=[
+  {...order,id:1,carId:"a",stage:"loaded"},
+  {...order,id:2,carId:"b",stage:"loading"},
+  {...order,id:3,carId:"c"},
+  {...order,id:4,carId:"d",stage:"unloading"},
+ ]
+ const sheet=manifestFor(["loco","a","c","b"],jobs,"mine")
+ assert.deepEqual(sheet.jobs.map(j=>j.id),[1,3,2])
+ assert.deepEqual(sheet.stops.map(([place,rows])=>[place,rows.map(o=>o.id)]),[["mine",[3,2]],["mill",[1]]])
+ assert.equal(sheet.handling.id,2)
+ assert.deepEqual(manifestFor(["loco"],jobs,"mine").stops,[])
+})

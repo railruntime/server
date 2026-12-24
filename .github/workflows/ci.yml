@@ -40,6 +40,8 @@ jobs:
         run: node tests/browser/session.mjs
       - name: Run the same freight session inside Operating Workspace
         run: node tests/browser/session.mjs --workspace
+      - name: Hand off a two-car manifest and verify both receipts after restart
+        run: node tests/browser/session.mjs --manifest
       - name: Exercise recovery with matching PostgreSQL clients
         run: |
           docker run --rm --network host -v "$PWD:/repo:ro" -w /repo \

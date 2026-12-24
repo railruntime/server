@@ -30,6 +30,7 @@ npm --prefix web run build
 npm --prefix tests/browser ci
 RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs
 RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --workspace
+RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --manifest
 ```
 
 The test creates a random database and builds a temporary server. It drops that database on exit. It uses no decoder or physical interfaces.
@@ -42,6 +43,10 @@ The test creates a random database and builds a temporary server. It drops that 
 The 70-ton load earns Summit Mine 280 credits at four credits per ton. Production costs 70 credits. River Power pays 280. Over 25 simulated minutes the mine produces five tons and the plant consumes five. Expected closing stocks are 115 and 85 tons respectively.
 
 The second run repeats the delivery in [Operating workspace](operations.md#operating-workspace). It checks order retention on reload, live handoff, cab controls, phone-width emergency stop visibility, delivery and selection of another order. Both paths must produce the same inventory, accounting and session totals. A longer human session and physical train handling remain untested.
+
+### Two-order manifest variant
+
+The `--manifest` run adds both hoppers to Twin Peaks, starts both loads before advancing time, then restarts the server and hands the manifest to the second operator. Verify two moves, four units, two deliveries in 25 simulated minutes and two durable receipts. The run also checks one setout and the mobile cab controls. See [Train manifests](operations.md#train-manifests).
 
 ## Hub failure rehearsal
 

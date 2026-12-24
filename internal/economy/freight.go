@@ -52,13 +52,16 @@ type Board struct {
 	Receipts     []Receipt  `json:"receipts"`
 }
 type Dispatch struct {
-	LinkID       string `json:"linkId"`
-	LinkRevision int64  `json:"linkRevision"`
-	CarID        string `json:"carId"`
-	SessionID    int64  `json:"sessionId"`
-	ClaimID      int64  `json:"claimId"`
-	Action       string `json:"action"`
-	ID           int64  `json:"id"`
+	Manifest        []ManifestJob `json:"manifest,omitempty"`
+	ConsistID       string        `json:"consistId,omitempty"`
+	ConsistRevision int64         `json:"consistRevision,omitempty"`
+	LinkID          string        `json:"linkId"`
+	LinkRevision    int64         `json:"linkRevision"`
+	CarID           string        `json:"carId"`
+	SessionID       int64         `json:"sessionId"`
+	ClaimID         int64         `json:"claimId"`
+	Action          string        `json:"action"`
+	ID              int64         `json:"id"`
 }
 
 func list[T any](ctx context.Context, tx pgx.Tx, query string, args ...any) ([]T, error) {
@@ -181,6 +184,8 @@ func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) 
 			return e
 		}
 		switch d.Action {
+		case "claimManifest", "releaseManifest":
+			return s.manifestClaims(ctx, tx, d)
 		case "generate":
 			var e error
 			count, e = generate(ctx, tx, s.id())
