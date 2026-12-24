@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package httpapi
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/railruntime/server/internal/roster"
+)
+
+type readinessRow struct {
+	ID      string     `json:"id"`
+	Name    string     `json:"name"`
+	Model   string     `json:"model"`
+	Out     bool       `json:"outOfService"`
+	Status  string     `json:"status"`
+	Tested  *time.Time `json:"tested,omitempty"`
+	Changed []string   `json:"changed"`
+	Failed  []string   `json:"failed"`
+}
+
+// A late import of an older run must not supersede newer test evidence.
+func fleetReadiness(s roster.Store, w http.ResponseWriter, r *http.Request) {
+	rows, err := s.DB.Query(r.Context(), `SELECT e.id::text,trim(e.reporting_mark || ' ' || e.road_number),
+ e.classification,e.out_of_service,e.throttle_profile,e.throttle_performance,e.speed_calibration,h.report
+ FROM equipment e LEFT JOIN LATERAL (
+ SELECT report FROM simulated_commissioning
+ WHERE equipment_id=e.id ORDER BY (report->>'timestamp')::timestamptz DESC,id DESC LIMIT 1
+ ) h ON true WHERE e.kind='Locomotive' ORDER BY e.reporting_mark,e.road_number,e.id`)
+	if err != nil {
+		result(w, 200, nil, err)
+		return
+	}
+	defer rows.Close()
+	fleet := []readinessRow{}
+	for rows.Next() {
+		var e fleetEntry
+		var report *commissionReport
+		row := readinessRow{Status: "untested", Changed: []string{}, Failed: []string{}}
+		if err := rows.Scan(&row.ID, &row.Name, &row.Model, &row.Out, &e.Profile, &e.Performance, &e.Calibration, &report); err != nil {
+			result(w, 200, nil, err)
+			return
+		}
+		if report != nil {
+			row.Tested = &report.Timestamp
+			row.Changed = reportChanges(e, *report)
+			seen := map[string]bool{}
+			for _, c := range report.Checks {
+				if !*c.Passed && !seen[c.Stage] {
+					row.Failed = append(row.Failed, c.Stage)
+					seen[c.Stage] = true
+				}
+			}
+			switch {
+			case len(row.Failed) > 0:
+				row.Status = "failed"
+			case len(row.Changed) > 0:
+				row.Status = "changed"
+			default:
+				row.Status = "passed"
+			}
+		}
+		fleet = append(fleet, row)
+	}
+	result(w, 200, fleet, rows.Err())
+}

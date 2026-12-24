@@ -12,6 +12,21 @@ Select **Handheld → Menu → Locomotive**. Choose a locomotive, press **Offer 
 
 The authenticated `GET /api/handheld-fleet` route takes repeated `id` parameters in slot order. One PostgreSQL query reads reporting marks, road numbers, classifications and saved profiles into a `railruntime.handheld.v1` snapshot. The roster bench applies function settings and the saved speed limit in both directions. With momentum enabled it ramps simulated speed at the selected acceleration and braking rates. Compare the orange demand trace with the teal local speed trace. Wait for zero speed before reversing or releasing. A delivered emergency stop, local stop, trip or watchdog expiry bypasses normal braking. The file contains no credentials or live state. Export and relaunch after edits or service changes unless automatic refresh is enabled. Keep using separate monitored simulators for live web control.
 
+## Fleet readiness
+
+Open **Roster → Fleet readiness** to see every locomotive, including those out of service. Filter by status and search by reporting mark, road number or model. Counts cover the full fleet. Choose **Reports** to review or import a run. Closing the dialog refreshes the dashboard. Use **Refresh** after changes elsewhere.
+
+The dashboard uses the latest bench timestamp, breaking ties by newest import. History lists imports in arrival order. Check bench clocks when results look out of sequence.
+
+| Status | Meaning |
+| --- | --- |
+| Failed | At least one check failed. Any settings differences also appear in the row. |
+| Settings changed | All checks passed, but the saved functions, performance or speed calibration differ from the run. |
+| Untested | No simulated report has been imported for this equipment ID. |
+| Passed | Every reported check passed and the compared settings match. |
+
+Service restrictions remain independent. These unsigned reports cannot verify physical readiness or authorize movement.
+
 ## Commissioning history
 
 In **Roster**, open the locomotive’s wrench icon and expand **Commissioning history · Simulation**. Choose **Import bench report** and select the JSON saved by the standalone bench. Operators and administrators can import. Use a run made with a server roster export. Synthetic locomotives lack the required equipment ID.

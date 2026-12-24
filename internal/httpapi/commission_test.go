@@ -16,6 +16,16 @@ func TestCommissionHistory(t *testing.T) {
 	check(t, h, "railroad", `{"name":"Valley"}`, 201)
 	id := parse[roster.Equipment](t, check(t, h, "equipment", `{"kind":"Locomotive","roadNumber":"102"}`, 201)).ID
 	path := "equipment/" + id + "/commissioning"
+	check(t, h, "equipment", `{"kind":"Boxcar","roadNumber":"200"}`, 201)
+	expect := func(status string) readinessRow {
+		t.Helper()
+		rows := parse[[]readinessRow](t, check(t, h, "commissioning", "", 200))
+		if len(rows) != 1 || rows[0].ID != id || rows[0].Status != status {
+			t.Fatal(rows)
+		}
+		return rows[0]
+	}
+	expect("untested")
 	slot := 0
 	pass, fail := true, false
 	r := commissionReport{Format: "railruntime.simulated-commissioning.v1", Timestamp: time.Now().UTC(), Slot: &slot, Simulated: true}
@@ -35,6 +45,9 @@ func TestCommissionHistory(t *testing.T) {
 	r.Checks[0].Passed = &fail
 	check(t, h, path, body(), 201)
 	check(t, h, path, body(), 409)
+	if f := expect("failed").Failed; len(f) != 1 || f[0] != "Pairing" {
+		t.Fatal(f)
+	}
 	r.Checks[0].Passed = &pass
 	for stage, n := range map[string]int{"Functions": 8, "Direction": 1, "Speed calibration": 10, "Safety": 4} {
 		for i := 0; i < n; i++ {
@@ -46,6 +59,7 @@ func TestCommissionHistory(t *testing.T) {
 	r.Simulated = true
 	check(t, h, "equipment/wrong/commissioning", body(), 400)
 	check(t, h, path, body(), 201)
+	expect("passed")
 	type page struct {
 		Records []commissionRecord
 		More    bool
@@ -61,6 +75,9 @@ func TestCommissionHistory(t *testing.T) {
 	if changes := get("").Records[0].Changed; len(changes) != 1 || changes[0] != "performance" {
 		t.Fatal(changes)
 	}
+	if row := expect("changed"); !row.Out || len(row.Changed) != 1 {
+		t.Fatal(row)
+	}
 	for i := 0; i < 9; i++ {
 		r.Timestamp = r.Timestamp.Add(time.Second)
 		check(t, h, path, body(), 201)
@@ -68,5 +85,15 @@ func TestCommissionHistory(t *testing.T) {
 	p := get("")
 	if !p.More || len(p.Records) != 10 || len(get("?before="+p.Records[9].ID).Records) != 1 {
 		t.Fatal("history pagination")
+	}
+
+	r.Checks[1].Passed = &fail
+	r.Timestamp = r.Timestamp.Add(-time.Hour)
+	check(t, h, path, body(), 201)
+	expect("changed")
+	r.Timestamp = r.Timestamp.Add(2 * time.Hour)
+	check(t, h, path, body(), 201)
+	if row := expect("failed"); len(row.Changed) != 1 || row.Failed[0] != "Functions" {
+		t.Fatal(row)
 	}
 }

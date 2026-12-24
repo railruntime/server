@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { FleetReadiness } from "./fleetReadiness";
 
 import { EconomySelector } from "./economies";
 import { NetworkContext, onNetwork } from "./network";
@@ -280,11 +281,15 @@ function App() {
   const [editor, setEditor] = useState<"new" | Equipment>();
   const editing = editor === "new" ? undefined : editor;
   const [workFilter, setWorkFilter] = useState<WorkFilter>("all");
+  const [readiness, showReadiness] = useState(false);
   const [serviceID, setServiceID] = useState("");
   const [serviceFilter, setServiceFilter] = useState("");
   const serviceItem = data?.equipment.find((e) => e.id === serviceID);
   useEffect(() => {
-    if (page !== "Roster") setServiceID("");
+    if (page !== "Roster") {
+      setServiceID("");
+      showReadiness(false);
+    }
   }, [page]);
   const [filterKind, setFilterKind] = useState("");
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -355,11 +360,9 @@ function App() {
       });
   }, []);
   const railroad = data?.railroad;
-  const needsLayout = ![
-    "Preset library",
-    "Activity",
-    "Sessions",
-  ].includes(page);
+  const needsLayout = !["Preset library", "Activity", "Sessions"].includes(
+    page,
+  );
   const connection = useConnection(!!data);
   const rosterRead = useRef(0);
   const [stale, setStale] = useState(false);
@@ -677,7 +680,12 @@ function App() {
               <Sessions identity={identity} equipment={data.equipment} />
             )}
             {page === "Preset library" && <PresetLibrary />}
-            {page === "Devices" && <Devices equipment={data.equipment} consists={layout?.consists ?? []} />}
+            {page === "Devices" && (
+              <Devices
+                equipment={data.equipment}
+                consists={layout?.consists ?? []}
+              />
+            )}
             {page === "Activity" && <Activity />}
             {page === "Settings" && currentEconomy && (
               <>
@@ -764,6 +772,7 @@ function App() {
               <Maintenance
                 key={serviceItem.id}
                 item={serviceItem}
+                showReports={readiness}
                 close={() => setServiceID("")}
                 saved={(state) => {
                   ++rosterRead.current;
@@ -786,6 +795,13 @@ function App() {
               <PageHeading title="Equipment roster">
                 <Button
                   hidden={!!editor}
+                  aria-pressed={readiness}
+                  onClick={() => showReadiness(!readiness)}
+                >
+                  {readiness ? "Back to equipment" : "Fleet readiness"}
+                </Button>
+                <Button
+                  hidden={!!editor || readiness}
                   variant="primary"
                   disabled={saving}
                   onClick={(e) => openEditor(e.currentTarget, "new")}
@@ -814,7 +830,13 @@ function App() {
                 </section>
               )}
               {error && <p role="alert">{error}</p>}
-              <section className="list">
+              {readiness && page === "Roster" && (
+                <FleetReadiness
+                  review={setServiceID}
+                  reviewing={!!serviceItem}
+                />
+              )}
+              <section className="list" hidden={readiness}>
                 <div className="tools rosterTools">
                   <div
                     aria-live="polite"

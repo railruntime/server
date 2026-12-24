@@ -80,6 +80,7 @@ type commissionRecord struct {
 }
 
 func commissionRoutes(mux *http.ServeMux, s roster.Store) {
+	mux.HandleFunc("GET /api/commissioning", func(w http.ResponseWriter, r *http.Request) { fleetReadiness(s, w, r) })
 	const path = "/api/equipment/{id}/commissioning"
 	mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
 		var report commissionReport
@@ -126,13 +127,6 @@ func commissionRoutes(mux *http.ServeMux, s roster.Store) {
 			result(w, 200, nil, err)
 			return
 		}
-		if e.Profile == nil {
-			e.Profile = throttle.DefaultProfile()
-		}
-		if e.Performance == nil {
-			p := throttle.DefaultPerformance()
-			e.Performance = &p
-		}
 		rows, err := s.DB.Query(r.Context(), `SELECT id::text,imported_by,imported_at,report FROM simulated_commissioning h WHERE equipment_id=$1 AND h.id<$2 ORDER BY h.id DESC LIMIT 11`, e.ID, before)
 		if err != nil {
 			result(w, 200, nil, err)
@@ -146,23 +140,37 @@ func commissionRoutes(mux *http.ServeMux, s roster.Store) {
 				more = true
 				break
 			}
-			rec := commissionRecord{Changed: []string{}}
+			var rec commissionRecord
 			if err := rows.Scan(&rec.ID, &rec.ImportedBy, &rec.ImportedAt, &rec.Report); err != nil {
 				result(w, 200, nil, err)
 				return
 			}
-			l := rec.Report.Locomotive
-			if !reflect.DeepEqual(l.Profile, e.Profile) {
-				rec.Changed = append(rec.Changed, "functions")
-			}
-			if l.Performance != *e.Performance {
-				rec.Changed = append(rec.Changed, "performance")
-			}
-			if !reflect.DeepEqual(l.Calibration, e.Calibration) {
-				rec.Changed = append(rec.Changed, "speed calibration")
-			}
+			rec.Changed = reportChanges(e, rec.Report)
 			records = append(records, rec)
 		}
 		result(w, 200, map[string]any{"records": records, "more": more}, rows.Err())
 	})
+}
+
+func reportChanges(e fleetEntry, report commissionReport) []string {
+	changed := []string{}
+	if e.Profile == nil {
+		e.Profile = throttle.DefaultProfile()
+	}
+	if e.Performance == nil {
+		p := throttle.DefaultPerformance()
+		e.Performance = &p
+	}
+	l := report.Locomotive
+	if !reflect.DeepEqual(l.Profile, e.Profile) {
+		changed = append(changed, "functions")
+	}
+	if l.Performance != *e.Performance {
+		changed = append(changed, "performance")
+	}
+	if !reflect.DeepEqual(l.Calibration, e.Calibration) {
+		changed = append(changed, "speed calibration")
+	}
+
+	return changed
 }

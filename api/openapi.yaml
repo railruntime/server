@@ -681,6 +681,29 @@ paths:
               schema: {$ref: '#/components/schemas/Equipment'}
         '409': {description: Missing railroad or stale shared template}
         default: {$ref: '#/components/responses/Error'}
+  /api/commissioning:
+    get:
+      summary: Latest simulated commissioning result per locomotive by bench timestamp
+      responses:
+        '200':
+          description: All locomotives including out-of-service units. Failed checks take precedence over settings differences.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, model, outOfService, status, changed, failed]
+                  properties:
+                    id: {type: string, format: uuid}
+                    name: {type: string}
+                    model: {type: string}
+                    outOfService: {type: boolean}
+                    status: {type: string, enum: [failed, changed, untested, passed]}
+                    tested: {type: string, format: date-time}
+                    changed: {type: array, items: {type: string}}
+                    failed: {type: array, items: {type: string}}
+        default: {$ref: '#/components/responses/Error'}
   /api/equipment/{id}/commissioning:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}

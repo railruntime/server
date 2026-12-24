@@ -2,6 +2,7 @@
 
 ## Current focus
 
+- [x] Summarize simulated commissioning across the fleet with status filters and direct access to reports.
 - [x] Store simulated commissioning reports and compare settings per locomotive.
 - [ ] Define separate physical verification records after isolated board tests.
 

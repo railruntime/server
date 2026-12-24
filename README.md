@@ -31,6 +31,7 @@ After the first successful startup, **before creating a railroad**, run `scripts
 
 - [Compare firmware reports and prepare USB updates](docs/bench.md#firmware-checks-and-usb-updates) on an isolated bench.
 - [Rehearse board setup and compare wired identities](docs/bench.md#board-setup) from Devices.
+- [Check fleet readiness](docs/bench.md#fleet-readiness) from the roster before a simulated operating session.
 - [Review commissioning history](docs/bench.md#commissioning-history) under Roster → Maintenance to compare past simulated runs with current locomotive settings.
 - [Export a handheld fleet](docs/bench.md#offline-handheld-fleet) to run one to four roster locomotives offline and review simulated commissioning checks. Enable [automatic refresh](docs/bench.md#automatic-handheld-refresh) to cache roster edits.
 - [Drive a saved consist](docs/bench.md#handheld-consists) with individual trim, reversal and radio fault controls.

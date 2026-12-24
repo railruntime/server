@@ -69,7 +69,13 @@ function RunDetails({ run }: { run: Run }) {
   );
 }
 
-export function CommissionHistory({ id }: { id: string }) {
+export function CommissionHistory({
+  id,
+  expanded,
+}: {
+  id: string;
+  expanded?: boolean;
+}) {
   const [page, setPage] = useState<Page>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -112,6 +118,7 @@ export function CommissionHistory({ id }: { id: string }) {
   return (
     <details
       className="my-4 rounded-md border border-slate-200 p-3"
+      open={expanded}
       onToggle={(e) => {
         if (e.currentTarget.open && !busy && !page) void load();
       }}
