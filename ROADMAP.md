@@ -2,6 +2,8 @@
 
 ## Current focus
 
+- [x] Show advisory bench readiness across Roster, Live operations and Throttle. Include maintenance, current commissioning evidence, confirmed settings and active faults.
+
 - [x] Combine per-locomotive control, simulator, movement, maintenance and commissioning history.
 - [ ] Review retention and offline event reconciliation before physical device trials.
 

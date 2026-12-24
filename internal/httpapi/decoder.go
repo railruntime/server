@@ -15,6 +15,8 @@ import (
 )
 
 type decoderView struct {
+	link         string
+	storageError bool
 	OutOfService bool   `json:"outOfService"`
 	Controller   string `json:"controller"`
 	OwnerLabel   string `json:"ownerLabel,omitempty"`
@@ -212,6 +214,7 @@ func (s *Server) decoderViews(ctx context.Context, store roster.Store, session, 
 			v.Name = labels[status.Device]
 		}
 		if o := status.Reading; o != nil {
+			v.link, v.storageError = o.Link, o.Diagnostics.Decoder.StorageError
 			v.Instance, v.Sample, v.Trip = o.Instance, o.Sample, o.Trip
 			if o.Control != nil && o.Ready {
 				c := *o.Control

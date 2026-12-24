@@ -1,3 +1,4 @@
+import { ReadinessLabel } from "./fleetFrame";
 import { HistoryButton } from "./locomotiveHistory";
 import { useState } from "react";
 import {
@@ -199,7 +200,11 @@ export function LiveOperations({
                                 : ""}
                             </small>
                           )}
-                          {row.out && <small>Out of service</small>}
+                          {!row.group && fleet.assessment.has(row.id) ? (
+                            <ReadinessLabel fleet={fleet} id={row.id} />
+                          ) : (
+                            row.out && <small>Out of service</small>
+                          )}
                         </div>
                       </div>
                       <span className="monitorOperator">
@@ -244,6 +249,9 @@ export function LiveOperations({
                       <div className="monitorLine monitorUnit" key={u.id}>
                         <span>
                           {u.name}{" "}
+                          {fleet.assessment.has(u.id) && (
+                            <ReadinessLabel fleet={fleet} id={u.id} />
+                          )}
                           {history && (
                             <HistoryButton
                               name={u.name}

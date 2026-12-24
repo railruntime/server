@@ -21,7 +21,7 @@ type Entry = ServiceState & {
   label: string;
 };
 
-function today() {
+export function today() {
   const now = new Date();
   return [
     now.getFullYear(),

@@ -14,7 +14,22 @@ The authenticated `GET /api/handheld-fleet` route takes repeated `id` parameters
 
 ## Fleet readiness
 
-Open **Roster → Fleet readiness** to see every locomotive, including those out of service. Filter by status and search by reporting mark, road number or model. Counts cover the full fleet. Choose **Reports** to review or import a run. Closing the dialog refreshes the dashboard. Use **Refresh** after changes elsewhere.
+Open **Roster → Fleet readiness** to see every locomotive, including those out of service. Search by reporting mark, number, model or bench. Combine the current readiness filter with the **Commissioning** dropdown. Counts cover the entire fleet. Use **Reports** for maintenance and commissioning, or the clock icon for event history.
+
+The browser combines the latest saved report and service dates with independent layout and decoder observations. Operators and administrators see the same advisory status in Roster, Live operations and Throttle. The fleet view lists all applicable reasons. The first matching row below sets the headline.
+
+| Readiness | What to check |
+| --- | --- |
+| Needs attention | Out of service, failed commissioning, layout emergency or link loss, offline bench, missing telemetry, radio loss, decoder trip, storage failure, uncertain control or unexpected motion. Check the affected simulator directly. |
+| Unknown | Live readings are unavailable. Wait for a fresh observation. |
+| Review | Inspection due today or earlier by the browser's calendar, missing or outdated evidence, unavailable web control, unknown speed or unconfirmed settings. Check **Reports** and the bench. |
+| In use | A layout or bench controller holds the locomotive, or a transfer is reserved. Arrange a handoff. |
+| No bench | No configured simulator is bound. Assign one in Devices to check bench readiness. |
+| Bench ready | In service with no inspection due, a matching passing report, fresh stationary telemetry, zero simulated speed and demand, confirmed settings, inhibited control and no observed fault or owner. An explicit offer and claim are still required. |
+
+The live feed refreshes every second while visible. Commissioning evidence refreshes on roster notifications and every 30 seconds. **Refresh** requests both again. A settings fingerprint links each report comparison to the live roster configuration, so differing snapshots cannot show ready. Losing a feed clears its positive indication. These checks never renew supervision, change permissions or issue commands. The two simulators retain independent control.
+
+### Commissioning result
 
 The dashboard uses the latest eligible bench timestamp, breaking ties by newest import. History lists imports in arrival order. The server rejects a run ahead of its clock at import. Check both clocks and rerun if necessary. Previously imported timestamps later than their original receipt remain flagged in history and are permanently excluded from readiness. A warning can appear alongside a valid result from a different run.
 

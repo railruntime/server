@@ -144,9 +144,18 @@ export function Throttle({
         </p>
       )}
       {!decoder &&
-        benchIDs.map((id) => (
-          <EngineStatus key={id} id={id} fleet={fleet} source="bench" />
-        ))}
+        benchIDs
+          .filter((id) => locomotives.has(id))
+          .map((id) => (
+            <div key={id} className="mb-2">
+              {benchIDs.length > 1 && !viewer && (
+                <strong className="text-sm">
+                  {label(locomotives.get(id)!)}
+                </strong>
+              )}
+              <EngineStatus id={id} fleet={fleet} source="bench" />
+            </div>
+          ))}
       {decoder && !viewer ? (
         <DecoderCab fleet={fleet} equipment={equipment} headers={headers} />
       ) : !engine && engines.length > 0 ? (

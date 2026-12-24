@@ -857,7 +857,8 @@ function App() {
               {readiness && page === "Roster" && (
                 <FleetReadiness
                   review={setServiceID}
-                  reviewing={!!serviceItem}
+                  live={fleet}
+                  history={showHistory}
                 />
               )}
               <section className="list" hidden={readiness}>

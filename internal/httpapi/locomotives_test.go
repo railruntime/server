@@ -12,6 +12,15 @@ func TestLiveDecoder(t *testing.T) {
 	speed := 250
 	v := decoderView{Instance: "running", OwnerLabel: "Handheld", ProfileID: profile, Control: &bench.Control{Speed: &speed, ProfileID: &profile, Recovery: true}}
 	v.Profile = throttle.DefaultProfile()
+	v.link = "commands"
+	v.storageError = true
+	if d := observeDecoder(v); d.Synced || d.Link != "commands" || !d.StorageError {
+		t.Fatal(d)
+	}
+	v.Control.MotionProfile = true
+	if !observeDecoder(v).Synced {
+		t.Fatal("confirmed motion settings missing")
+	}
 	if d := observeDecoder(v); !d.Online || !d.Recovery || d.Speed != nil || d.Demand != nil || d.Functions != nil {
 		t.Fatal(d)
 	}
@@ -21,7 +30,7 @@ func TestLiveDecoder(t *testing.T) {
 		t.Fatal(d)
 	}
 	v.ProfileID = "edited"
-	if d := observeDecoder(v); d.Functions[0] != "Slot 1" {
+	if d := observeDecoder(v); d.Synced || d.Functions[0] != "Slot 1" {
 		t.Fatal(d)
 	}
 	bits = 0

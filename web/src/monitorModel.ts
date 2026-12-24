@@ -84,6 +84,12 @@ export function monitorRows(
 }
 
 export type DecoderReading = {
+  link?: string;
+  storageError?: boolean;
+  outOfService: boolean;
+  profileId: string;
+  synced: boolean;
+  controlState?: string;
   name: string;
   online: boolean;
   owner?: string;
@@ -105,6 +111,9 @@ export type FleetFrame = {
 export function decoderFault(d: DecoderReading) {
   return (
     !d.online ||
+    !!d.storageError ||
+    (!!d.link && d.link !== "on") ||
+    d.controlState === "rejected" ||
     d.trip ||
     !!d.recovery ||
     !!d.uncertain ||
@@ -117,6 +126,9 @@ export function decoderSummary(d: DecoderReading) {
     d.name,
     d.owner,
     d.trip && "Tripped",
+    d.storageError && "Storage fault",
+    d.link && d.link !== "on" && "Radio loss · " + d.link,
+    d.controlState === "rejected" && "Command rejected",
     d.recovery && "Stop required",
     d.uncertain && "Control uncertain",
     d.demand === undefined

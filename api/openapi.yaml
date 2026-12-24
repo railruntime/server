@@ -388,10 +388,16 @@ paths:
                     type: object
                     additionalProperties:
                       type: object
-                      required: [name, online, trip, motion, functions]
+                      required: [name, online, trip, motion, functions, outOfService, profileId, synced]
                       properties:
                         name: {type: string}
                         online: {type: boolean}
+                        outOfService: {type: boolean}
+                        profileId: {type: string, description: Current roster settings fingerprint}
+                        synced: {type: boolean, description: Bench confirms the current motion profile and settings fingerprint}
+                        link: {type: string, description: Simulated radio delivery mode}
+                        controlState: {type: string, description: Last observed cab state}
+                        storageError: {type: boolean}
                         trip: {type: boolean}
                         owner: {type: string}
                         requestedBy: {type: string}
@@ -744,12 +750,14 @@ paths:
                 type: array
                 items:
                   type: object
-                  required: [id, name, model, outOfService, status, changed, failed]
+                  required: [id, name, model, outOfService, profileId, status, changed, failed]
                   properties:
                     id: {type: string, format: uuid}
                     name: {type: string}
                     model: {type: string}
                     outOfService: {type: boolean}
+                    profileId: {type: string, description: Roster settings fingerprint at comparison time}
+                    nextInspection: {type: string, format: date}
                     status: {type: string, enum: [failed, changed, untested, passed, review]}
                     clockError: {type: boolean, description: A future-dated report was excluded}
                     tested: {type: string, format: date-time}

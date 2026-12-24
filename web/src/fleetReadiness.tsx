@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useState } from "react";
-import { request } from "./request";
+import { useState } from "react";
+import { ReadinessLabel, type FleetStatus } from "./fleetFrame";
+import { reports, states, type Status } from "./readiness";
 import { RefreshButton, Button } from "./ui";
-
-const labels = {
-  all: "All",
-  failed: "Failed",
-  changed: "Settings changed",
-  review: "Needs review",
-  untested: "Untested",
-  passed: "Passed",
-};
+import { HistoryButton } from "./locomotiveHistory";
+const labels = { all: "All", ...reports };
 const colors = {
   failed: "text-red-800",
   changed: "text-amber-800",
@@ -19,59 +13,30 @@ const colors = {
   passed: "text-emerald-800",
 };
 type Filter = keyof typeof labels;
-type Unit = {
-  id: string;
-  name: string;
-  model: string;
-  outOfService: boolean;
-  clockError: boolean;
-  status: Exclude<Filter, "all">;
-  tested?: string;
-  changed: string[];
-  failed: string[];
-};
-
 export function FleetReadiness({
   review,
-  reviewing,
+  history,
+  live,
 }: {
   review: (id: string) => void;
-  reviewing: boolean;
+  history: (id: string) => void;
+  live: FleetStatus;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [state, choose] = useState<Status | "all">("all");
   const [search, setSearch] = useState("");
-  const [fleet, setFleet] = useState<Unit[]>([]);
-  const [error, setError] = useState("");
-  const [revision, refresh] = useState(0);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    if (reviewing) return;
-    const controller = new AbortController();
-    setLoading(true);
-    setError("");
-    request<Unit[]>(
-      "commissioning",
-      undefined,
-      "GET",
-      undefined,
-      controller.signal,
-    )
-      .then((rows) => {
-        if (!controller.signal.aborted) setFleet(rows);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [revision, reviewing]);
+  const fleet = live.evidence ?? [];
+  const error = live.reportError;
+  const loading = !live.evidence && !error;
   const query = search.toLowerCase().trim();
   const visible = fleet.filter(
     (u) =>
+      (state === "all" || state === live.assessment.get(u.id)?.status) &&
       (filter === "all" || filter === u.status) &&
-      (u.name + " " + u.model).toLowerCase().includes(query),
+      [u.name, u.model, live.snapshot?.frame.decoders[u.id]?.name]
+        .join(" ")
+        .toLowerCase()
+        .includes(query),
   );
   return (
     <section aria-label="Fleet readiness">
@@ -79,14 +44,11 @@ export function FleetReadiness({
         <div>
           <h2>Fleet readiness · Simulation</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Latest run by bench time. A pass does not verify hardware or clear
-            service restrictions.
+            Bench readiness combines service, commissioning and live checks. It
+            grants no control and cannot verify hardware.
           </p>
         </div>
-        <RefreshButton
-          onClick={() => refresh((n) => n + 1)}
-          disabled={loading}
-        />
+        <RefreshButton onClick={live.recheck} disabled={loading} />
       </div>
       {error ? (
         <p role="alert">{error}</p>
@@ -99,22 +61,47 @@ export function FleetReadiness({
       ) : (
         <>
           <div className="my-5 flex flex-wrap items-center gap-2">
-            {(Object.keys(labels) as Filter[]).map((key) => (
-              <Button
-                key={key}
-                aria-pressed={filter === key}
-                variant={filter === key ? "primary" : "secondary"}
-                onClick={() => setFilter(key)}
+            {(["all", ...Object.keys(states)] as (Status | "all")[]).map(
+              (key) => (
+                <Button
+                  key={key}
+                  aria-pressed={state === key}
+                  variant={state === key ? "primary" : "secondary"}
+                  onClick={() => choose(key)}
+                >
+                  {key === "all" ? "All" : states[key]}{" "}
+                  <span className="tabular-nums">
+                    {
+                      fleet.filter(
+                        (u) =>
+                          key === "all" ||
+                          live.assessment.get(u.id)?.status === key,
+                      ).length
+                    }
+                  </span>
+                </Button>
+              ),
+            )}
+          </div>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <label>
+              Commissioning{" "}
+              <select
+                value={filter}
+                onChange={(e) => setFilter(e.target.value as Filter)}
               >
-                {labels[key]}{" "}
-                <span className="tabular-nums">
-                  {
-                    fleet.filter((u) => key === "all" || key === u.status)
-                      .length
-                  }
-                </span>
-              </Button>
-            ))}
+                {(Object.keys(labels) as Filter[]).map((key) => (
+                  <option value={key} key={key}>
+                    {labels[key]} (
+                    {
+                      fleet.filter((u) => key === "all" || u.status === key)
+                        .length
+                    }
+                    )
+                  </option>
+                ))}
+              </select>
+            </label>
             <input
               type="search"
               className="max-w-full sm:ml-auto"
@@ -128,18 +115,27 @@ export function FleetReadiness({
           {visible.map((u) => (
             <div
               key={u.id}
-              className="grid items-center gap-2 border-t border-slate-200 py-4 sm:grid-cols-[1fr_1.5fr_1fr_auto] sm:gap-4"
+              className="grid items-center gap-2 border-t border-slate-200 py-4 sm:grid-cols-[1fr_1.4fr_1.3fr_auto] sm:gap-4"
             >
               <div className="wrap-anywhere">
                 <strong>{u.name}</strong>
                 <div className="text-sm text-slate-600">{u.model}</div>
-                {u.outOfService && (
-                  <div className="text-sm font-semibold text-red-800">
-                    Out of service
+                {live.snapshot?.frame.decoders[u.id] && (
+                  <div className="text-sm text-slate-600">
+                    Bench · {live.snapshot.frame.decoders[u.id].name}
                   </div>
                 )}
               </div>
               <div>
+                <ReadinessLabel fleet={live} id={u.id} details />
+                {live.assessment.get(u.id)?.status === "ready" && (
+                  <div className="text-sm text-slate-600">
+                    Settings confirmed · Stationary
+                  </div>
+                )}
+              </div>
+              <div className="text-sm">
+                <span>Report · </span>
                 <strong className={colors[u.status]}>{labels[u.status]}</strong>
                 {u.clockError && (
                   <div className="text-sm text-amber-800">
@@ -159,20 +155,23 @@ export function FleetReadiness({
                     Changed · {u.changed.join(", ")}
                   </div>
                 )}
+                <div className="text-sm text-slate-600">
+                  {u.tested
+                    ? new Date(u.tested).toLocaleString()
+                    : u.clockError
+                      ? "No eligible run"
+                      : "No report imported"}
+                </div>
               </div>
-              <div className="text-sm text-slate-600">
-                {u.tested
-                  ? new Date(u.tested).toLocaleString()
-                  : u.clockError
-                    ? "No eligible run"
-                    : "No report imported"}
+              <div className="flex items-center gap-1">
+                <HistoryButton name={u.name} open={() => history(u.id)} />
+                <Button
+                  aria-label={"Reports for " + u.name}
+                  onClick={() => review(u.id)}
+                >
+                  Reports
+                </Button>
               </div>
-              <Button
-                aria-label={"Reports for " + u.name}
-                onClick={() => review(u.id)}
-              >
-                Reports
-              </Button>
             </div>
           ))}
         </>

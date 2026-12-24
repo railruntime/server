@@ -10,24 +10,36 @@ import (
 
 // Keep observations independent of command revisions, actor credentials and lease renewal.
 type decoderReading struct {
-	Name        string   `json:"name"`
-	Online      bool     `json:"online"`
-	Owner       string   `json:"owner,omitempty"`
-	RequestedBy string   `json:"requestedBy,omitempty"`
-	ReservedFor string   `json:"reservedFor,omitempty"`
-	Recovery    bool     `json:"recovery,omitempty"`
-	Trip        bool     `json:"trip"`
-	Uncertain   bool     `json:"uncertain,omitempty"`
-	Speed       *int     `json:"speed,omitempty"`
-	Demand      *int     `json:"demand,omitempty"`
-	Motion      int      `json:"motion"`
-	Functions   []string `json:"functions"`
+	Link         string   `json:"link,omitempty"`
+	StorageError bool     `json:"storageError,omitempty"`
+	OutOfService bool     `json:"outOfService"`
+	ProfileID    string   `json:"profileId"`
+	Synced       bool     `json:"synced"`
+	ControlState string   `json:"controlState,omitempty"`
+	Name         string   `json:"name"`
+	Online       bool     `json:"online"`
+	Owner        string   `json:"owner,omitempty"`
+	RequestedBy  string   `json:"requestedBy,omitempty"`
+	ReservedFor  string   `json:"reservedFor,omitempty"`
+	Recovery     bool     `json:"recovery,omitempty"`
+	Trip         bool     `json:"trip"`
+	Uncertain    bool     `json:"uncertain,omitempty"`
+	Speed        *int     `json:"speed,omitempty"`
+	Demand       *int     `json:"demand,omitempty"`
+	Motion       int      `json:"motion"`
+	Functions    []string `json:"functions"`
 }
 
 func observeDecoder(v decoderView) decoderReading {
-	d := decoderReading{Name: v.Name, Online: v.Instance != "", Owner: v.OwnerLabel, RequestedBy: v.RequestedBy, ReservedFor: v.ReservedFor, Trip: v.Trip}
+	d := decoderReading{
+		Link: v.link, StorageError: v.storageError, Trip: v.Trip, Online: v.Instance != "",
+		Name: v.Name, OutOfService: v.OutOfService, ProfileID: v.ProfileID,
+		Owner: v.OwnerLabel, RequestedBy: v.RequestedBy, ReservedFor: v.ReservedFor,
+	}
 	c := v.Control
 	if c != nil {
+		d.ControlState = c.State
+		d.Synced = c.MotionProfile && c.ProfileID != nil && *c.ProfileID != "" && *c.ProfileID == v.ProfileID
 		d.Recovery = c.Recovery
 		d.Uncertain = c.State == "uncertain" || c.State == "stale"
 	}

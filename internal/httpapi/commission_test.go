@@ -27,7 +27,16 @@ func TestCommissionHistory(t *testing.T) {
 		}
 		return rows[0]
 	}
-	expect("untested")
+	initial := expect("untested")
+	if len(initial.ProfileID) != 64 || initial.NextInspection != "" {
+		t.Fatal(initial)
+	}
+	if _, err := db.Exec(t.Context(), "UPDATE equipment SET next_inspection='2026-01-02' WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	if unit := expect("untested"); unit.NextInspection != "2026-01-02" || unit.ProfileID != initial.ProfileID {
+		t.Fatal(unit)
+	}
 	slot := 0
 	pass, fail := true, false
 	r := commissionReport{Format: reportVersion, Suite: "host-2", SimulatorID: strings.Repeat("a", 64), WireVersion: 1, Timestamp: time.Now().UTC().Add(-3 * time.Hour), Slot: &slot, Simulated: true}
