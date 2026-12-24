@@ -362,13 +362,8 @@ async function main() {
   const before = await economy(dispatcher);
   assert.equal(before.clock.running, false);
   await go(dispatcher, "Freight");
-  await button(dispatcher, "Generate orders").click();
-  await dispatcher.locator(".job").first().waitFor();
-  const orders = (await freight(dispatcher)).orders;
-  assert.equal(orders.length, 2);
-  const order = orders[0];
   if (process.argv.includes("--local")) {
-    await runLocal(dispatcher, order, { button, go, read, restart: async () => {
+    await runLocal(dispatcher, { button, go, read, restart: async () => {
       await dispatcher.context().close();
       await stop();
       await start();
@@ -377,6 +372,11 @@ async function main() {
     assert.deepEqual(errors, []);
     return;
   }
+  await button(dispatcher, "Generate orders").click();
+  await dispatcher.locator(".job").first().waitFor();
+  const orders = (await freight(dispatcher)).orders;
+  assert.equal(orders.length, 2);
+  const order = orders[0];
   const loads = manifest ? 2 : 1;
   const focus = (page, index) => button(page, "Open order #" + orders[index].id).click();
   assert.equal(order.cargo, "70 tons Coal");

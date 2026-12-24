@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 
-export async function runLocal(page, order, { button, go, read, restart }) {
+export async function runLocal(page, { button, go, read, restart }) {
   const click = (name) => button(page, name).click();
   async function open() {
     await go(page, "Workspace");
@@ -25,8 +25,30 @@ export async function runLocal(page, order, { button, go, read, restart }) {
     await button(page, "Add location").waitFor();
   }
   await go(page, "Freight");
+  await click("Generate orders");
+  await page.getByText(/No new assignments/).waitFor();
+  assert.equal((await read(page, "freight")).orders.length, 0);
   await page
-    .getByText("River Bend · 1 recorded, 3 including orders, limit 1")
+    .getByText("River Bend · 1 recorded, 1 including orders, limit 1")
+    .waitFor();
+  async function limit(n) {
+    await go(page, "Track layout");
+    await click("Locations");
+    await click("Edit River Bend");
+    await page.getByLabel("Car limit", { exact: true }).fill(String(n));
+    await click("Save location");
+    await button(page, "Add location").waitFor();
+    await go(page, "Freight");
+  }
+  await limit(2);
+  await click("Generate orders");
+  await page.locator(".job").first().waitFor();
+  const { orders } = await read(page, "freight");
+  assert.equal(orders.length, 1);
+  const order = orders[0];
+  await limit(1);
+  await page
+    .getByText("River Bend · 1 recorded, 2 including orders, limit 1")
     .waitFor();
   await open();
   const plan = page.getByRole("list", { name: "Planned switching" });

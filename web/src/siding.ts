@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { Layout } from "./layoutModel";
-import type { Order } from "./freight";
 import type { LocalPlan } from "./localFreight";
 
 type Car = { id: string; kind: string };
@@ -19,36 +18,31 @@ export function recordedCars(layout: Layout, equipment: Car[]) {
   return byPlace;
 }
 
-// Conservative demand across active orders, before assuming any departures.
-export function freightWarnings(
-  layout: Layout,
-  equipment: Car[],
-  orders: Order[],
-) {
-  const cars = recordedCars(layout, equipment);
-  return layout.locations.flatMap((p) => {
-    if (!p.carLimit) return [];
-    const present = cars.get(p.id) ?? new Set<string>();
-    const planned = new Set(present);
-    for (const o of orders) {
-      if (
-        o.dropoff === p.id ||
-        (o.pickup === p.id && (o.stage === "assigned" || o.stage === "loading"))
-      )
-        planned.add(o.carId);
-    }
-    return planned.size > p.carLimit
-      ? [
-          p.name +
-            " · " +
-            present.size +
-            " recorded, " +
-            planned.size +
-            " including orders, limit " +
-            p.carLimit,
-        ]
-      : [];
-  });
+export type SidingUsage = {
+  locationId: string;
+  recorded: number;
+  planned: number;
+  limit: number;
+};
+
+// The server includes uncollected transfers, which have no car on the job board.
+export function freightWarnings(layout: Layout, sidings: SidingUsage[]) {
+  const names = new Map(layout.locations.map((l) => [l.id, l.name]));
+  return sidings
+    .filter((s) => s.planned >= s.limit)
+    .map((s) => {
+      const name = names.get(s.locationId) ?? "Unknown location";
+      return (
+        name +
+        " · " +
+        s.recorded +
+        " recorded, " +
+        s.planned +
+        " including orders, limit " +
+        s.limit
+      );
+    })
+    .sort();
 }
 
 // Replay only this train's remaining moves. Coupling at a stop does not add

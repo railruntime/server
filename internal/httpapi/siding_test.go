@@ -3,10 +3,11 @@ package httpapi
 
 import (
 	"encoding/json"
-	"github.com/railruntime/server/internal/economy"
-	"github.com/railruntime/server/internal/layout"
 	"os"
 	"testing"
+
+	"github.com/railruntime/server/internal/economy"
+	"github.com/railruntime/server/internal/layout"
 )
 
 func TestSidingSpots(t *testing.T) {
@@ -64,4 +65,86 @@ func TestSidingSpots(t *testing.T) {
 		t.Fatal("spot not released")
 	}
 	save(200)
+}
+
+func TestCapacityAwareFreight(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup string
+		want  int
+	}{
+		{"unlimited", "", 2},
+		{"full customer", "UPDATE location SET car_limit=1 WHERE name='River Bend'", 0},
+		{"one open space", "UPDATE location SET car_limit=2 WHERE name='River Bend'", 1},
+		{"cars already at supplier", "UPDATE location SET car_limit=2 WHERE name='Pine Ridge'", 2},
+		{"only one pickup fits", `UPDATE location SET car_limit=1 WHERE name='Pine Ridge';
+ UPDATE equipment SET location_id=NULL WHERE kind='Hopper'`, 1},
+		{"full supplier permits only spotted car", `UPDATE location SET car_limit=1 WHERE name='Pine Ridge';
+ UPDATE equipment SET location_id=NULL WHERE road_number='302'`, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := database(t)
+			db, h := open()
+			defer db.Close()
+			demo, err := os.ReadFile("../../demo/railroad.sql")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = db.Exec(t.Context(), string(demo)+"\n"+tc.setup); err != nil {
+				t.Fatal(err)
+			}
+			generate := func() { t.Helper(); check(t, h, "freight", `{"action":"generate"}`, 200) }
+			board := func() economy.Board { return parse[economy.Board](t, check(t, h, "freight", "", 200)) }
+			generate()
+			generate()
+			b := board()
+			if len(b.Orders) != tc.want {
+				t.Fatalf("want %d orders, got %+v, sidings %+v", tc.want, b.Orders, b.Sidings)
+			}
+			for _, s := range b.Sidings {
+				if s.Planned != s.Limit {
+					t.Fatalf("expected full siding, got %+v", s)
+				}
+			}
+			if tc.name == "only one pickup fits" {
+				body, err := json.Marshal(economy.Dispatch{Action: "cancel", ID: b.Orders[0].ID})
+				if err != nil {
+					t.Fatal(err)
+				}
+				check(t, h, "freight", string(body), 200)
+				if usage := board().Sidings; len(usage) != 1 || usage[0].Planned != 0 {
+					t.Fatal("cancelled pickup still counted", usage)
+				}
+				generate()
+				if jobs := board().Orders; len(jobs) != 1 || jobs[0].ID == b.Orders[0].ID {
+					t.Fatal("pickup slot was not reused", jobs)
+				}
+			}
+			if tc.name != "one open space" {
+				return
+			}
+			if len(b.Sidings) != 1 || b.Sidings[0].Recorded != 1 || b.Sidings[0].Planned != 2 {
+				t.Fatal(b.Sidings)
+			}
+			check(t, h, "freight", `{"action":"enable"}`, 200)
+			advance := func() {
+				state := parse[economy.State](t, check(t, h, "economy", "", 200))
+				body, _ := json.Marshal(economy.Change{Revision: state.Clock.Revision, Action: "advance", Minutes: 1})
+				check(t, h, "economy/clock", string(body), 200)
+			}
+			advance()
+			if len(board().Orders) != 1 {
+				t.Fatal("automatic planning exceeded limit")
+			}
+			// Free the parked hopper's space and retry on the next clock tick.
+			if _, err = db.Exec(t.Context(), `UPDATE equipment SET location_id=(SELECT id FROM location WHERE name='West Yard') WHERE road_number='303'`); err != nil {
+				t.Fatal(err)
+			}
+			advance()
+			after := board()
+			if len(after.Orders) != 2 || after.Sidings[0].Planned != 2 || after.Sidings[0].Recorded != 0 {
+				t.Fatal(after)
+			}
+		})
+	}
 }

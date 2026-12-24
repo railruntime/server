@@ -1,4 +1,4 @@
-import { freightWarnings } from "./siding";
+import { freightWarnings, type SidingUsage } from "./siding";
 import { Transfers, SendCargo, type Trip, type Link } from "./transfers";
 import { stepIndex } from "./dispatchModel";
 import { useChanges } from "./live";
@@ -42,6 +42,7 @@ type Receipt = {
   date: string;
 };
 export type Board = {
+  sidings: SidingUsage[];
   locals: import("./localFreight").LocalPlan[];
   links: Link[];
   trips: Trip[];
@@ -366,7 +367,7 @@ export function Freight({
         setMessage(
           result.created
             ? "New car assignments: " + result.created
-            : "No new assignments. Check enabled inventories, demand, distinct service points and available cars.",
+            : "No new assignments. Check siding space, inventory demand and available cars.",
         );
       }
       await load();
@@ -382,7 +383,7 @@ export function Freight({
     (k) => k.carId === carId && k.commodityId === commodityId,
   );
   const orders = board?.orders ?? [];
-  const warnings = freightWarnings(layout, equipment, orders);
+  const warnings = freightWarnings(layout, board?.sidings ?? []);
   const mine = orders.filter((o) => o.owner === identity.username);
   const open = orders.filter((o) => !o.owner);
   const scope = board?.sessionId ? filter : "all";
@@ -456,11 +457,15 @@ export function Freight({
                 role="status"
                 className="my-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
               >
-                <strong>Car limits · before departures</strong>
+                <strong>Full sidings · before departures</strong>
                 {warnings.map((w, i) => (
                   <div key={i}>{w}</div>
                 ))}
-                <p>Stagger arrivals or move parked cars first.</p>
+                <p>
+                  New deliveries wait for space. Cars already at a full supplier
+                  can still load. Record departures before generating more
+                  orders.
+                </p>
               </aside>
             )}
             {board.sessionId > 0 && (
@@ -496,8 +501,8 @@ export function Freight({
             )}
             {!board.orders.length && (
               <div className="meta">
-                No car assignments. Configure compatible freight cars below and
-                enable inventories in Economy.
+                No active car assignments. Check siding space, enabled
+                inventories and compatible cars.
               </div>
             )}
             {visible.map((o) => {

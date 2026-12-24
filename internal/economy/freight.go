@@ -3,8 +3,9 @@ package economy
 import (
 	"context"
 	"errors"
-	"github.com/railruntime/server/internal/activity"
 	"slices"
+
+	"github.com/railruntime/server/internal/activity"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -41,7 +42,15 @@ type Receipt struct {
 	Destination string `json:"destination"`
 	Date        string `json:"date"`
 }
+type Siding struct {
+	LocationID string `json:"locationId"`
+	Recorded   int    `json:"recorded"`
+	Planned    int    `json:"planned"`
+	Limit      int    `json:"limit"`
+}
+
 type Board struct {
+	Sidings      []Siding    `json:"sidings"`
 	Locals       []LocalPlan `json:"locals"`
 	Links        []Link      `json:"links"`
 	Trips        []Trip      `json:"trips"`
@@ -87,6 +96,10 @@ func (s Store) Freight(ctx context.Context) (out Board, err error) {
 			return e
 		}
 		var e error
+		out.Sidings, e = list[Siding](ctx, tx, sidingUsage+` SELECT id,recorded,planned,car_limit FROM sidings ORDER BY id`, s.id())
+		if e != nil {
+			return e
+		}
 		out.Capacities, e = list[Capacity](ctx, tx, "SELECT car_id,commodity_id,capacity,load_minutes,unload_minutes,false FROM car_capacity ORDER BY car_id,commodity_id")
 		if e != nil {
 			return e
@@ -145,12 +158,35 @@ func (s Store) SetCapacity(ctx context.Context, p Capacity) error {
 	})
 }
 
+// The board and both generators use the same conservative forecast. Count each
+// recorded car once, then add orders whose car is elsewhere or still in transit.
+// A loaded order no longer needs its pickup, but the car counts until it moves.
+const sidingUsage = `WITH limited AS (
+ SELECT l.id,l.car_limit FROM location l JOIN track_layout t ON t.id=l.layout_id
+ WHERE t.economy_id=$1 AND l.car_limit>0
+ ), calls AS (
+ SELECT i.location_id,f.car_id FROM freight f JOIN industry i ON i.id=f.supplier
+ WHERE f.economy_id=$1 AND f.stage IN ('assigned','loading')
+ UNION ALL
+ SELECT i.location_id,f.car_id FROM freight f JOIN industry i ON i.id=f.customer
+ WHERE f.economy_id=$1
+ ), spaces AS (
+ SELECT e.location_id,true AS parked FROM equipment e
+ WHERE e.location_id IS NOT NULL AND lower(e.kind)<>'locomotive'
+ UNION ALL
+ SELECT c.location_id,false FROM calls c LEFT JOIN equipment e ON e.id=c.car_id
+ WHERE e.location_id IS DISTINCT FROM c.location_id
+ ), sidings AS (
+ SELECT l.id,l.car_limit,count(*) FILTER (WHERE s.parked) AS recorded,count(s.location_id) AS planned
+ FROM limited l LEFT JOIN spaces s ON s.location_id=l.id GROUP BY l.id,l.car_limit
+ )`
+
 // Each pass reserves one car. Recompute both balances before choosing the next.
 // Prefer cars already spotted at the source, then larger loads and stable IDs.
 func generate(ctx context.Context, tx pgx.Tx, economyID string) (int, error) {
 	count := 0
 	for {
-		tag, err := tx.Exec(ctx, `WITH available AS (
+		tag, err := tx.Exec(ctx, sidingUsage+`, available AS (
  SELECT v.*,m.layout_id,v.quantity60/60 AS stock FROM inventory v JOIN industry_economy m USING(industry_id) WHERE enabled AND m.economy_id=$1
  ), connected AS (
  SELECT a.layout_id AS origin,b.layout_id AS destination FROM transfer_link link
@@ -164,7 +200,11 @@ func generate(ctx context.Context, tx pgx.Tx, economyID string) (int, error) {
  FROM available p JOIN available d ON d.commodity_id=p.commodity_id AND d.industry_id<>p.industry_id
  JOIN industry a ON a.id=p.industry_id JOIN industry b ON b.id=d.industry_id
  JOIN car_capacity k ON k.commodity_id=p.commodity_id JOIN equipment e ON e.id=k.car_id
- WHERE p.direction='produces' AND d.direction='consumes' AND d.stock<=d.threshold AND a.location_id<>b.location_id
+ LEFT JOIN sidings src ON src.id=a.location_id
+ LEFT JOIN sidings dst ON dst.id=b.location_id
+ WHERE (src.id IS NULL OR src.planned<src.car_limit OR e.location_id=src.id)
+ AND (dst.id IS NULL OR dst.planned<dst.car_limit)
+ AND p.direction='produces' AND d.direction='consumes' AND d.stock<=d.threshold AND a.location_id<>b.location_id
  AND lower(e.kind) NOT IN ('locomotive','caboose','passenger car')
  AND (e.location_id IS NULL OR e.location_id IN (SELECT l.id FROM location l JOIN track_layout t ON t.id=l.layout_id WHERE t.economy_id=$1
  AND (l.layout_id=p.layout_id OR NOT EXISTS(SELECT FROM connected WHERE origin=p.layout_id AND destination=d.layout_id))))

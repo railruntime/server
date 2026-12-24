@@ -5,6 +5,7 @@
 - [x] Run a [multi-order train manifest](docs/operations.md#train-manifests) with grouped stops, parallel handling, crew handoff, setout and restart checks.
 - [x] Save a [local switch list](docs/operations.md#local-switch-list) before coupling and rehearse mixed pickups, delivery and empty setout across a restart in the browser.
 - [x] Show [car limits and named handling spots](docs/operations.md#siding-capacity-and-handling-spots) and warn when a local would exceed capacity.
+- [x] Check pickup and delivery space when generating freight manually or on clock advances. Include shipments between layouts.
 - [ ] Trial the mixed local with a crew on a physical layout and review siding capacity and recovery when a planned car moves.
 - [x] Add optional [signal enforcement](docs/operations.md#signal-enforcement) to automatic test trains with configurable approach speed and recovery.
 - [x] Calculate [automatic block and route signals](docs/operations.md#simulated-signals) on the server and explain live aspects in Dispatcher.

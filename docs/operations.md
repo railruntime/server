@@ -502,7 +502,7 @@ The switch list groups cars by their next handling location, with work at the cu
 
 ### Siding capacity and handling spots
 
-In **Track layout → Locations**, edit a location. **Car limit** sets a warning threshold. Leave it blank or use zero for no limit. Counts include all cars with a recorded location, including passenger cars and cabooses, and exclude locomotives. Allow room for power when choosing your limit. The count cannot establish track clearance or occupancy.
+In **Track layout → Locations**, edit a location. **Car limit** controls new orders and warns crews about crowded arrivals. Leave it blank or use zero for no limit. Counts include all cars with a recorded location, including passenger cars and cabooses, and exclude locomotives. Allow room for power when choosing your limit. The count cannot establish track clearance or occupancy.
 
 Enter comma-separated names under **Loading spots** and **Unloading spots**. Industries at the same location share these spots. Use the same spelling in both lists for a dock that can serve either direction, one car at a time. A blank list allows unrestricted handling in that direction.
 
@@ -513,7 +513,13 @@ In **Freight** or **Workspace**, position the car and select the actual spot bef
 - **Freight** counts distinct cars already at a location plus active orders requiring a pickup or delivery there in the selected economy. This assumes no departures. For example, one parked car and two incoming orders need three spaces if they overlap.
 - **Local switch list** follows the selected train in step order, including cars that ride through, pickups and empty setouts. Other trains stay at their recorded positions. Reordering steps recalculates the estimate.
 
-Both forecasts are advisory. They do not block recording actual movements, reserve space or prevent order generation. Check for competing arrivals and stagger work as needed.
+**How order generation uses space**
+
+**Generate orders** and **Generate on clock advances** check the Freight forecast before each assignment. A full supplier can serve a car already there. A new delivery requires a free customer space, even if the proposed car is currently at the customer. The planner assumes no departures. A shipment between layouts still counts at the customer while its cargo is in transit without a car.
+
+For example, River Bend has one parked hopper. A limit of two allows one incoming order. Record the parked hopper leaving, then generate again or wait for the next automatic planning cycle. Cancelling a job removes its planned arrival. A delivered car still counts until it leaves.
+
+Lowering a limit keeps existing orders. The planner checks the assigned freight car at the endpoints only. The local forecast also counts the rest of the train. Check it before moving. Crews can still record actual moves, and neither forecast grants track access.
 
 ### Local switch list
 
@@ -523,7 +529,7 @@ Use **View train** with no job selected or open an order already on the train. E
 - Choose an empty car and destination to schedule a setout. An uncoupled car gets a pickup at its recorded location first. The server treats an unassigned freight car as empty. Check the actual car before moving it.
 - Add a visit for a stop without car work. Move steps earlier or later to interleave cars while preserving each car’s sequence. Removing a car’s step drops its remaining work from the plan and leaves the order and train intact.
 
-The server saves each edit and up to 128 remaining steps. Disbanding the train deletes its list. Plans do not reserve cars, check siding capacity, set routes or issue throttle commands. Coordinate with the crew before moving. If another operator changes the plan, review the current first step. If a car moves elsewhere or its assignment changes, remove its remaining steps and plan again.
+The server saves each edit and up to 128 remaining steps. Disbanding the train deletes its list. The switch list estimates arrival counts without reserving cars or track, setting routes or issuing throttle commands. Coordinate with the crew before moving. If another operator changes the plan, review the current first step. If a car moves elsewhere or its assignment changes, remove its remaining steps and plan again.
 
 **Demo run**
 
@@ -548,7 +554,7 @@ A setout removes a car's job from the train sheet. Its active order and any clai
 If the assigned car belongs to a consist with in-service power, open its throttle from the order. The layout cab displays the job, recorded car position and switching steps. Opening it leaves control unclaimed. Choose **Take control** when ready. Stop, release and select **Return to freight** to focus the order in its original economy. Driving never records a move or completes a delivery.
 
 1. Create a hopper and set up the mine and power plant example above at different locations. In **Freight**, select the hopper and Coal. Enter 70 tons, 15 loading minutes and 10 unloading minutes. Each car can have separate capacities for different commodities.
-2. Select **Generate orders**. Alternatively enable **Generate on clock advances** for automatic planning. The planner assigns one order per available compatible car, splitting demand across cars and reserving supplier stock. It favors cars already at the pickup location. Route connectivity, turnout state and physical clearance remain the operator's responsibility.
+2. Select **Generate orders**. Alternatively enable **Generate on clock advances** for automatic planning. The planner assigns one order per available compatible car, splitting demand across cars and reserving supplier stock. It checks [siding space](#siding-capacity-and-handling-spots) and favors cars already at the pickup location. Route connectivity, turnout state and physical clearance remain the operator's responsibility.
 3. Follow the switching list. Record the empty car at the pickup point using **Movements** or move its entire consist. Select **Start loading**. Advance or run the simulation for 15 minutes, then **Confirm loaded** to debit the source. This does not move the car.
 4. Record the car at the customer, select **Start unloading**, and advance 10 simulated minutes. **Confirm delivery** credits the customer, archives a receipt and frees the car for another order.
 

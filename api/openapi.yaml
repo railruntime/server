@@ -1998,6 +1998,17 @@ paths:
                   transferCost: {type: number, description: Total departure credits for the economy}
                   capacities: {type: array, items: {$ref: '#/components/schemas/CarCapacity'}}
                   orders: {type: array, items: {$ref: '#/components/schemas/FreightOrder'}}
+                  sidings:
+                    type: array
+                    description: Locations with a positive car limit in this economy. Both generators check these counts before each assignment.
+                    items:
+                      type: object
+                      required: [locationId, recorded, planned, limit]
+                      properties:
+                        locationId: {type: string, format: uuid}
+                        recorded: {type: integer, minimum: 0, description: Cars present excluding locomotives}
+                        planned: {type: integer, minimum: 0, description: Recorded cars plus outstanding arrivals including cargo in transit}
+                        limit: {type: integer, minimum: 1, maximum: 9999}
                   locals:
                     type: array
                     items:
@@ -2031,6 +2042,7 @@ paths:
         default: {$ref: '#/components/responses/Error'}
     post:
       summary: Generate, claim, release or advance orders and configure planning
+      description: Generation requires room for the delivery and any new pickup. A car at the supplier can load there even when full. Existing orders survive changes to limits.
       requestBody:
         required: true
         content:
@@ -2619,7 +2631,7 @@ components:
       - name
       - kind
       properties:
-        carLimit: {type: integer, minimum: 0, maximum: 9999, default: 0, description: Advisory count excluding locomotives. Zero disables warnings.}
+        carLimit: {type: integer, minimum: 0, maximum: 9999, default: 0, description: Planning limit excluding locomotives. Zero disables the limit and warnings.}
         loadSpots: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 60}, description: Empty allows unrestricted loading.}
         unloadSpots: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 60}, description: Names shared with loadSpots use the same space. Empty allows unrestricted unloading.}
         layoutId: {type: string, readOnly: true}

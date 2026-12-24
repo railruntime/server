@@ -47,7 +47,7 @@ The second run repeats the delivery in [Operating workspace](operations.md#opera
 
 ### Multi-stop local variant
 
-The `--local` run configures a loading tipple, an unloading pit and a one-car limit at River Bend. It [plans a coal order and an empty move](operations.md#local-switch-list), reorders steps, verifies that planning leaves the train intact and restarts after pickup. It checks the order and train warnings, selects both spots and verifies delivery, the empty car’s final position, train membership and the receipt count.
+The `--local` run configures a loading tipple and an unloading pit. It checks that a full River Bend receives no new orders, increasing the limit by one allows one order and reducing it again preserves that job. It [plans a coal order and an empty move](operations.md#local-switch-list), reorders steps, verifies that planning leaves the train intact and restarts after pickup. It checks the order and train warnings, selects both spots and verifies delivery, the empty car’s final position, train membership and the receipt count.
 
 ### Two-order manifest variant
 
