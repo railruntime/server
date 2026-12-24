@@ -451,6 +451,29 @@ Partners produce or consume the same commodity at another location in this econo
 - **Needed** shows the gap to the reorder target after subtracting all outstanding inbound loads, including transfers. For example, a 140-ton shortfall with 70 tons in transit still needs 70 tons.
 - **Needs attention** flags low stock, full storage or a blocked recipe. Check the highlighted input or output. A missing partner may require a new industry flow or a layout in the same economy.
 
+**Next simulated hour** appears for industries with a recipe. **On hand** shows how many whole minutes the recipe can run with current materials and storage, plus the output for that time. The shortest input supply or output storage limit sets the pace for every linked flow. A disabled flow stops the recipe. The forecast assumes no outbound pickups.
+
+**With booked inputs** appears when receiving every booked input before the hour begins would increase production. It includes cargo between layouts and caps each input at storage capacity. Orders alone never increase inventory. Use **Open order** on a numbered carload to work it in Freight. For cargo between layouts use **Open freight** to manage the transfer.
+
+## Run the steel mill demo
+
+After server startup, choose an initialized database with no railroad. Run `scripts/railroad demo steel` from the repository root for Docker Compose or `scripts/railroad --native demo steel` with the PostgreSQL client variables set for a native install. Refresh the browser. This optional Pine Ridge & River scenario has one batch of materials, zero-minute handling and automatic planning on clock advances. The quantities are illustrative.
+
+| From | Load | To |
+| --- | --- | --- |
+| Summit Mine at Pine Ridge | 12 tons of coal | River Steel at River Bend |
+| Ridge Quarry at Pine Ridge | 18 tons of ore | River Steel at River Bend |
+| River Steel at River Bend | 24 tons of steel | Valley Works at West Yard |
+| Valley Works at West Yard | 12 crates of parts | Summit Warehouse at Pine Ridge |
+
+1. In **Freight**, select **Generate orders**. In **Economy → Supply chain**, follow River Steel. Its current runtime is zero. The two booked loads would allow a full hour.
+2. Open either order. Start and confirm loading, record the loaded car at River Bend, then start unloading and confirm delivery. Advance 60 simulated minutes. The mill waits for its other input and keeps the first delivery intact.
+3. Deliver the second input. Advance 60 minutes. River Steel consumes both materials and the planner assigns the steel to gondola 401.
+4. Deliver the steel to West Yard. Follow Valley Works and advance 60 minutes. The planner assigns 12 crates of parts to boxcar 501.
+5. Deliver the parts to Pine Ridge. Confirm the warehouse holds 12 crates and Freight shows four receipts.
+
+To run a chain on your own railroad, configure compatible cars for each commodity, customer reorder thresholds and targets, and a recipe at each converting industry. Enable **Generate on clock advances** in Freight for automatic assignments. The planner checks demand, available stock, cars and siding space each time the clock advances.
+
 ## Production recipes
 
 1. In **Industries**, give the same industry both inputs and outputs. For a steel mill, add coal and ore as inputs and steel as an output.

@@ -65,6 +65,10 @@ func TestProductionRecipe(t *testing.T) {
 	r.Inputs = r.Inputs[:2]
 	save(200)
 	save(409)
+	v = stocks()
+	if v["Ore"].FlowMinutes != 30 || v["Ore"].SuppliedMinutes != 30 || v["Steel"].FlowMinutes != 60 || v["mine"].FlowMinutes != 0 {
+		t.Fatal("unexpected input forecast", v)
+	}
 	clock("resume", 0)
 	r.Revision = state().Clock.Revision
 	save(409)
@@ -87,11 +91,14 @@ func TestProductionRecipe(t *testing.T) {
 	setting.Quantity = &q
 	edit(200)
 	clock("advance", 60)
-	if stocks()["Steel"].Quantity != 4.5 {
+	if stocks()["Steel"].Quantity != 4.5 || stocks()["Ore"].SuppliedMinutes != 0 {
 		t.Fatal("disabled input did not halt recipe")
 	}
 	setting.Enabled = true
 	edit(200)
+	if stocks()["Steel"].FlowMinutes != 36 {
+		t.Fatal("output space should allow only 36 more minutes")
+	}
 	clock("advance", 525600)
 	v = stocks()
 	if !v["Steel"].Blocked || v["Steel"].Quantity != 9.9 || v["Ore"].Quantity != 6.4 || v["Coal"].Quantity != 6.8 {

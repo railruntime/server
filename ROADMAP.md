@@ -7,6 +7,7 @@
 - [x] Show [car limits and named handling spots](docs/operations.md#siding-capacity-and-handling-spots) and warn when a local would exceed capacity.
 - [x] Check pickup and delivery space when generating freight manually or on clock advances. Include shipments between layouts.
 - [x] Generate [empty car requests](docs/operations.md#empty-car-requests) from off-site assignments and hand off loading after an empty setout.
+- [x] Forecast linked production and [run a steel mill chain](docs/operations.md#run-the-steel-mill-demo) from raw materials through two recipes and four deliveries.
 - [ ] Trial the mixed local with a crew on a physical layout and review siding capacity and recovery when a planned car moves.
 - [x] Add optional [signal enforcement](docs/operations.md#signal-enforcement) to automatic test trains with configurable approach speed and recovery.
 - [x] Calculate [automatic block and route signals](docs/operations.md#simulated-signals) on the server and explain live aspects in Dispatcher.

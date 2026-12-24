@@ -58,30 +58,32 @@ type Shipment struct {
 	Remaining   int64   `json:"remaining"`
 }
 type Stock struct {
-	Site        string  `json:"site"`
-	Layout      string  `json:"layout"`
-	LocationID  string  `json:"locationId"`
-	Available   float64 `json:"available"`
-	Needed      float64 `json:"needed"`
-	Linked      bool    `json:"linked"`
-	Blocked     bool    `json:"blocked"`
-	UnitPrice   float64 `json:"unitPrice"`
-	UnitCost    float64 `json:"unitCost"`
-	IndustryID  string  `json:"industryId"`
-	CommodityID string  `json:"commodityId"`
-	Direction   string  `json:"direction"`
-	Industry    string  `json:"industry"`
-	Commodity   string  `json:"commodity"`
-	Unit        string  `json:"unit"`
-	Location    string  `json:"location"`
-	Configured  bool    `json:"configured"`
-	Enabled     bool    `json:"enabled"`
-	Capacity    float64 `json:"capacity"`
-	Quantity    float64 `json:"quantity"`
-	Rate        float64 `json:"rate"`
-	Threshold   float64 `json:"threshold"`
-	Target      float64 `json:"target"`
-	Demand      float64 `json:"demand"`
+	Site            string  `json:"site"`
+	Layout          string  `json:"layout"`
+	LocationID      string  `json:"locationId"`
+	Available       float64 `json:"available"`
+	Needed          float64 `json:"needed"`
+	Linked          bool    `json:"linked"`
+	FlowMinutes     int     `json:"flowMinutes"`
+	SuppliedMinutes int     `json:"suppliedMinutes"`
+	Blocked         bool    `json:"blocked"`
+	UnitPrice       float64 `json:"unitPrice"`
+	UnitCost        float64 `json:"unitCost"`
+	IndustryID      string  `json:"industryId"`
+	CommodityID     string  `json:"commodityId"`
+	Direction       string  `json:"direction"`
+	Industry        string  `json:"industry"`
+	Commodity       string  `json:"commodity"`
+	Unit            string  `json:"unit"`
+	Location        string  `json:"location"`
+	Configured      bool    `json:"configured"`
+	Enabled         bool    `json:"enabled"`
+	Capacity        float64 `json:"capacity"`
+	Quantity        float64 `json:"quantity"`
+	Rate            float64 `json:"rate"`
+	Threshold       float64 `json:"threshold"`
+	Target          float64 `json:"target"`
+	Demand          float64 `json:"demand"`
 }
 type State struct {
 	Shipments  []Shipment  `json:"shipments"`
@@ -134,7 +136,11 @@ func (s Store) Read(ctx context.Context) (out State, err error) {
  CASE WHEN v.enabled AND f.direction='consumes' AND v.quantity60<=v.threshold*60
  THEN greatest(0,trunc(v.target-v.quantity60/60-coalesce(r.amount,0),3)) ELSE 0 END,
  coalesce(v.linked,false),
- coalesce(v.linked AND (NOT v.enabled OR v.rate=0 OR CASE WHEN f.direction='produces' THEN v.capacity*60-v.quantity60 ELSE v.quantity60 END < v.rate),false),
+ CASE WHEN v.linked THEN least(60,`+flowMinutes+`) ELSE 0 END,
+ CASE WHEN v.linked AND v.enabled AND v.direction='consumes' AND v.rate>0
+ THEN least(60,div(least(v.capacity*60,v.quantity60+coalesce(r.amount,0)*60),v.rate))
+ WHEN v.linked THEN least(60,`+flowMinutes+`) ELSE 0 END,
+ coalesce(v.linked AND (`+flowMinutes+`)=0,false),
  coalesce(v.unit_price,0),coalesce(v.unit_cost,0),i.id,c.id,f.direction,i.name,c.name,c.unit,l.name,
  v.capacity IS NOT NULL,coalesce(v.enabled,false),coalesce(v.capacity,0),coalesce(v.quantity60/60,0),
  coalesce(v.rate,0),coalesce(v.threshold,0),coalesce(v.target,0),

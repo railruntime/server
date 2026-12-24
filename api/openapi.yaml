@@ -2742,6 +2742,8 @@ components:
         available: {type: number, readOnly: true, description: Unreserved producer stock}
         needed: {type: number, readOnly: true, description: Consumer reorder demand after reservations}
         linked: {type: boolean, readOnly: true, description: Participates in the industry recipe}
+        flowMinutes: {type: integer, minimum: 0, maximum: 60, readOnly: true, description: Whole minutes this linked input or output supports in the next hour. Zero for independent flows.}
+        suppliedMinutes: {type: integer, minimum: 0, maximum: 60, readOnly: true, description: Same estimate after receipt of booked inputs up to storage capacity. The shortest linked flow limits the recipe.}
         blocked: {type: boolean, readOnly: true, description: This inventory prevents another minute of recipe operation}
         industryId: {type: string, format: uuid}
         commodityId: {type: string, format: uuid}

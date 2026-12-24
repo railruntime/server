@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Run against a disposable PostgreSQL cluster with a freshly built web bundle.
+import { runSteel } from "./steel.mjs";
 import { runLocal, runEmpties } from "./local.mjs";
 import { rehearsePeer } from "./hub-peer.mjs";
 import assert from "node:assert/strict";
@@ -326,7 +327,12 @@ async function main() {
   origin = "http://127.0.0.1:" + port.address().port;
   await new Promise((resolve) => port.close(resolve));
   await start();
-  run(
+  const steel = process.argv.includes("--steel");
+  if (steel) {
+    execFileSync("scripts/railroad", ["--native","demo","steel"], {
+      env: { ...process.env, PGDATABASE: db }, stdio: ["ignore","ignore","inherit"],
+    });
+  } else run(
     "psql",
     "-X",
     "-d",
@@ -347,6 +353,11 @@ async function main() {
     chromiumSandbox: !process.env.CI,
   });
   let dispatcher = await login("admin");
+  if (steel) {
+    await runSteel(dispatcher, { button, go, read });
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (!workspace && !empties && !process.argv.includes("--local")) await rehearseTurnout(dispatcher);
   const account = await dispatcher.request.post(origin + "/api/accounts", {
     headers: { Origin: origin },

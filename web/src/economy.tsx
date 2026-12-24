@@ -22,6 +22,8 @@ export type Stock = {
   available: number;
   needed: number;
   linked: boolean;
+  flowMinutes: number;
+  suppliedMinutes: number;
   blocked: boolean;
   industryId: string;
   commodityId: string;
@@ -448,7 +450,7 @@ export function Economy({
 }: {
   advanceMinutes: number;
   economyId: string;
-  showFreight?: () => void;
+  showFreight?: (orderId?: number) => void;
   showIndustries?: () => void;
 }) {
   const [state, setState] = useState<Snapshot>();

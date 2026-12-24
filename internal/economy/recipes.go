@@ -52,6 +52,13 @@ func (s Store) SetRecipe(ctx context.Context, r Recipe) error {
 	})
 }
 
+// Used by the production forecast and the clock. Stock is measured in
+// sixtieths, so dividing by the hourly rate gives whole operating minutes.
+const flowMinutes = `CASE
+ WHEN NOT v.enabled OR v.rate=0 THEN 0
+ WHEN v.direction='consumes' THEN div(v.quantity60,v.rate)
+ ELSE div(v.capacity*60-v.quantity60,v.rate) END`
+
 // One shared number of whole operating minutes prevents partial consumption.
 // div is exact for numeric operands, including long offline catch-up periods.
 func (s Store) advanceInventory(ctx context.Context, tx pgx.Tx, minutes int64) error {
@@ -59,11 +66,8 @@ func (s Store) advanceInventory(ctx context.Context, tx pgx.Tx, minutes int64) e
  SELECT v.*, CASE WHEN direction='produces' THEN rate ELSE -rate END AS delta
  FROM inventory v JOIN industry_economy m USING(industry_id) WHERE m.economy_id=$2
  ), runtime AS (
- SELECT industry_id,least($1::bigint,min(CASE
- WHEN NOT enabled OR rate=0 THEN 0
- WHEN direction='consumes' THEN div(quantity60,rate)
- ELSE div(capacity*60-quantity60,rate) END)) AS minutes
- FROM flows WHERE linked GROUP BY industry_id
+ SELECT industry_id,least($1::bigint,min(`+flowMinutes+`)) AS minutes
+ FROM flows v WHERE linked GROUP BY industry_id
  )
  UPDATE inventory v SET quantity60=greatest(0,least(f.capacity*60,
  f.quantity60+f.delta*CASE WHEN f.linked THEN r.minutes ELSE $1::bigint END))

@@ -42,10 +42,47 @@ function issue(s: Stock) {
   return "";
 }
 
+function ProductionForecast({ local }: { local: Stock[] }) {
+  const flows = local.filter((s) => s.linked);
+  if (!flows.length) return null;
+  const now = Math.min(...flows.map((s) => s.flowMinutes));
+  const supplied = Math.min(...flows.map((s) => s.suppliedMinutes));
+  const limits = flows.filter((s) => s.flowMinutes === now);
+  const outputs = flows.filter((s) => s.direction === "produces");
+  const forecast = (minutes: number) => outputs
+    .map((s) => amount(s.rate * minutes / 60, s) + " " + s.commodity)
+    .join(", ");
+  return (
+    <section aria-label="Production forecast" className="my-4 rounded border border-stone-300 p-4">
+      <h3 className="mb-2 text-base">Next simulated hour · {local[0].industry}</h3>
+      <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+        <div>
+          <strong>On hand · {now} min</strong>
+          <div>{forecast(now)}</div>
+        </div>
+        {supplied > now && (
+          <div>
+            <strong>With booked inputs · {supplied} min</strong>
+            <div>{forecast(supplied)}</div>
+          </div>
+        )}
+      </div>
+      {now < 60 && (
+        <p className="mt-2 text-sm">
+          {limits.map((s) => !s.enabled ? "Enable " + s.commodity
+            : s.direction === "consumes" ? "Deliver " + s.commodity
+            : "Clear storage for " + s.commodity).join(" · ")}
+        </p>
+      )}
+      <p className="meta">{supplied > now ? "The second estimate assumes all booked inputs arrive before the hour starts. " : ""}Assumes no outbound pickups.</p>
+    </section>
+  );
+}
+
 export function SupplyChain({ stocks, shipments, openFreight }: {
   stocks: Stock[];
   shipments: Shipment[];
-  openFreight?: () => void;
+  openFreight?: (orderId?: number) => void;
 }) {
   const [selected, select] = useState("");
   const industries = new Map(stocks.map((s) => [s.industryId, s]));
@@ -86,6 +123,11 @@ export function SupplyChain({ stocks, shipments, openFreight }: {
                         <div>{m.connection && m.connection + " · "}{stages[m.stage]}
                           {m.remaining > 0 && " · " + m.remaining + " min"}
                         </div>
+                        {openFreight && !m.connection && (
+                          <button type="button" onClick={() => openFreight(m.orderId)}>
+                            Open order #{m.orderId}
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -102,7 +144,7 @@ export function SupplyChain({ stocks, shipments, openFreight }: {
     <section className="supplyChain">
       <div className="stockTools">
         <h2>Supply chain</h2>
-        {openFreight && <Button onClick={openFreight}>Open freight</Button>}
+        {openFreight && <Button onClick={() => openFreight()}>Open freight</Button>}
       </div>
       <label>
         Follow industry
@@ -114,6 +156,7 @@ export function SupplyChain({ stocks, shipments, openFreight }: {
           ))}
         </select>
       </label>
+      <ProductionForecast local={local} />
       <div className="chainDiagram">
         {partners(true)}
         <ArrowRight className="chainArrow" aria-hidden />

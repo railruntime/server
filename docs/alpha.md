@@ -33,6 +33,7 @@ RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --workspace
 RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --manifest
 RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --local
 RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --empties
+RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --steel
 ```
 
 The test creates a random database and builds a temporary server. It drops that database on exit. It uses no decoder or physical interfaces.
@@ -45,6 +46,10 @@ The test creates a random database and builds a temporary server. It drops that 
 The 70-ton load earns Summit Mine 280 credits at four credits per ton. Production costs 70 credits. River Power pays 280. Over 25 simulated minutes the mine produces five tons and the plant consumes five. Expected closing stocks are 115 and 85 tons respectively.
 
 The second run repeats the delivery in [Operating workspace](operations.md#operating-workspace). It checks order retention on reload, live handoff, cab controls, phone-width emergency stop visibility, delivery and selection of another order. Both paths must produce the same inventory, accounting and session totals. A longer human session and physical train handling remain untested.
+
+### Steel mill variant
+
+The `--steel` run installs the [steel mill demo](operations.md#run-the-steel-mill-demo) through the native script. It checks the forecast against booked loads, advances the clock with a missing input and confirms four deliveries through two factories to the warehouse.
 
 ### Empty supply variant
 
