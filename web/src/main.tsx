@@ -711,6 +711,7 @@ function App() {
             {page === "Preset library" && <PresetLibrary />}
             {page === "RFID" && identity && layout && (
               <RFID
+                refreshLayout={refreshLayout}
                 equipment={data.equipment}
                 layout={layout}
                 admin={identity.role === "admin"}

@@ -11,6 +11,7 @@
 - [x] Combine per-locomotive control, simulator, movement, maintenance and commissioning history.
 - [x] Reconcile bounded host journal pages across outages and separate stale settings, assignments and clock conflicts.
 - [x] Register checkpoints, replace roster tags and review [simulated RFID passages](docs/rfid.md) independently of movements.
+- [x] Compare sightings with a selected consist revision and flag unobserved members, unexpected equipment and unknown tags for review.
 - [ ] Evaluate storage wear, clock trust and retention before physical device trials.
 
 - [x] Share read-only locomotive state across Roster, Live operations and Throttle while preserving independent layout and decoder control.

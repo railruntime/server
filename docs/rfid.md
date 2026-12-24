@@ -17,6 +17,25 @@ The page shows the latest 50 imports by receipt time. Refresh to see other opera
 
 Checkpoint IDs are unique across the railroad. A checkpoint has one fixed reader and location in this iteration. Deleting the location detaches the checkpoint and blocks new imports there. Use a fresh checkpoint ID for a replacement. Tag assignments are one per item, one item per tag at a time. Removing or replacing a tag closes the previous interval.
 
+## Compare a passage with a consist
+
+Expand a passage under **Last 50 imports** and choose **Compare with current consist**. This read-only comparison uses the selected consist’s current members, including locomotives, and the equipment IDs saved with the passage. It does not reconstruct historical membership. If a refreshed layout changes the selected revision, choose the consist again. Closing the passage clears the selection.
+
+For a demo, assign `00A1` to PRR 81 and `CC03` to hopper PRR 301. Leave `FFFF` unknown. Generate a fresh file and compare it with the original Twin Peaks consist.
+
+```sh
+python3 -B simulate.py --reader reader-1 --checkpoint west-yard --repeat 2 00A1 CC03 FFFF > review.json
+```
+
+| Result | Expected in this rehearsal |
+| --- | --- |
+| Observed | PRR 81, one of two expected units |
+| Unobserved | PRR 82 could have been missed or untagged |
+| Unexpected | PRR 301 has a saved match outside Twin Peaks |
+| Unknown | FFFF has no saved match |
+
+Repeated reads count once per equipment ID or unknown tag. An unknown tag might belong to an unobserved member. Check the train before making changes. No comparison writes to the roster, consist, movement log or passage.
+
 ## API
 
 Use the normal session cookie and JSON. Viewers have no RFID access. Administration requires the administrator role. Operators may review and import.
