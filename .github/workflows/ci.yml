@@ -36,6 +36,8 @@ jobs:
       - run: go test -race -count=1 ./...
       - run: npm --prefix tests/browser ci
       - run: scripts/test-install native
+      - name: Run a two-operator freight session across restarts
+        run: node tests/browser/session.mjs
       - name: Exercise recovery with matching PostgreSQL clients
         run: |
           docker run --rm --network host -v "$PWD:/repo:ro" -w /repo \

@@ -8,6 +8,8 @@ import {
   Clock3,
   Users,
 } from "lucide-react";
+import { useContext } from "react";
+import { NetworkContext, onNetwork } from "./network";
 import { BoardMap } from "./board";
 import { useSnapshot } from "./snapshot";
 import { Button, PageHeading, RefreshButton } from "./ui";
@@ -16,10 +18,15 @@ import { atLocation, nextWork } from "./dispatchModel";
 import type { Identity } from "./accounts";
 import "./dispatcher.css";
 
-type Props = { identity: Identity; openOrder: (id: number) => void };
+type Props = {
+  economyId: string;
+  identity: Identity;
+  openOrder: (id: number) => void;
+};
 
-export function Dispatcher({ identity, openOrder }: Props) {
-  const { data, failed, update } = useSnapshot();
+export function Dispatcher({ economyId, identity, openOrder }: Props) {
+  const network = useContext(NetworkContext);
+  const { data, failed, update } = useSnapshot(economyId);
   const [place, setPlace] = useState("");
   const [owner, setOwner] = useState("");
   const [order, setOrder] = useState<number>();
@@ -137,16 +144,26 @@ export function Dispatcher({ identity, openOrder }: Props) {
       <div className="deskStrip">
         <a href="#/sessions">
           <Users size={16} />
-          {board.sessionName || "No active session"}
+          {board.sessionName || (clock ? "No active session" : "Sessions")}
         </a>
         <span>
           <Clock3 size={16} />
-          {clock.date.replace("T", " ").slice(0, 16)} ·{" "}
-          {clock.running ? clock.multiplier + "×" : "Paused"}
+          {clock ? (
+            <>
+              {clock.date.replace("T", " ").slice(0, 16)} ·{" "}
+              {clock.running ? clock.multiplier + "×" : "Paused"}
+            </>
+          ) : (
+            "No economy"
+          )}
         </span>
         <span>
           {orders.length} open · {orders.filter((o) => !o.owner).length}{" "}
           unclaimed
+          {board.trips.some((t) => !t.collected) &&
+            " · " +
+              board.trips.filter((t) => !t.collected).length +
+              " transferring"}
         </span>
       </div>
       <div className="deskGrid">
@@ -160,17 +177,19 @@ export function Dispatcher({ identity, openOrder }: Props) {
             >
               <option value="">All locations</option>
               <option value="unknown">Unknown ({unknown})</option>
-              {layout.locations.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+              {layout.locations
+                .filter((p) => p.layoutId === network)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
             </select>
           </div>
           {
             <BoardMap
               dispatch={viewer ? "view" : "operate"}
-              layout={layout}
+              layout={onNetwork(layout, network)}
               equipment={equipment}
               id={here}
               select={location}

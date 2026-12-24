@@ -89,7 +89,7 @@ type Detectors struct {
 func (s Store) Detect(ctx context.Context, sim *Detectors, input *DetectorInput, move *TurnoutInput) (Detection, error) {
 	var revision int64
 	var d *Drawing
-	err := s.DB.QueryRow(ctx, "SELECT plan_revision,physical_plan FROM railroad").Scan(&revision, &d)
+	err := s.DB.QueryRow(ctx, "SELECT plan_revision,physical_plan FROM track_layout WHERE id=$1 AND EXISTS(SELECT FROM railroad)", s.LayoutID).Scan(&revision, &d)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Detection{}, Missing
 	}

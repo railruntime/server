@@ -2,16 +2,71 @@
 
 ## Current focus
 
+- [x] Open the assigned consist from Freight and follow live switching steps in its layout cab.
+
+- [x] Show advisory bench readiness across Roster, Live operations and Throttle. Include maintenance, current commissioning evidence, confirmed settings and active faults.
+
+- [x] Combine per-locomotive control, simulator, movement, maintenance and commissioning history.
+- [x] Reconcile bounded host journal pages across outages and separate stale settings, assignments and clock conflicts.
+- [ ] Evaluate storage wear, clock trust and retention before physical device trials.
+
+- [x] Share read-only locomotive state across Roster, Live operations and Throttle while preserving independent layout and decoder control.
+
+- [x] Identify simulated peers and browser controllers, reserve transfers for a requester and restrict interrupted web sessions to stop.
+- [x] Rehearse persistent handheld revocation and restoration on a journaled host simulator.
+- [ ] Review physical gateway enrollment and controller revocation with the protocol and firmware projects.
+
+- [x] Validate named v2 commissioning checks, independently recompute speed expectations and exclude future-dated evidence.
+
+- [x] Share single-locomotive limits, momentum and speed curves across layout cabs and host benches. Require confirmation before web motion.
+- [x] Apply per-unit trim, direction, curves and braking in layout consists. Keep route speed nonzero until every member stops.
+
+- [x] Summarize simulated commissioning across the fleet with status filters and direct access to reports.
+- [x] Store simulated commissioning reports and compare settings per locomotive.
+- [ ] Define separate physical verification records after isolated board tests.
+
+- [x] Export a single locomotive for [simulated commissioning](docs/bench.md#offline-handheld-fleet).
+
 Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [implemented feature checklist](docs/checklist.md) covers roster, operations, layout, economy and simulated control.
 
 - [x] Exercise native startup, recovery and two-browser simulated operation on PostgreSQL 19.
 - [ ] Confirm clean installation and container replacement on a Docker host.
-- [ ] Review the branch and collect feedback from a full operating session.
+- [x] Rehearse a [two-operator coal delivery](docs/alpha.md#operating-session-rehearsal) with a claimed load, handoff and two server restarts.
+- [ ] Collect feedback from a longer human operating session. Check whether operators can return to the right order after advancing the clock and recording a consist move.
+
+## Sites and layouts
+
+- [x] Group independent plans by physical site, overlay saved plans at real offsets and isolate simulated routes, trains and detectors.
+- [x] Let layouts share an economy, join separate economies or remain unassigned. Each economy controls its clock, stock changes, freight planner, handling deadlines and receipts.
+- [x] Model freight transfers explicitly between disconnected layouts. Keep simulated travel separate from confirmed physical placement.
+- [x] Visualize suppliers, customers, available stock and active freight across layouts.
+- [x] Link inputs and outputs at an industry with one configurable production recipe.
+- [x] Record sales, production costs, purchases and transfer fees per industry on delivery.
 
 ## Next integration
 
-Agree on the [device boundary](docs/device-boundary.md) with the protocol and controller projects. Start with a simulated peer that can disconnect and reboot. Exercise one locomotive with independent local safety controls before extending to other devices.
+- [x] Compare installed diagnostic firmware reports and prepare manual application-only update commands for the two supported chip targets.
+- [ ] Verify version reporting, board reset and storage retention on actual development boards before recommending an update procedure.
+
+- [x] Export an ordered roster snapshot for the [offline handheld simulator](docs/bench.md#offline-handheld-fleet). Live multi-peer control remains open.
+- [x] Refresh saved handheld settings over a read-only connection and support offline restart.
+- [x] Apply speed limits and momentum in roster-based handheld simulations and graph local speed alongside demand.
+- [x] Export and refresh saved [handheld consists](docs/bench.md#handheld-consists) with ordered powered units, orientation and trim.
+- [x] Compare steady speeds for both directions and store per-locomotive calibration for simulated handheld fleets.
+- [x] Add read-only two-console identity checks, local identity files and board-free rehearsal to [Devices](docs/bench.md#board-setup).
+- [ ] Check both USB consoles on isolated boards, including port changes, persistence after restart and radio verification expiry.
+
+- [x] Show per-unit readiness and coordinate [web decoder consists](docs/bench.md#web-decoder-consists) with trim, reversal, shared toggles and group stop requests.
+- [x] Exercise two through four independent host simulators with asymmetric stop loss and offline journal replay.
+- [ ] Measure uneven latency and longer concurrent sessions before hardware trials.
+- [x] Exercise repeated browser and handheld handoffs on two simulated decoders. Drop a stop acknowledgement, interrupt the server and reconnect. Verify local watchdog behavior, require a fresh claim before motion resumes and check that the other locomotive retains its own control state. See the [decoder bench guide](docs/bench.md#two-decoder-handoff-test).
+
+The web throttle and simulated handheld now share eight decoder-reported function states. Per-locomotive profiles synchronize labels, enabled slots, pulse durations, simulated output assignments, directional lighting, flashing and alternating pairs on web-enabled host benches. The roster and both throttle editors support built-in presets and reusable templates stored in PostgreSQL. Independent locomotive performance presets are available in the roster and layout throttle. The shared library supports custom performance templates and complete locomotive presets with independent copies. The dedicated Preset library lets operators and administrators manage all three types independently of throttle ownership. JSON export and reviewed, insert-only imports support all three types. Hardware provisioning remains open.
+
+Administrator pairing records the identity and optional name of each authenticated simulator before roster assignment. Radio discovery, hardware key enrollment and factory reset remain open. The [Devices page](docs/bench.md) monitors multiple simulated locomotives with separate signed observations, roster bindings and per-device histories. The [web throttle](docs/bench.md#drive-from-the-web-throttle) can claim a host simulator and pass control back to its simulated handheld. Exercise longer sessions and review handoff policy before any physical control work.
 
 ## Later possibilities
+
+- [ ] Revisit optional economic events after operating sessions reveal which disruptions would be useful. Candidates include temporary factory shutdowns, demand surges, seasonal production changes and transfer delays.
 
 Use operating feedback to prioritize additional dispatch features. Revisit RFID as a source of checkpoint observations after locomotive communication is understood. Keep dates and ordering flexible across the [ecosystem roadmap](https://github.com/railruntime/architecture/blob/main/ROADMAP.md).

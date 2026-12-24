@@ -1,6 +1,6 @@
 # Connecting a future controller
 
-**Proposal only.** No device transport, firmware or physical control is implemented here. Coordinate wire formats and shared semantics in the protocol and architecture repositories before implementation.
+The [desktop bench](bench.md) supports observation and opt-in host-only commands. The simulated gateway and handheld use distinct paired identities. The host arbitrates browser actors and the simulated decoder enforces the active radio session. Physical multi-peer pairing remains a proposal.
 
 ## What exists
 

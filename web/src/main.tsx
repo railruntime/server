@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { HistoryButton, LocomotiveHistory } from "./locomotiveHistory";
+import { EngineStatus, useFleetFrame } from "./fleetFrame";
+import { FleetReadiness } from "./fleetReadiness";
 
+import { EconomySelector } from "./economies";
+import { NetworkContext, onNetwork } from "./network";
+import { Sites } from "./sites";
 import { LiveOperations } from "./liveOperations";
+import { PresetLibrary } from "./presetLibrary";
+import { RosterDriving } from "./drivingTemplates";
 import { Throttle } from "./throttle";
 import { useChanges, useConnection } from "./live";
 import { Button, PageHeading } from "./ui";
@@ -32,19 +40,27 @@ import "./style.css";
 import { request } from "./request";
 import { LayoutEditor, type Layout } from "./layout";
 import "./layout.css";
-import { Freight, type WorkFilter } from "./freight";
+import { Freight, type FreightRun, type WorkFilter } from "./freight";
 import { Economy } from "./economy";
 import { Industries } from "./industries";
 import { Consists } from "./consists";
 import { Movements } from "./movements";
 
 import { Settings, type Railroad } from "./settings";
+import { Devices } from "./devices";
 import { Accounts, type Identity } from "./accounts";
-import { Navigation, usePage, navigate, canVisit } from "./navigation";
+import {
+  type Page,
+  Navigation,
+  usePage,
+  navigate,
+  canVisit,
+} from "./navigation";
 import "./theme.css";
 
 export type Equipment = ServiceState & {
   photoVersion: string;
+  profileVersion: string;
   id: string;
   kind: string;
   roadNumber: string;
@@ -113,6 +129,18 @@ function EquipmentFields({ item }: { item?: Equipment }) {
           maxLength={32}
         />
       </label>
+      {loco && (
+        <>
+          {item && (
+            <input
+              type="hidden"
+              name="profileVersion"
+              value={item.profileVersion}
+            />
+          )}
+          <RosterDriving editing={!!item} />
+        </>
+      )}
       <details className="details" open={Boolean(item)}>
         <summary>Equipment details &amp; photo</summary>
         <div className="fields">
@@ -181,6 +209,7 @@ function EquipmentFields({ item }: { item?: Equipment }) {
 function App() {
   const [selected, select] = useState("");
   const [identity, setIdentity] = useState<Identity>();
+  const [run, setRun] = useState<FreightRun>();
   const [focusOrder, setFocusOrder] = useState<number>();
   const route = usePage();
   const page = identity && canVisit(identity.role, route) ? route : "Overview";
@@ -189,9 +218,50 @@ function App() {
   }, [identity, page, route]);
   useEffect(() => {
     if (page !== "Movements") select("");
+    if (page !== "Throttle") setRun(undefined);
     if (page !== "Freight") setFocusOrder(undefined);
   }, [page]);
   const [layout, setLayout] = useState<Layout>();
+  const [network, setNetwork] = useState(
+    () => localStorage.getItem("rr.layout") || "main",
+  );
+  const [dirtyPlan, markDirty] = useState(false);
+  const active =
+    layout?.layouts.find((l) => l.id === network) ??
+    layout?.layouts.find((l) => l.id === "main");
+  const [pickedEconomy, pickEconomy] = useState(
+    () => localStorage.getItem("rr.economy") || "main",
+  );
+  const currentEconomy =
+    layout?.economies.find((e) => e.id === pickedEconomy) ??
+    layout?.economies.find((e) => e.id === "main");
+  function changeEconomy(id: string) {
+    setFocusOrder(undefined);
+    pickEconomy(id);
+    localStorage.setItem("rr.economy", id);
+  }
+  const followLayout = (to: Page) => {
+    if (active?.economyId && ["Economy", "Freight"].includes(to))
+      changeEconomy(active.economyId);
+    navigate(to);
+  };
+  const networkId = active?.id ?? network;
+  function changeNetwork(id: string) {
+    if (
+      id !== networkId &&
+      dirtyPlan &&
+      !confirm("Discard unsaved track plan edits and switch layouts?")
+    )
+      return;
+    localStorage.setItem("rr.layout", id);
+    setNetwork(id);
+  }
+  const showSites = [
+    "Overview",
+    "Track layout",
+    "Dispatcher",
+    "Throttle",
+  ].includes(page);
   const [layoutError, setLayoutError] = useState("");
   const layoutRequest = useRef(0);
   async function refreshLayout() {
@@ -215,11 +285,20 @@ function App() {
   const [editor, setEditor] = useState<"new" | Equipment>();
   const editing = editor === "new" ? undefined : editor;
   const [workFilter, setWorkFilter] = useState<WorkFilter>("all");
+  const [readiness, showReadiness] = useState(false);
+  const [historyID, showHistory] = useState("");
+  const historyItem = data?.equipment.find(
+    (e) => e.id === historyID && e.kind === "Locomotive",
+  );
+  useEffect(() => showHistory(""), [page, identity?.username]);
   const [serviceID, setServiceID] = useState("");
   const [serviceFilter, setServiceFilter] = useState("");
   const serviceItem = data?.equipment.find((e) => e.id === serviceID);
   useEffect(() => {
-    if (page !== "Roster") setServiceID("");
+    if (page !== "Roster") {
+      setServiceID("");
+      showReadiness(false);
+    }
   }, [page]);
   const [filterKind, setFilterKind] = useState("");
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -290,13 +369,15 @@ function App() {
       });
   }, []);
   const railroad = data?.railroad;
-  const needsLayout =
-    page !== "Overview" &&
-    page !== "Settings" &&
-    page !== "Activity" &&
-    page !== "Sessions" &&
-    page !== "Dispatcher";
+  const needsLayout = !["Preset library", "Activity", "Sessions"].includes(
+    page,
+  );
   const connection = useConnection(!!data);
+  const fleet = useFleetFrame(
+    !!railroad &&
+      ["Roster", "Live operations", "Throttle", "Consists"].includes(page),
+    identity?.role === "viewer",
+  );
   const rosterRead = useRef(0);
   const [stale, setStale] = useState(false);
   useChanges(
@@ -544,7 +625,27 @@ function App() {
             </div>
           </section>
         ) : (
-          <>
+          <NetworkContext.Provider value={networkId}>
+            {showSites && active && layout && (
+              <Sites
+                layout={layout}
+                active={active}
+                admin={identity?.role === "admin"}
+                refresh={refreshLayout}
+                change={changeNetwork}
+              />
+            )}
+            {layout &&
+              currentEconomy &&
+              ["Economy", "Freight", "Settings"].includes(page) && (
+                <EconomySelector
+                  layout={layout}
+                  current={currentEconomy}
+                  change={changeEconomy}
+                  refresh={refreshLayout}
+                  manage={page === "Economy" && identity?.role === "admin"}
+                />
+              )}
             {stale && (
               <p role="alert">
                 Roster refresh failed. Reload before making changes.
@@ -556,6 +657,8 @@ function App() {
             )}
             {page === "Live operations" && layout && (
               <LiveOperations
+                history={identity?.role === "viewer" ? undefined : showHistory}
+                fleet={fleet}
                 equipment={data.equipment}
                 consists={layout.consists}
                 connection={connection}
@@ -563,32 +666,57 @@ function App() {
             )}
             {page === "Throttle" && identity && (
               <Throttle
+                run={run}
+                returnToFreight={() => {
+                  if (!run) return;
+                  changeEconomy(run.economyId);
+                  setWorkFilter("all");
+                  setFocusOrder(run.orderId);
+                  navigate("Freight");
+                }}
+                fleet={fleet}
                 layout={layout}
                 equipment={data.equipment}
                 viewer={identity.role === "viewer"}
               />
             )}
-            {page === "Dispatcher" && identity && (
+            {page === "Dispatcher" && identity && active && (
               <Dispatcher
+                key={networkId + ":" + active.economyId}
+                economyId={active.economyId}
                 identity={identity}
                 openOrder={(id) => {
                   setWorkFilter("all");
+                  if (active.economyId) changeEconomy(active.economyId);
                   setFocusOrder(id);
                   navigate("Freight");
                 }}
               />
             )}
-            {page === "Overview" && (
-              <Overview viewer={identity?.role === "viewer"} go={navigate} />
+            {page === "Overview" && active && (
+              <Overview
+                key={networkId + ":" + active.economyId}
+                economyId={active.economyId}
+                viewer={identity?.role === "viewer"}
+                go={followLayout}
+              />
             )}
             {page === "Sessions" && identity && (
               <Sessions identity={identity} equipment={data.equipment} />
             )}
+            {page === "Preset library" && <PresetLibrary />}
+            {page === "Devices" && (
+              <Devices
+                equipment={data.equipment}
+                consists={layout?.consists ?? []}
+              />
+            )}
             {page === "Activity" && <Activity />}
-            {page === "Settings" && (
+            {page === "Settings" && currentEconomy && (
               <>
                 {" "}
                 <Settings
+                  economyId={currentEconomy.id}
                   railroad={railroad}
                   saved={(next) =>
                     setData((current) =>
@@ -603,14 +731,22 @@ function App() {
             )}
             {page === "Track layout" && layout && (
               <LayoutEditor
-                layout={layout}
+                key={networkId}
+                onDirty={markDirty}
+                layout={onNetwork(layout, networkId)}
                 refresh={refreshLayout}
                 equipment={data.equipment}
               />
             )}
-            {page === "Freight" && layout && identity && (
+            {page === "Freight" && layout && identity && currentEconomy && (
               <Freight
+                key={currentEconomy.id}
+                economyId={currentEconomy.id}
                 focusOrder={focusOrder}
+                openCab={(next) => {
+                  setRun(next);
+                  navigate("Throttle");
+                }}
                 identity={identity}
                 filter={workFilter}
                 setFilter={setWorkFilter}
@@ -627,10 +763,13 @@ function App() {
                 }}
               />
             )}
-            {page === "Economy" && (
+            {page === "Economy" && currentEconomy && (
               <Economy
+                key={currentEconomy.id}
+                economyId={currentEconomy.id}
                 advanceMinutes={railroad.advanceMinutes}
                 showIndustries={() => navigate("Industries")}
+                showFreight={() => navigate("Freight")}
               />
             )}
             {page === "Industries" && layout && (
@@ -642,6 +781,7 @@ function App() {
             )}
             {page === "Consists" && layout && (
               <Consists
+                fleet={fleet}
                 equipment={data.equipment}
                 layout={layout}
                 refresh={refreshLayout}
@@ -658,10 +798,18 @@ function App() {
                 showLayout={() => navigate("Track layout")}
               />
             )}
+            {historyItem && identity && identity.role !== "viewer" && (
+              <LocomotiveHistory
+                key={historyItem.id}
+                item={historyItem}
+                close={() => showHistory("")}
+              />
+            )}
             {page === "Roster" && serviceItem && (
               <Maintenance
                 key={serviceItem.id}
                 item={serviceItem}
+                showReports={readiness}
                 close={() => setServiceID("")}
                 saved={(state) => {
                   ++rosterRead.current;
@@ -684,6 +832,13 @@ function App() {
               <PageHeading title="Equipment roster">
                 <Button
                   hidden={!!editor}
+                  aria-pressed={readiness}
+                  onClick={() => showReadiness(!readiness)}
+                >
+                  {readiness ? "Back to equipment" : "Fleet readiness"}
+                </Button>
+                <Button
+                  hidden={!!editor || readiness}
                   variant="primary"
                   disabled={saving}
                   onClick={(e) => openEditor(e.currentTarget, "new")}
@@ -696,7 +851,10 @@ function App() {
                 <section className="entry">
                   <h2>{editing ? "Edit equipment" : "Add equipment"}</h2>
                   <form onSubmit={submit}>
-                    <EquipmentFields item={editing} />
+                    <EquipmentFields
+                      key={editing?.id ?? "new"}
+                      item={editing}
+                    />
                     <div className="actions wide">
                       <Button type="submit" variant="primary" disabled={saving}>
                         {editing ? "Save changes" : "Save equipment"}
@@ -709,7 +867,17 @@ function App() {
                 </section>
               )}
               {error && <p role="alert">{error}</p>}
-              <section className="list">
+              {fleet.failed && page === "Roster" && (
+                <p role="alert">Live locomotive state unavailable.</p>
+              )}
+              {readiness && page === "Roster" && (
+                <FleetReadiness
+                  review={setServiceID}
+                  live={fleet}
+                  history={showHistory}
+                />
+              )}
+              <section className="list" hidden={readiness}>
                 <div className="tools rosterTools">
                   <div
                     aria-live="polite"
@@ -806,6 +974,9 @@ function App() {
                                 .join(" · ")}
                             </div>
                             <ServiceSummary item={e} />
+                            {e.kind === "Locomotive" && (
+                              <EngineStatus fleet={fleet} id={e.id} />
+                            )}
                             {e.notes && (
                               <details className="notes">
                                 <summary>Notes</summary>
@@ -848,6 +1019,12 @@ function App() {
                                 )}
                               </div>
                               <div className="actions">
+                                {e.kind === "Locomotive" && (
+                                  <HistoryButton
+                                    name={e.kind + " " + e.roadNumber}
+                                    open={() => showHistory(e.id)}
+                                  />
+                                )}
                                 <Button
                                   title="Maintenance"
                                   aria-label={
@@ -905,7 +1082,7 @@ function App() {
                 )}
               </section>
             </div>
-          </>
+          </NetworkContext.Provider>
         )}
       </main>
     </div>

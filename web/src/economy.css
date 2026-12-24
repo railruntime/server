@@ -122,3 +122,57 @@
     min-width: 108px;
   }
 }
+
+.freightStatements {
+  min-width: 0;
+  margin-block: 24px;
+}
+.statementScroll {
+  overflow-x: auto;
+}
+.statementScroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.statementScroll :is(td, th) {
+  padding: 10px 12px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid #d8dfe5;
+}
+.statementScroll th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+
+.recipes {
+  margin-block: 24px;
+}
+.recipes details {
+  border-top: 1px solid #d8dfe5;
+  padding-block: 12px;
+}
+.recipes summary {
+  cursor: pointer;
+}
+.recipes summary span {
+  display: block;
+  margin: 4px 0 0 18px;
+}
+.recipes fieldset {
+  min-width: 0;
+  border: none;
+  padding: 8px 0;
+}
+.recipes label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.recipes input[type="checkbox"] {
+  width: auto;
+  flex: none;
+}

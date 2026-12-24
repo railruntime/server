@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Run against a disposable PostgreSQL cluster with a freshly built web bundle.
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { spawn, execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright-core";
+
+assert.equal(
+  process.env.RAILRUNTIME_TEST_CLUSTER,
+  "yes",
+  "Requires a disposable PostgreSQL cluster",
+);
+process.chdir(join(import.meta.dirname, "../.."));
+const db = "rr_session_" + randomBytes(10).toString("hex");
+const password = randomBytes(24).toString("hex");
+const work = mkdtempSync(join(tmpdir(), "railruntime-session-"));
+const binary = join(work, "server");
+const errors = [];
+let child,
+  browser,
+  origin,
+  created = false;
+function run(cmd, ...args) {
+  execFileSync(cmd, args, { stdio: ["ignore", "ignore", "inherit"] });
+}
+async function stop() {
+  if (child && child.exitCode === null && child.signalCode === null) {
+    const done = once(child, "exit");
+    child.kill();
+    await done;
+  }
+}
+async function start() {
+  const env = {
+    ...process.env,
+    DATABASE_URL: "dbname=" + db + " sslmode=disable",
+    RAILRUNTIME_PASSWORD: password,
+    LISTEN_ADDR: new URL(origin).host,
+  };
+  for (const k of [
+    "RAILRUNTIME_BENCHES",
+    "RAILRUNTIME_BENCH_PORT",
+    "RAILRUNTIME_BENCH_KEY",
+    "RAILRUNTIME_HANDHELD_KEY",
+  ])
+    delete env[k];
+  child = spawn(binary, [], { env, stdio: "inherit" });
+  for (let i = 0; i < 100; i++) {
+    if (child.exitCode !== null) throw Error("Server exited");
+    try {
+      if ((await fetch(origin + "/api/health")).ok) return;
+    } catch {}
+    await delay(100);
+  }
+  throw Error("Server startup timeout");
+}
+async function login(username) {
+  const page = await browser.newPage({
+    viewport:
+      username === "casey"
+        ? { width: 390, height: 844 }
+        : { width: 1440, height: 980 },
+  });
+  page.setDefaultTimeout(10000);
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin) return route.continue();
+    errors.push(url.origin);
+    return route.abort();
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  const res = await page.request.post(origin + "/api/session", {
+    data: { username, password },
+  });
+  assert.equal(res.status(), 200);
+  await page.goto(origin + "/#/sessions");
+  return page;
+}
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+async function go(page, name) {
+  const menu = button(page, "Menu");
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole("link", { name, exact: true }).click();
+}
+const read = async (page, path) => {
+  const r = await page.request.get(origin + "/api/" + path);
+  assert.equal(r.status(), 200, path);
+  return r.json();
+};
+async function move(page, destination) {
+  await page.locator(".trainMove select").selectOption({ label: destination });
+  await button(page, "Record consist move").click();
+  await page
+    .getByText("Recorded Twin Peaks at " + destination + ".", { exact: true })
+    .waitFor();
+}
+async function advance(page, job, minutes) {
+  await job.getByRole("button", { name: /Open clock/ }).click();
+  await page.locator('.clock input[name="minutes"]').fill(String(minutes));
+  const response = page.waitForResponse((r) =>
+    r.url().includes("/api/economy/clock"),
+  );
+  await button(page, "Advance").click();
+  assert.equal((await response).status(), 200);
+  await go(page, "Freight");
+}
+async function main() {
+  run("go", "build", "-buildvcs=false", "-o", binary, "./cmd/railruntime");
+  run("createdb", "--maintenance-db=postgres", "--template=template0", db);
+  created = true;
+  const port = createServer().listen(0, "127.0.0.1");
+  await once(port, "listening");
+  origin = "http://127.0.0.1:" + port.address().port;
+  await new Promise((resolve) => port.close(resolve));
+  await start();
+  run(
+    "psql",
+    "-X",
+    "-d",
+    db,
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-1",
+    "-f",
+    "demo/railroad.sql",
+    "-c",
+    "UPDATE inventory SET unit_price=4,unit_cost=1 WHERE direction='produces'",
+  );
+  browser = await chromium.launch({
+    executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome",
+    chromiumSandbox: !process.env.CI,
+  });
+  let dispatcher = await login("admin");
+  const account = await dispatcher.request.post(origin + "/api/accounts", {
+    headers: { Origin: origin },
+    data: { username: "casey", role: "operator", password },
+  });
+  assert.equal(account.status(), 201);
+  await dispatcher
+    .locator("input[name=sessionName]")
+    .fill("Pine Ridge coal extra");
+  await button(dispatcher, "Start session").click();
+  await dispatcher.getByText("Active session", { exact: true }).waitFor();
+  const session = (await read(dispatcher, "operating-sessions"))[0].id;
+  const report = (page) => read(page, "operating-sessions/" + session);
+  const freight = (page) => read(page, "freight?economyId=main");
+  const economy = (page) => read(page, "economy?economyId=main");
+  const before = await economy(dispatcher);
+  assert.equal(before.clock.running, false);
+  await go(dispatcher, "Freight");
+  await button(dispatcher, "Generate orders").click();
+  await dispatcher.locator(".job").first().waitFor();
+  const orders = (await freight(dispatcher)).orders;
+  assert.equal(orders.length, 2);
+  const order = orders[0];
+  assert.equal(order.cargo, "70 tons Coal");
+  assert.equal(order.stage, "assigned");
+  const job = (page) => page.locator("#order-" + order.id);
+  const act = (page, name) => button(job(page), name).click();
+  await act(dispatcher, "Claim job");
+  await button(job(dispatcher), "Release job").waitFor();
+  const roster = (await read(dispatcher, "roster")).equipment;
+  const hopper = roster.find((e) => e.id === order.carId);
+  console.log(
+    "Claimed order",
+    order.id,
+    order.cargo,
+    "hopper",
+    hopper.roadNumber,
+  );
+  // Bring the power to the car before adding it to the train.
+  await go(dispatcher, "Consists");
+  await move(dispatcher, "Pine Ridge");
+  await button(dispatcher, "Edit consist").click();
+  await dispatcher.getByLabel("Add equipment").selectOption(order.carId);
+  await button(dispatcher, "Save consist").click();
+  await dispatcher.getByText("Saved Twin Peaks.", { exact: true }).waitFor();
+  await go(dispatcher, "Freight");
+  await act(dispatcher, "Start loading");
+  await job(dispatcher)
+    .getByText(/· loading$/)
+    .waitFor();
+  await go(dispatcher, "Consists");
+  await dispatcher
+    .locator(".trainMove select")
+    .selectOption({ label: "River Bend" });
+  await button(dispatcher, "Record consist move").click();
+  await dispatcher
+    .getByText("Finish loading or unloading before recording this move.", {
+      exact: true,
+    })
+    .waitFor();
+  assert.equal((await report(dispatcher)).moves, 1);
+  console.log("Premature movement blocked during loading");
+  await go(dispatcher, "Freight");
+  await advance(dispatcher, job(dispatcher), 15);
+  await act(dispatcher, "Confirm loaded");
+  await job(dispatcher)
+    .getByText(/· loaded$/)
+    .waitFor();
+  const loaded = await economy(dispatcher);
+  assert.equal(
+    loaded.stocks.find((s) => s.industry === "Summit Mine").quantity,
+    113,
+  );
+  assert.equal(
+    loaded.stocks.find((s) => s.industry === "River Power").quantity,
+    17,
+  );
+  console.log("Loaded, supplier debited and customer awaiting delivery");
+  // A loaded car and its claim must survive without a live browser.
+  await dispatcher.context().close();
+  await stop();
+  await start();
+  dispatcher = await login("admin");
+  const crew = await login("casey");
+  await button(crew, "Join session").click();
+  await button(crew, "Join session").waitFor({ state: "hidden" });
+  await go(crew, "Freight");
+  await job(crew).getByText("Claimed by admin", { exact: true }).waitFor();
+  assert.deepEqual((await economy(crew)).stocks, loaded.stocks);
+  assert.equal(await button(job(crew), "Open Twin Peaks throttle").count(), 0);
+  assert.equal(
+    (await freight(crew)).orders.find((o) => o.id === order.id).owner,
+    "admin",
+  );
+  await go(dispatcher, "Freight");
+  await act(dispatcher, "Release job");
+  await act(crew, "Claim job");
+  await button(job(crew), "Release job").waitFor();
+  await act(crew, "Open Twin Peaks throttle");
+  await crew
+    .getByLabel("Freight assignment")
+    .getByText(/Summit Mine → River Power/)
+    .waitFor();
+  assert(
+    await crew.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    "mobile cab overflows",
+  );
+  await button(crew, "Take control").click();
+  await button(crew, "Release control").waitFor();
+  await crew.getByText("You have control", { exact: true }).first().waitFor();
+  await button(crew, "Increase speed").click();
+  await crew.locator("output").filter({ hasText: /^5%$/ }).first().waitFor();
+  assert(await button(crew, "Return to freight").isDisabled());
+  assert(await button(crew, "Release control").isDisabled());
+  await button(crew, "Stop").click();
+  await button(crew, "Release control").click();
+  await button(crew, "Return to freight").click();
+  await job(crew).waitFor();
+  await crew.waitForFunction(
+    (id) => document.activeElement?.id === "order-" + id,
+    order.id,
+  );
+  assert.equal((await report(crew)).moves, 1);
+  console.log("Restart, handoff and throttle passed");
+  await act(crew, "Record Twin Peaks at River Bend");
+  await move(crew, "River Bend");
+  await go(crew, "Freight");
+  await act(crew, "Start unloading");
+  await advance(crew, job(crew), 10);
+  await act(crew, "Confirm delivery");
+  await job(crew).waitFor({ state: "detached" });
+  const final = await freight(crew);
+  assert.equal(final.receipts.length, 1);
+  assert.deepEqual(
+    final.orders.map((o) => o.id),
+    orders.slice(1).map((o) => o.id),
+  );
+  await go(crew, "Sessions");
+  crew.once("dialog", (d) => d.accept());
+  await button(crew, "End session").click();
+  await crew.getByText("Session summary", { exact: true }).waitFor();
+  const summary = await report(crew);
+  const after = await economy(crew);
+  console.log(
+    "Summary",
+    summary.moves,
+    "moves,",
+    summary.deliveries,
+    "delivery,",
+    summary.minutes,
+    "simulated minutes",
+  );
+  console.log(
+    "Economy",
+    JSON.stringify(after.statements),
+    after.stocks.map((s) => [s.industry, s.quantity]),
+  );
+  assert(summary.ended);
+  assert.deepEqual(
+    [
+      summary.moves,
+      summary.deliveries,
+      summary.minutes,
+      summary.equipment.length,
+    ],
+    [2, 1, 25, 3],
+  );
+  assert.deepEqual(
+    summary.movements.map((m) => [m.origin, m.destination, m.actor]),
+    [
+      ["Pine Ridge", "River Bend", "casey"],
+      ["West Yard", "Pine Ridge", "admin"],
+    ],
+  );
+  assert.equal(summary.receipts[0].actor, "casey");
+  assert.equal(
+    summary.receipts[0].label,
+    "Hopper PRR " + hopper.roadNumber + " · 70 tons Coal",
+  );
+  assert.deepEqual(summary.equipment.map((e) => e.label).sort(), [
+    "Hopper PRR " + hopper.roadNumber,
+    "Locomotive PRR 81",
+    "Locomotive PRR 82",
+  ]);
+  assert.deepEqual([...summary.crew].sort(), ["admin", "casey"]);
+  assert.deepEqual(summary.jobs.map((j) => j.actor + " " + j.outcome).sort(), [
+    "admin released",
+    "casey delivered",
+  ]);
+  for (const s of before.stocks) {
+    const change =
+      (s.direction === "produces" ? 1 : -1) * ((25 * s.rate) / 60 - 70);
+    assert.equal(
+      after.stocks.find((row) => row.industry === s.industry).quantity,
+      s.quantity + change,
+    );
+  }
+  assert.equal(
+    Number(after.statements.find((s) => s.industry === "Summit Mine").margin),
+    210,
+  );
+  assert.equal(
+    Number(
+      after.statements.find((s) => s.industry === "River Power").purchases,
+    ),
+    280,
+  );
+  // Reopen the closed report and check for duplicated receipts or charges.
+  await dispatcher.context().close();
+  await crew.context().close();
+  await stop();
+  await start();
+  const review = await login("casey");
+  await review.getByText("Session summary", { exact: true }).waitFor();
+  assert.deepEqual(await report(review), summary);
+  const saved = await economy(review);
+  assert.deepEqual(saved.stocks, after.stocks);
+  assert.deepEqual(saved.statements, after.statements);
+  const board = await freight(review);
+  assert.deepEqual(board.receipts, final.receipts);
+  assert.equal(board.sessionId, 0);
+  assert(!board.orders.some((o) => o.id === order.id));
+  console.log(
+    "Closed session, assignments, balances and single receipt survived restart",
+  );
+  assert.deepEqual(errors, []);
+  console.log("Operating session passed");
+}
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await browser?.close();
+    await stop();
+    if (created) run("dropdb", "--maintenance-db=postgres", db);
+    rmSync(work, { recursive: true, force: true });
+  });

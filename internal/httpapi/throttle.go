@@ -61,9 +61,9 @@ func (s *Server) throttleRequest(db roster.Store, w http.ResponseWriter, r *http
 			eligible = len(members) > 0
 			settings.Members = members
 		} else {
-			err := db.DB.QueryRow(r.Context(), `SELECT throttle_profile, throttle_performance FROM equipment WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service`, id).Scan(&settings.Profile, &settings.Performance)
+			err := db.DB.QueryRow(r.Context(), `SELECT throttle_profile, throttle_performance, speed_calibration FROM equipment WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service`, id).Scan(&settings.Profile, &settings.Performance, &settings.Calibration)
 			eligible = err == nil
-			if (err != nil && !errors.Is(err, pgx.ErrNoRows)) || (settings.Profile != nil && settings.Profile.Validate() != nil) || (settings.Performance != nil && settings.Performance.Validate() != nil) {
+			if (settings.Calibration != nil && !settings.Calibration.Valid()) || (err != nil && !errors.Is(err, pgx.ErrNoRows)) || (settings.Profile != nil && settings.Profile.Validate() != nil) || (settings.Performance != nil && settings.Performance.Validate() != nil) {
 				send(w, 503, "Cannot load locomotive profile")
 				return
 			}
@@ -88,6 +88,9 @@ func (s *Server) throttleRequest(db roster.Store, w http.ResponseWriter, r *http
 		send(w, 409, err.Error())
 		return
 	}
+	if cmd != nil && cmd.Action == "configure" {
+		s.publish("railroad")
+	}
 	send(w, 200, state)
 }
 
@@ -95,7 +98,7 @@ func driveMembers(ctx context.Context, db roster.Store, id string) ([]throttle.M
 	rows, err := db.DB.Query(ctx, `SELECT e.id::text,
  coalesce((c.drive->e.id::text->>'reversed')::boolean,false),
  coalesce((c.drive->e.id::text->>'trim')::int,0),
- e.throttle_profile,e.throttle_performance,e.out_of_service
+ e.throttle_profile,e.throttle_performance,e.speed_calibration,e.out_of_service
  FROM consist c JOIN consist_member m ON m.consist_id=c.id
  JOIN equipment e ON e.id=m.equipment_id
  WHERE c.id::text=$1 AND e.kind='Locomotive' ORDER BY m.ordinal`, id)
@@ -107,10 +110,10 @@ func driveMembers(ctx context.Context, db roster.Store, id string) ([]throttle.M
 	for rows.Next() {
 		var m throttle.Member
 		var unavailable bool
-		if err := rows.Scan(&m.ID, &m.Reversed, &m.Trim, &m.Profile, &m.Performance, &unavailable); err != nil {
+		if err := rows.Scan(&m.ID, &m.Reversed, &m.Trim, &m.Profile, &m.Performance, &m.Calibration, &unavailable); err != nil {
 			return nil, err
 		}
-		if unavailable || m.Trim < -20 || m.Trim > 20 || (m.Profile != nil && m.Profile.Validate() != nil) || (m.Performance != nil && m.Performance.Validate() != nil) {
+		if unavailable || (m.Calibration != nil && !m.Calibration.Valid()) || m.Trim < -20 || m.Trim > 20 || (m.Profile != nil && m.Profile.Validate() != nil) || (m.Performance != nil && m.Performance.Validate() != nil) {
 			return nil, nil
 		}
 		units = append(units, m)
@@ -142,8 +145,24 @@ func (s *Server) placeCab(db roster.Store, w http.ResponseWriter, r *http.Reques
 		}
 		return speed
 	}}
-	store := layout.Store{DB: db.DB}
-	v, err := store.Detect(r.Context(), &s.detectors, nil, &layout.TurnoutInput{Revision: in.Revision, Version: in.Version, Train: &in})
+	store, detectors := s.network(layout.Store{DB: db.DB}, w, r)
+	if detectors == nil {
+		return
+	}
+	// Prevent two simultaneous placements from claiming the same unit on different plans.
+	s.placement.Lock()
+	defer s.placement.Unlock()
+	busy := false
+	s.detectors.Range(func(_, v any) bool {
+		other := v.(*layout.Detectors)
+		busy = other != detectors && other.UsesCab(id, units)
+		return !busy
+	})
+	if busy {
+		send(w, 409, "This cab or locomotive is already running on another layout.")
+		return
+	}
+	v, err := store.Detect(r.Context(), detectors, nil, &layout.TurnoutInput{Revision: in.Revision, Version: in.Version, Train: &in})
 	if err == nil {
 		s.publish("detection")
 	}

@@ -34,7 +34,7 @@ Rebuild the web assets before restarting Go after frontend changes. The default 
 
 Run `scripts/railroad` from this directory on the host with Bash, GNU coreutils and Docker Compose v2. After upgrading, run `docker compose up -d --build` once to apply the database service environment. Use a dedicated RailRuntime database. The archive includes **everything in that database**, including original photos, metadata and password verifiers for named accounts. Protect backups and review account access after restoring an older copy. It excludes environment passwords, PostgreSQL roles and browser sessions.
 
-1. Pause the simulation if you want a specific stopping point. Online backups also work. Choose a new directory each time.
+1. Pause each economy if you want specific stopping points. Online backups also work. Choose a new directory each time.
 
    ```sh
    mkdir -p backups
@@ -51,8 +51,8 @@ Run `scripts/railroad` from this directory on the host with Bash, GNU coreutils 
 
 4. Check the reported name and counts. If recovery fails, leave the server on the original database. A failed restore can leave a new database behind. Investigate and retry with another unused name. Never switch to a failed restore.
 
-5. To switch, stop the server with `docker compose stop server`. Record the previous `RAILRUNTIME_DB` setting, then set `RAILRUNTIME_DB=railroad_recovered` in `.env` and run `docker compose up -d` for both services. Sign in again and inspect the roster, photos, layout, balances and open orders. The restored clock starts paused even when offline progression is enabled. Verify actual equipment positions before resuming.
+5. To switch, stop the server with `docker compose stop server`. Record the previous `RAILRUNTIME_DB` setting, then set `RAILRUNTIME_DB=railroad_recovered` in `.env` and run `docker compose up -d` for both services. Sign in again and inspect the roster, photos, layout, balances and open orders. Every restored clock starts paused even when offline progression is enabled. Verify actual equipment positions before resuming.
 
-6. To roll back, stop the server, restore the previous setting (unset defaults to `railruntime`) and run `docker compose up -d`. Edits on the two copies stay separate. Pause the original clock before switching to avoid offline progression on rollback.
+6. To roll back, stop the server, restore the previous setting (unset defaults to `railruntime`) and run `docker compose up -d`. Edits on the two copies stay separate. Pause the original clocks before switching to avoid offline progression on rollback.
 
 For native operation install the PostgreSQL 19 client tools, set libpq variables such as `PGHOST`, `PGUSER` and `PGDATABASE` and use `scripts/railroad --native backup DIRECTORY` or `scripts/railroad --native restore DIRECTORY NEW_DATABASE`. The script does not read `DATABASE_URL`. Stop the server and update both its `DATABASE_URL` and your shell's `PGDATABASE` when switching. Use lowercase database names beginning with a letter, followed by letters, digits or underscores, up to 63 characters.

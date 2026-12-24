@@ -1,3 +1,14 @@
+import { FreightBrief, type FreightRun } from "./freight";
+import { EngineStatus, type FleetStatus } from "./fleetFrame";
+import { DrivingLibrary } from "./drivingTemplates";
+import {
+  PerformanceFields,
+  PerformancePicker,
+  PerformanceSummary,
+  type Performance,
+} from "./performancePresets";
+import { ProfileEditor, type FunctionSetting } from "./functionProfile";
+import { DecoderCab } from "./decoderCab";
 import { useCabRoute } from "./cabRoute";
 import { CabMode } from "./cabMode";
 import { useState, useEffect, useCallback } from "react";
@@ -31,13 +42,7 @@ const slots = [
   ["accessory1", "Accessory 1", ToggleLeft],
   ["accessory2", "Accessory 2", ToggleLeft],
 ] as const;
-type FunctionSetting = { label: string; enabled: boolean; pulse: boolean };
-type Performance = {
-  maximum: number;
-  acceleration: number;
-  braking: number;
-  momentum: boolean;
-};
+
 type Choice = { id: string; name: string };
 export type ThrottleState = {
   blocked?: string;
@@ -47,10 +52,12 @@ export type ThrottleState = {
     trim: number;
     reverse: boolean;
     speed: number;
+    speedGoal: number;
     target: number;
   }[];
   performance: Performance;
   frame: number;
+  speedGoal: number;
   target: number;
   revision: number;
   owner: string;
@@ -68,10 +75,16 @@ export type ThrottleState = {
 };
 
 export function Throttle({
+  run,
+  returnToFreight,
+  fleet,
   equipment,
   layout,
   viewer,
 }: {
+  run?: FreightRun;
+  returnToFreight: () => void;
+  fleet: FleetStatus;
   equipment: Equipment[];
   layout?: Layout;
   viewer: boolean;
@@ -92,15 +105,73 @@ export function Throttle({
       .map((t) => ({ id: "consist:" + t.id, name: "Consist · " + t.name })),
   ];
 
-  const [choice, select] = useState(engines[0]?.id ?? "");
+  const [decoder, setDecoder] = useState(false);
+  const [headers] = useState(() => ({
+    "X-RailRuntime-Controller": Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      (n) => n.toString(16).padStart(2, "0"),
+    ).join(""),
+  }));
+  const [choice, select] = useState(
+    run ? "consist:" + run.consistId : (engines[0]?.id ?? ""),
+  );
   const engine = choice ? engines.find((e) => e.id === choice) : engines[0];
+  const benchIDs = engine?.id.startsWith("consist:")
+    ? (layout?.consists.find((t) => "consist:" + t.id === engine.id)?.members ??
+      [])
+    : engine
+      ? [engine.id]
+      : [];
   return (
     <>
       <PageHeading
         title="Throttle"
         description="Simulation only. No commands reach hardware or change recorded positions."
       />
-      {!engine && engines.length > 0 ? (
+      {!viewer && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          <Button
+            aria-pressed={!decoder}
+            variant={!decoder ? "primary" : "secondary"}
+            onClick={() => setDecoder(false)}
+          >
+            Layout simulator
+          </Button>
+          <Button
+            aria-pressed={decoder}
+            variant={decoder ? "primary" : "secondary"}
+            onClick={() => setDecoder(true)}
+          >
+            Decoder bench
+          </Button>
+        </div>
+      )}
+      {fleet.failed && (
+        <p role="status">
+          Cross-check unavailable. Verify each simulator separately.
+        </p>
+      )}
+      {!decoder &&
+        benchIDs
+          .filter((id) => locomotives.has(id))
+          .map((id) => (
+            <div key={id} className="mb-2">
+              {benchIDs.length > 1 && !viewer && (
+                <strong className="text-sm">
+                  {label(locomotives.get(id)!)}
+                </strong>
+              )}
+              <EngineStatus id={id} fleet={fleet} source="bench" />
+            </div>
+          ))}
+      {decoder && !viewer ? (
+        <DecoderCab
+          consists={layout?.consists ?? []}
+          fleet={fleet}
+          equipment={equipment}
+          headers={headers}
+        />
+      ) : !engine && engines.length > 0 ? (
         <section>
           <p>The selected locomotive or consist is no longer available.</p>
           <Button onClick={() => select(engines[0].id)}>
@@ -109,6 +180,10 @@ export function Throttle({
         </section>
       ) : engine ? (
         <Cab
+          run={
+            run && engine.id === "consist:" + run.consistId ? run : undefined
+          }
+          returnToFreight={returnToFreight}
           key={engine.id}
           layout={layout}
           engine={engine}
@@ -129,6 +204,8 @@ export function Throttle({
 }
 
 function Cab({
+  run,
+  returnToFreight,
   layout,
   engine,
   engines,
@@ -136,6 +213,8 @@ function Cab({
   viewer,
 }: {
   layout?: Layout;
+  run?: FreightRun;
+  returnToFreight: () => void;
   engine: Choice;
   engines: Choice[];
   select: (id: string) => void;
@@ -410,7 +489,8 @@ function Cab({
             </div>
           </div>
           <div className="text-sm tabular-nums">
-            {u.reverse ? "Reverse" : "Forward"} · {u.speed}% → {u.target}%
+            {u.reverse ? "Reverse" : "Forward"} · {u.speed}% · Goal{" "}
+            {u.speedGoal}% · Demand {u.target}%
           </div>
         </div>
       ))}
@@ -430,7 +510,9 @@ function Cab({
               key={action}
               aria-pressed={state.active[i]}
               disabled={locked}
-              title={f.pulse ? "One-second pulse" : "Toggle on or off"}
+              title={
+                f.pulse ? (f.pulseMs ?? 1000) + " ms pulse" : "Toggle on or off"
+              }
               onClick={() => send(action)}
             >
               <Icon size={17} />
@@ -464,6 +546,14 @@ function Cab({
           Cab mode
         </Button>
       </div>
+      {run && layout && !expanded && (
+        <FreightBrief
+          run={run}
+          layout={layout}
+          back={returnToFreight}
+          blocked={mine || busy || waiting}
+        />
+      )}
       {expanded && state ? (
         <CabMode
           name={engine.name}
@@ -500,14 +590,14 @@ function Cab({
                       {state.speed}%
                     </output>
                     <div className="text-mist text-sm tabular-nums mt-2">
-                      Target {state.target}% · Limit {state.performance.maximum}
-                      %
+                      Demand {state.target}% · Goal {state.speedGoal}% · Limit{" "}
+                      {state.performance.maximum}%
                     </div>
                     {state.performance.momentum && (
                       <div className="text-signal text-sm">
-                        {state.target > state.speed
+                        {state.speedGoal > state.speed
                           ? "Accelerating"
-                          : state.target < state.speed
+                          : state.speedGoal < state.speed
                             ? "Braking"
                             : "Momentum on"}
                       </div>
@@ -534,20 +624,13 @@ function Cab({
           <details>
             <summary>Simulator settings</summary>
             {!state.units && (
-              <>
-                <PerformanceEditor
-                  key={JSON.stringify(state.performance)}
-                  value={state.performance}
-                  disabled={!!locked || !stopped}
-                  save={(performance) => send("configure", { performance })}
-                />
-                <ProfileEditor
-                  key={JSON.stringify(state.profile)}
-                  profile={state.profile}
-                  disabled={!!locked || !stopped}
-                  save={(profile) => send("configure", { profile })}
-                />
-              </>
+              <DrivingEditor
+                key={engine.id}
+                value={state.performance}
+                profile={state.profile}
+                disabled={!!locked || !stopped}
+                save={(fields) => send("configure", fields)}
+              />
             )}
             <Button disabled={busy} onClick={() => send("disconnect")}>
               Simulate link loss
@@ -559,104 +642,80 @@ function Cab({
   );
 }
 
-function ProfileEditor({
+function DrivingEditor({
+  value,
   profile,
   disabled,
   save,
 }: {
+  value: Performance;
   profile: FunctionSetting[];
   disabled: boolean;
-  save: (p: FunctionSetting[]) => Promise<boolean>;
+  save: (patch: {
+    performance?: Performance;
+    profile?: FunctionSetting[];
+  }) => Promise<boolean>;
 }) {
-  const [draft, edit] = useState(profile);
-  const [failed, fail] = useState(false);
-  function update(index: number, changes: Partial<FunctionSetting>) {
-    fail(false);
-    edit(
-      draft.map((item, i) => (i === index ? { ...item, ...changes } : item)),
-    );
-  }
-  const dirty = JSON.stringify(draft) !== JSON.stringify(profile);
+  const [performanceDraft, change] = useState<Performance>();
+  const [functionDraft, edit] = useState<FunctionSetting[]>();
+  const performance = performanceDraft ?? value;
+  const slots = functionDraft ?? profile;
+  const dirty =
+    JSON.stringify([performance, slots]) !== JSON.stringify([value, profile]);
   return (
-    <form
-      className="my-4"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!disabled && dirty) fail(!(await save(draft)));
-      }}
-    >
-      <h3>Function profile</h3>
-      <p className="text-sm">
-        Choose the buttons for this locomotive. Toggle stays on until switched
-        off. Pulse runs for one second. Saving turns all functions off.
-      </p>
-      {draft.map((f, i) => {
-        const name = slots[i][1];
-        return (
-          <div key={name} className="functionRow">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={f.enabled}
-                onChange={(e) => update(i, { enabled: e.target.checked })}
-              />
-              {name}
-            </label>
-            <input
-              aria-label={name + " name"}
-              value={f.label}
-              maxLength={24}
-              required
-              onChange={(e) => update(i, { label: e.target.value })}
-            />
-            <select
-              aria-label={name + " mode"}
-              value={f.pulse ? "pulse" : "toggle"}
-              onChange={(e) => update(i, { pulse: e.target.value === "pulse" })}
-            >
-              <option value="toggle">Toggle</option>
-              <option value="pulse">Pulse</option>
-            </select>
-          </div>
-        );
-      })}
-      <div className="flex flex-wrap items-center gap-2 mt-4">
-        <Button type="submit" variant="primary" disabled={!dirty || disabled}>
-          Save profile
-        </Button>
-        <Button
-          disabled={!dirty}
-          onClick={() => {
-            edit(profile);
-            fail(false);
-          }}
-        >
-          Discard edits
-        </Button>
-        <span role="status" className="text-sm">
-          {failed
-            ? "Save failed. Check the message above."
-            : dirty
-              ? disabled
-                ? "Stop and clear any emergency before saving."
-                : "Unsaved changes"
-              : "Current profile"}
-        </span>
-      </div>
-    </form>
+    <>
+      <DrivingLibrary
+        draft={{ performance, profile: slots }}
+        dirty={dirty}
+        disabled={disabled}
+        copy={(p, f) => {
+          change(p);
+          if (f) edit(f);
+        }}
+        apply={async () => {
+          if (!(await save({ performance, profile: slots }))) return false;
+          change(undefined);
+          edit(undefined);
+          return true;
+        }}
+      />
+      <PerformanceEditor
+        value={value}
+        draft={performance}
+        set={change}
+        disabled={disabled}
+        save={async (p) => {
+          if (!(await save({ performance: p }))) return false;
+          change(undefined);
+          return true;
+        }}
+      />
+      <ProfileEditor
+        profile={profile}
+        controlled={[slots, edit]}
+        disabled={disabled}
+        save={async (f) => {
+          if (!(await save({ profile: f }))) return false;
+          edit(undefined);
+          return true;
+        }}
+      />
+    </>
   );
 }
-
 function PerformanceEditor({
+  draft,
+  set,
   value,
   disabled,
   save,
 }: {
   value: Performance;
+  draft: Performance;
+  set: (p: Performance) => void;
   disabled: boolean;
   save: (p: Performance) => Promise<boolean>;
 }) {
-  const [draft, set] = useState(value);
   const dirty = JSON.stringify(value) !== JSON.stringify(draft);
   const valid = [draft.maximum, draft.acceleration, draft.braking].every(
     (n) => Number.isInteger(n) && n >= 1 && n <= 100,
@@ -670,47 +729,17 @@ function PerformanceEditor({
       }}
     >
       <h3>Performance</h3>
-      <label className="momentumSwitch">
-        <input
-          type="checkbox"
-          checked={draft.momentum}
-          onChange={(e) => set({ ...draft, momentum: e.target.checked })}
-        />
-        Simulate momentum
-      </label>
-      <div className="grid gap-3 sm:grid-cols-3 my-4">
-        {(
-          [
-            ["maximum", "Speed limit (%)"],
-            ["acceleration", "Acceleration (%/s)"],
-            ["braking", "Braking (%/s)"],
-          ] as const
-        ).map(([key, title]) => (
-          <label key={key}>
-            {title}
-            <input
-              type="number"
-              required
-              min={1}
-              max={100}
-              step={1}
-              value={Number.isNaN(draft[key]) ? "" : draft[key]}
-              onChange={(e) => set({ ...draft, [key]: e.target.valueAsNumber })}
-            />
-          </label>
-        ))}
-      </div>
+      <PerformancePicker draft={draft} change={set} />
+      <PerformanceFields draft={draft} set={set} />
       <p className="text-sm">
         {!valid ? (
           "Use whole numbers from 1 to 100."
-        ) : draft.momentum ? (
-          <>
-            From rest to {draft.maximum}% in{" "}
-            {(draft.maximum / draft.acceleration).toFixed(2)} s. Stop from that
-            speed in {(draft.maximum / draft.braking).toFixed(2)} s.
-          </>
         ) : (
-          "Speed changes instantly. Enable momentum to use the acceleration and braking rates."
+          <>
+            <PerformanceSummary value={draft} />
+            {!draft.momentum &&
+              " Enable momentum to use the acceleration and braking rates."}
+          </>
         )}{" "}
         Emergency stop is always immediate. Saving switches all functions off.
       </p>

@@ -70,7 +70,10 @@
   margin: 0;
   accent-color: #1b3035;
 }
-@media (min-width: 700px) {
+.functionEditor {
+  container-type: inline-size;
+}
+@container (min-width: 490px) {
   .cab .functionRow {
     grid-template-columns: 150px minmax(0, 1fr) 110px;
   }
@@ -150,4 +153,40 @@
   min-width: 0;
   background: white;
   color: #193335;
+}
+.cab .functionRow .duration {
+  grid-column: 1/-1;
+  justify-content: flex-end;
+  font-size: 13px;
+}
+.cab .functionRow .duration input {
+  width: 80px;
+  margin: 0;
+}
+@container (min-width: 680px) {
+  .cab .functionRow {
+    grid-template-columns: 125px minmax(90px, 1fr) 105px 110px 160px;
+  }
+  .cab .functionRow .duration {
+    grid-column: auto;
+  }
+}
+.cab .lightingSettings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 0;
+}
+.cab .lightingSettings label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.cab .lightingSettings input {
+  width: 105px;
+  margin: 0;
+}
+.cab .lightingSettings select {
+  width: auto;
+  margin: 0;
 }

@@ -93,7 +93,7 @@ func (s Store) SaveIndustry(ctx context.Context, id string, i Industry) (Industr
 		return i, Invalid("Provide both lists and select at least one commodity.")
 	}
 	err := activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT singleton FROM simulation FOR UPDATE"); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT economy_id FROM simulation ORDER BY economy_id FOR UPDATE"); err != nil {
 			return err
 		}
 		var location string
@@ -105,6 +105,15 @@ func (s Store) SaveIndustry(ctx context.Context, id string, i Industry) (Industr
 				return err
 			}
 		} else {
+			var crossed bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM industry_economy m JOIN inventory v USING(industry_id)
+ JOIN location l ON l.id::text=$2 JOIN track_layout t ON t.id=l.layout_id
+ WHERE m.industry_id::text=$1 AND m.economy_id IS DISTINCT FROM t.economy_id)`, id, location).Scan(&crossed); err != nil {
+				return err
+			}
+			if crossed {
+				return Conflict("Remove configured stock before moving this industry between economies.")
+			}
 			var blocked bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM industry i JOIN freight f ON i.id IN (f.supplier,f.customer) WHERE i.id::text=$1 AND i.location_id::text<>$2)`, id, location).Scan(&blocked); err != nil {
 				return err

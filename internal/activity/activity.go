@@ -23,10 +23,15 @@ func Actor(ctx context.Context) string {
 	return name
 }
 
+func SetActor(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, "SELECT set_config('railruntime.actor',$1,true)", Actor(ctx))
+	return err
+}
+
 // SET LOCAL semantics prevent a pooled connection carrying a username to its next user.
 func Write(ctx context.Context, db *pgxpool.Pool, f func(pgx.Tx) error) error {
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT set_config('railruntime.actor',$1,true)", Actor(ctx)); err != nil {
+		if err := SetActor(ctx, tx); err != nil {
 			return err
 		}
 		return f(tx)

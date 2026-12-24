@@ -5,6 +5,7 @@ import (
 
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"github.com/railruntime/server/internal/roster"
 	"net/http"
 	"strings"
@@ -16,7 +17,8 @@ const sessionCookie = "rr_session"
 
 // The environment password is reserved for the built-in administrator. Sessions are process-local and expire on restart.
 func New(s roster.Store, assets http.Handler, password string) *Server {
-	server := &Server{clients: make(map[chan string]bool)}
+	server := &Server{history: make(chan historyEvent, 256), clients: make(map[chan string]bool)}
+	server.simulator.Record = func(ids []string, actor, message string) { server.enqueueHistory(ids, "Layout", actor, message) }
 	if len(password) < 16 {
 		panic("operator password must contain at least 16 bytes")
 	}
@@ -73,6 +75,12 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			send(w, 200, "Signed in")
 			return
 		}
+		// Handheld refresh is read-only and never creates a browser session.
+		if r.URL.Path == "/api/handheld-fleet" && r.Method == http.MethodGet && server.HandheldKey != "" &&
+			subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+server.HandheldKey)) == 1 {
+			handheldFleet(s, w, r)
+			return
+		}
 		c, err := r.Cookie(sessionCookie)
 		if err != nil {
 			send(w, 401, "Sign in required.")
@@ -101,6 +109,14 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			return
 		}
 		r = r.WithContext(activity.WithActor(r.Context(), login.identity.Username))
+		if r.URL.Path == "/api/bench" || r.URL.Path == "/api/devices" {
+			if login.identity.Role != "admin" {
+				send(w, 403, "Administrator required.")
+				return
+			}
+			server.benchRequest(s, w, r)
+			return
+		}
 		if r.URL.Path == "/api/activity" {
 			if login.identity.Role != "admin" {
 				send(w, 403, "Administrator required.")
@@ -130,12 +146,48 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			return
 		}
 		if r.Method != "GET" && r.Method != "HEAD" && login.identity.Role != "admin" {
-			if login.identity.Role != "operator" || r.URL.Path == "/api/railroad" {
+			if login.identity.Role != "operator" || r.URL.Path == "/api/railroad" || strings.HasPrefix(r.URL.Path, "/api/economies") || strings.HasPrefix(r.URL.Path, "/api/sites") || strings.HasPrefix(r.URL.Path, "/api/layouts") {
 				send(w, 403, "Permission denied.")
 				return
 			}
 		}
 
+		if r.URL.Path == "/api/preset-import" || r.URL.Path == "/api/preset-import/preview" {
+			if login.identity.Role != "admin" && login.identity.Role != "operator" {
+				send(w, 403, "Operator required.")
+				return
+			}
+			importPresets(s, w, r, r.URL.Path == "/api/preset-import/preview")
+			return
+		}
+		if r.URL.Path == "/api/decoder-consists" || r.URL.Path == "/api/locomotives/history" || r.URL.Path == "/api/locomotives/live" || r.URL.Path == "/api/decoder-cabs" || r.URL.Path == "/api/function-templates" || r.URL.Path == "/api/driving-templates" {
+			if login.identity.Role != "admin" && login.identity.Role != "operator" {
+				send(w, 403, "Operator required.")
+				return
+			}
+			if r.URL.Path == "/api/decoder-consists" {
+				server.groupRequest(s, w, r, c.Value)
+				return
+			}
+			if r.URL.Path == "/api/locomotives/history" {
+				listHistory(s, w, r)
+				return
+			}
+			if r.URL.Path == "/api/locomotives/live" {
+				server.liveLocomotives(s, w, r)
+				return
+			}
+			if r.URL.Path == "/api/driving-templates" {
+				drivingTemplates(s, w, r)
+				return
+			}
+			if r.URL.Path == "/api/function-templates" {
+				functionTemplates(s, w, r)
+				return
+			}
+			server.decoderRequest(s, w, r, c.Value)
+			return
+		}
 		if r.URL.Path == "/api/throttle/live" {
 			if r.Method != "GET" {
 				w.Header().Set("Allow", "GET")

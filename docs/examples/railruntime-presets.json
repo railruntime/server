@@ -1,0 +1,123 @@
+{
+  "format": "railruntime.presets",
+  "version": 1,
+  "presets": [
+    {
+      "name": "Mill yard switcher",
+      "performance": {
+        "maximum": 35,
+        "acceleration": 7,
+        "braking": 14,
+        "momentum": true
+      },
+      "profile": [
+        {
+          "behavior": "forward",
+          "label": "Headlight",
+          "enabled": true,
+          "pulse": false
+        },
+        {
+          "label": "Bell",
+          "enabled": true,
+          "pulse": false
+        },
+        {
+          "label": "Horn",
+          "enabled": true,
+          "pulse": true,
+          "pulseMs": 1000
+        },
+        {
+          "brightness": 50,
+          "label": "Cab light",
+          "enabled": true,
+          "pulse": false
+        },
+        {
+          "behavior": "alternate",
+          "intervalMs": 500,
+          "partner": 8,
+          "label": "Ditch lights",
+          "enabled": true,
+          "pulse": false
+        },
+        {
+          "label": "Engine sound",
+          "enabled": true,
+          "pulse": false
+        },
+        {
+          "behavior": "reverse",
+          "label": "Rear light",
+          "enabled": true,
+          "pulse": false
+        },
+        {
+          "label": "Accessory 2",
+          "enabled": false,
+          "pulse": false
+        }
+      ]
+    },
+    {
+      "name": "Steam excursion",
+      "profile": [
+        {
+          "behavior": "forward",
+          "label": "Headlight",
+          "enabled": true,
+          "pulse": false
+        },
+        {
+          "label": "Bell",
+          "enabled": true,
+          "pulse": false
+        },
+        {
+          "label": "Whistle",
+          "enabled": true,
+          "pulse": true,
+          "pulseMs": 1000
+        },
+        {
+          "brightness": 50,
+          "label": "Cab light",
+          "enabled": true,
+          "pulse": false
+        },
+        {
+          "label": "Smoke",
+          "enabled": true,
+          "pulse": false
+        },
+        {
+          "label": "Chuff",
+          "enabled": true,
+          "pulse": false
+        },
+        {
+          "behavior": "reverse",
+          "label": "Rear light",
+          "enabled": true,
+          "pulse": false
+        },
+        {
+          "label": "Blowdown",
+          "enabled": true,
+          "pulse": true,
+          "pulseMs": 1500
+        }
+      ]
+    },
+    {
+      "name": "Local passenger",
+      "performance": {
+        "maximum": 100,
+        "acceleration": 10,
+        "braking": 15,
+        "momentum": true
+      }
+    }
+  ]
+}

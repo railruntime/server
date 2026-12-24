@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   RadioTower,
+  Cpu,
   Radio,
   Gauge,
   History,
@@ -13,6 +14,7 @@ import {
   LogOut,
   Menu,
   ClipboardList,
+  Library,
   Settings2,
   TrainFront,
   Waypoints,
@@ -37,6 +39,7 @@ const groups = [
     title: "Railroad",
     items: [
       ["Roster", ClipboardList],
+      ["Preset library", Library],
       ["Track layout", Waypoints],
       ["Industries", Factory],
       ["Economy", Clock3],
@@ -45,6 +48,7 @@ const groups = [
   {
     title: "System",
     items: [
+      ["Devices", Cpu],
       ["Activity", History],
       ["Settings", Settings2],
     ],
@@ -84,7 +88,10 @@ export function canVisit(role: Identity["role"], page: Page) {
       page === "Sessions" ||
       page === "Movements"
     );
-  return role === "admin" || (page !== "Settings" && page !== "Activity");
+  return (
+    role === "admin" ||
+    (page !== "Settings" && page !== "Activity" && page !== "Devices")
+  );
 }
 type Props = {
   identity: Identity;

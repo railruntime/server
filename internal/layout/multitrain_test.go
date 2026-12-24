@@ -52,6 +52,9 @@ func TestParallelTrains(t *testing.T) {
 			}
 			apply(nil, cmd("North", "start", a))
 			if a != nil {
+				if !sim.UsesCab(a.ID, nil) || !sim.UsesCab(b.ID, a.Units) || sim.UsesCab(b.ID, b.Units) {
+					t.Fatal("cross-layout cab ownership")
+				}
 				overlap := *b
 				overlap.Units = []string{"77", "99"}
 				for _, dup := range []*CabBinding{a, &overlap} {

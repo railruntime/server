@@ -102,7 +102,7 @@ func TestFunctions(t *testing.T) {
 	apply(Command{Action: "take"}, true)
 	apply(Command{Action: "smoke"}, false)
 	p := DefaultProfile()
-	p[4] = Function{"Bell", true, true}
+	p[4] = Function{Label: "Bell", Enabled: true, Pulse: true}
 	saves := 0
 	config := Command{Action: "configure", Profile: p, Save: func(Profile, Performance) error { saves++; return nil }}
 	apply(config, false)
@@ -121,5 +121,91 @@ func TestFunctions(t *testing.T) {
 	sim.cabs["a"].until[4] = time.Now()
 	if !sim.Tick() || sim.cabs["a"].Active[4] || !sim.cabs["a"].Active[1] {
 		t.Fatal("independent pulse")
+	}
+}
+
+func TestOutputEffects(t *testing.T) {
+	p := DefaultProfile()
+	for _, f := range []Function{{Behavior: "invalid"}, {Brightness: 101}, {IntervalMs: 99}, {IntervalMs: 5001}, {Behavior: "alternate", Partner: 1}, {Behavior: "alternate", Partner: 2}, {Behavior: "alternate"}, {Behavior: "flash", Partner: 8}} {
+		f.Enabled = true
+		f.Label = "Lamp"
+		p[0] = f
+		if p.Validate() == nil {
+			t.Fatalf("accepted %+v", f)
+		}
+	}
+	p[0] = Function{Label: "Lamp", Enabled: true, Behavior: "alternate", Partner: 8, Brightness: 75, IntervalMs: 250}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	p[7].Enabled = true
+	if p.Validate() == nil {
+		t.Fatal("shared alternating channel")
+	}
+}
+
+func TestOutputMapping(t *testing.T) {
+	p := DefaultProfile()
+	if p[0].Channel(0) != 1 || p[7].Channel(7) != 8 {
+		t.Fatal("legacy routing")
+	}
+	for _, bad := range []int{-1, 2, 9} {
+		p[0].Output = bad
+		if p.Validate() == nil {
+			t.Fatalf("accepted channel %d", bad)
+		}
+	}
+	p[0].Output = 8
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	p[7].Enabled = true
+	if p.Validate() == nil {
+		t.Fatal("re-enabled duplicate channel")
+	}
+	p[7].Output = 1
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConfigurablePulse(t *testing.T) {
+	p := DefaultProfile()
+	p[2].PulseMs = 0
+	if p.Validate() != nil || p[2].PulseMs != 1000 {
+		t.Fatal("legacy pulse should default to one second")
+	}
+	for _, ms := range []int{-1, 99, 5001} {
+		p[2].PulseMs = ms
+		if p.Validate() == nil {
+			t.Fatal("invalid pulse accepted", ms)
+		}
+	}
+	p[2].PulseMs = 2200
+	p[1].Enabled = false
+	c := cab{State: State{Profile: p}}
+	now := time.Now()
+	if c.trigger("whistle", now) != nil || !c.until[2].Equal(now.Add(2200*time.Millisecond)) {
+		t.Fatal("pulse timing")
+	}
+	if c.trigger("bell", now) == nil {
+		t.Fatal("disabled slot accepted")
+	}
+}
+
+func TestIdleProfileSave(t *testing.T) {
+	var sim Simulator
+	p := DefaultProfile()
+	p[0].Label = "Ditch lights"
+	save := func(Profile, Performance) error { return nil }
+	if err := sim.SaveIdleSettings("loco", Settings{}, Settings{Profile: p}, save); err != nil {
+		t.Fatal(err)
+	}
+	if sim.cabs["loco"].Profile[0].Label != "Ditch lights" {
+		t.Fatal("cached profile stale")
+	}
+	sim.cabs["loco"].saving = true
+	if sim.SaveIdleSettings("loco", Settings{}, Settings{Profile: p}, save) == nil {
+		t.Fatal("simultaneous edits")
 	}
 }

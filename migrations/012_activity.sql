@@ -39,6 +39,8 @@ BEGIN
         verb := 'Moved';
         item := concat_ws(' · ',nullif(NEW.consist_name,''),NEW.label,NEW.origin || ' → ' || NEW.destination);
     WHEN 'freight' THEN
+        -- A separate transfer event records a load handed off at a terminal.
+        IF target.car_id IS NULL THEN RETURN NULL; END IF;
         verb := CASE WHEN TG_OP='INSERT' THEN 'Assigned'
             WHEN TG_OP='DELETE' AND OLD.stage='unloading' THEN 'Delivered'
             WHEN TG_OP='DELETE' THEN 'Cancelled'

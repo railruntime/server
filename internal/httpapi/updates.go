@@ -5,9 +5,11 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/railruntime/server/internal/bench"
 	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/throttle"
 )
@@ -16,8 +18,14 @@ import (
 // A slow browser can have at most one pending message. A broader refresh
 // covers every change when two different topics arrive before the next read.
 type Server struct {
-	detectors layout.Detectors
-	simulator throttle.Simulator
+	groups       sync.Map // saved consist ID -> *decoderGroup
+	historyDrops atomic.Uint64
+	history      chan historyEvent
+	HandheldKey  string
+	Devices      bench.Fleet
+	detectors    sync.Map // layout ID -> *layout.Detectors
+	placement    sync.Mutex
+	simulator    throttle.Simulator
 	http.Handler
 	mu      sync.Mutex
 	clients map[chan string]bool
@@ -50,7 +58,14 @@ func (s *Server) RunTestTrain(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
-			if s.detectors.TickTrain(now) {
+			changed := false
+			s.detectors.Range(func(_, v any) bool {
+				if v.(*layout.Detectors).TickTrain(now) {
+					changed = true
+				}
+				return true
+			})
+			if changed {
 				s.publish("detection")
 			}
 		}

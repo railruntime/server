@@ -10,10 +10,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"regexp"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/railruntime/server/internal/bench"
 	"github.com/railruntime/server/internal/economy"
 	"github.com/railruntime/server/internal/httpapi"
 	"github.com/railruntime/server/internal/roster"
@@ -46,12 +48,25 @@ func run() error {
 		return err
 	}
 	sim := economy.Store{DB: db}
-	if err = sim.Tick(ctx, economy.Change{Action: "startup"}); err != nil {
+	if err = sim.AdvanceDue(ctx,true,nil); err != nil {
 		return err
 	}
 	worker, cancelWorker := context.WithCancel(ctx)
 	defer cancelWorker()
 	app := httpapi.New(roster.Store{DB: db}, web.Assets(), password)
+	app.HandheldKey = os.Getenv("RAILRUNTIME_HANDHELD_KEY")
+	if app.HandheldKey != "" && !regexp.MustCompile("^[0-9a-f]{64}$").MatchString(app.HandheldKey) {
+		return errors.New("RAILRUNTIME_HANDHELD_KEY must contain 64 lowercase hex characters")
+	}
+	app.Devices, err = bench.Configure(os.Getenv("RAILRUNTIME_BENCHES"), os.Getenv("RAILRUNTIME_BENCH_KEY"), os.Getenv("RAILRUNTIME_BENCH_PORT"))
+	if err != nil {
+		return err
+	}
+	for _, device := range app.Devices {
+		go device.Monitor.Run(worker, db)
+	}
+	stopHistory := app.StartHistory(db)
+	defer stopHistory()
 	go app.RunThrottle(worker)
 	go app.RunTestTrain(worker)
 	go sim.Run(worker, app.SimulationChanged)

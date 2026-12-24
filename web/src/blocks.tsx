@@ -3,7 +3,7 @@ import type { TrainState } from "./testTrain";
 import { useEffect, useRef, useState } from "react";
 import type { Drawing, Segment, Turnout } from "./geometry";
 import { useChanges } from "./live";
-import { request } from "./request";
+import { useNetworkRequest } from "./network";
 import { Button } from "./ui";
 import "./blocks.css";
 
@@ -46,6 +46,7 @@ export const colors = {
 export type Layer = { name?: string; readings: Map<string, Indication> };
 
 export function useDetection(revision?: number) {
+  const request = useNetworkRequest();
   const [data, set] = useState<Detection>();
   const [failed, fail] = useState(false);
   const [busy, wait] = useState(false);

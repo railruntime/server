@@ -10,6 +10,354 @@ info:
 security:
   - operator: []
 paths:
+  /api/performance-presets:
+    get:
+      summary: List built-in layout simulator performance presets
+      responses:
+        '200':
+          description: Presets in display order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, performance]
+                  properties:
+                    id: {type: string, enum: [default, steam, switcher, diesel, passenger]}
+                    name: {type: string}
+                    performance: {$ref: '#/components/schemas/ThrottlePerformance'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/preset-import/preview:
+    post:
+      summary: Validate and normalize presets without saving
+      description: Requires operator or administrator access. Maximum body size is 2 MiB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PresetFile'}
+      responses:
+        '200':
+          description: Presets in request order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/PortablePreset'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/preset-import:
+    post:
+      summary: Create shared presets in one transaction
+      description: Requires operator or administrator access. Maximum body size is 2 MiB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PresetFile'}
+      responses:
+        '201':
+          description: Presets in request order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ImportedPreset'}
+        '409': {description: Reserved or duplicate name. No entries saved.}
+        default: {$ref: '#/components/responses/Error'}
+  /api/function-templates:
+    get:
+      summary: List built-in presets and shared function templates for operators and administrators
+      responses:
+        '200':
+          description: Read-only presets followed by named snapshots
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/FunctionTemplate'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Save a shared snapshot without changing a locomotive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FunctionTemplate'}
+      responses:
+        '201':
+          description: Saved template with identity and revision
+        '409': {description: Reserved or duplicate name or a stale template revision}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      summary: Replace or rename a shared snapshot at its current revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/FunctionTemplate'}
+                - {type: object, required: [id, revision]}
+      responses:
+        '200':
+          description: Saved template with identity and revision
+        '409': {description: Reserved or duplicate name or a stale template revision}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      summary: Remove a snapshot without changing existing locomotive copies
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, revision]
+              properties:
+                id: {type: string, format: uuid}
+                revision: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Template removed
+        '409': {description: Reserved or duplicate name or a stale template revision}
+        default: {$ref: '#/components/responses/Error'}
+  /api/driving-templates:
+    get:
+      summary: List built-in combinations and shared driving templates for operators and administrators
+      responses:
+        '200':
+          description: Read-only combinations followed by shared snapshots. A missing profile denotes performance only.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DrivingTemplate'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Save a shared snapshot without changing a locomotive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DrivingTemplate'}
+      responses:
+        '201':
+          description: Saved template with identity and revision
+        '409': {description: Reserved or duplicate name or a stale template revision}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      summary: Replace or rename without changing template kind at the current revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/DrivingTemplate'}
+                - {type: object, required: [id, revision]}
+      responses:
+        '200':
+          description: Saved template with identity and revision
+        '409': {description: Reserved or duplicate name or a stale template revision}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      summary: Remove a snapshot without changing existing locomotive copies
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, revision]
+              properties:
+                id: {type: string, format: uuid}
+                revision: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Template removed
+        '409': {description: Reserved or duplicate name or a stale template revision}
+        default: {$ref: '#/components/responses/Error'}
+  /api/decoder-consists:
+    post:
+      summary: Coordinate a saved consist across simulated decoder benches
+      description: |
+        Operators and administrators may stop an active group with just id and action.
+        Other actions require the saved revision and all powered members in saved order.
+        Use fresh instance and control revision values from decoder-cabs.
+        Only the claiming tab may drive, keep or change a shared toggle.
+        Drive requires demand in signed tenths of a percent. Function requires slot and on.
+      parameters:
+        - in: header
+          name: X-RailRuntime-Controller
+          required: true
+          schema: {type: string, minLength: 16, maxLength: 64}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, action]
+              properties:
+                id: {type: string, format: uuid}
+                action: {type: string, enum: [claim, drive, keep, function, stop]}
+                revision: {type: integer}
+                demand: {type: integer, minimum: -1000, maximum: 1000}
+                slot: {type: integer, minimum: 0, maximum: 7}
+                'on': {type: boolean}
+                members:
+                  type: array
+                  minItems: 2
+                  maxItems: 4
+                  items:
+                    type: object
+                    required: [equipmentId, instance, revision]
+                    properties:
+                      equipmentId: {type: string, format: uuid}
+                      instance: {type: string}
+                      revision: {type: integer}
+      responses:
+        '200':
+          description: Confirmed by all units
+        '202':
+          description: Stop forwarded. Verify every unit locally.
+        '400':
+          description: Invalid request or controller ID
+        '403':
+          description: Operator required
+        '409':
+          description: Rejected or unconfirmed. Partial delivery is possible. Check every bench.
+  /api/decoder-cabs:
+    parameters:
+      - in: header
+        name: X-RailRuntime-Controller
+        required: true
+        schema: {type: string, minLength: 16, maxLength: 64}
+    get:
+      summary: List bound simulators for operators and administrators
+      responses:
+        '200':
+          description: Array of device, equipmentId, name, instance, mine, trip, nullable control and sample. Grouped units report groupId, groupMine and nonzero groupTarget in signed tenths of a percent. A member stop requests a group stop. A null control disables commands. outOfService or control.recovery limits actions to stop. controller, ownerLabel, requestedBy and reservedFor are display labels. mine, requested and invited are relative to the current tab. When control.handheldRevoked is true the host blocks simulated handheld access and transfers while preserving stop requests. control.peerControl advertises targeted transfers with decoderId, handheldId and gatewayId. The optional sample.functions integer reports the eight output bits. The saved profileId and control.profileId match when the decoder confirms installation of the profile, performance and optional calibration. control.motionProfile indicates support. control.speed is signed simulated speed in tenths of a percent.
+        '403':
+          description: Operator required
+    put:
+      summary: Save the bound locomotive profile when stopped and eligible
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device, equipmentId, instance, revision, profileId, profile]
+              properties:
+                device: {type: string}
+                equipmentId: {type: string}
+                instance: {type: string}
+                revision: {type: integer}
+                profileId: {type: string}
+                profile: {$ref: '#/components/schemas/FunctionProfile'}
+      responses:
+        '200':
+          description: Saved in PostgreSQL. Poll for confirmation of installation.
+        '400':
+          description: Invalid function settings
+        '403':
+          description: Operator required
+        '409':
+          description: Profile changed, decoder not stopped or control unavailable
+    post:
+      summary: Forward a host-only decoder command
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device, equipmentId, instance, revision, action]
+              properties:
+                device: {type: string}
+                equipmentId: {type: string}
+                instance: {type: string}
+                revision: {type: integer}
+                action: {type: string, enum: [claim, drive, function, keep, handoff, request, cancel, approve, decline, stop]}
+                demand: {type: integer, minimum: -1000, maximum: 1000, description: Required for drive}
+                slot: {type: integer, minimum: 0, maximum: 7, description: Required for function}
+                'on': {type: boolean, description: Absolute state required for function}
+      responses:
+        '202':
+          description: Forwarded only. Read signed observations to confirm the outcome.
+        '403':
+          description: Operator required
+        '409':
+          description: Authority or binding changed, simulator unavailable or command unconfirmed
+  /api/devices:
+    get:
+      summary: List configured simulated devices (admin only)
+      responses:
+        '200':
+          description: Array in configuration order. Each entry includes name, configuredName, nullable pairedAt timestamp, port, device fingerprint, online status, nullable reading, equipmentId and up to 20 recent events. Empty array when disabled.
+        '403':
+          description: Administrator required
+    put:
+      summary: Pair or unpair a simulator, or change its roster binding (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device]
+              oneOf:
+                - required: [paired]
+                - required: [equipmentId]
+              properties:
+                paired: {type: boolean, description: Pair an online simulator or unpair an unassigned one}
+                label: {type: string, maxLength: 48, description: Optional display name when pairing}
+                device: {type: string, description: Current bench fingerprint}
+                equipmentId: {type: string, description: Locomotive UUID or empty string to unbind}
+      responses:
+        '200':
+          description: Pairing or binding saved
+        '400':
+          description: Invalid locomotive or request
+        '403':
+          description: Administrator required
+        '409':
+          description: Device changed, unavailable, pairing conflict or locomotive already bound
+  /api/bench:
+    get:
+      summary: Inspect the first configured simulator for compatibility (admin only)
+      responses:
+        '200':
+          description: Device fingerprint, connection state, nullable live reading, bound equipment ID and recent device events. Empty device when disabled.
+        '403':
+          description: Administrator required
+    put:
+      summary: Pair or unpair a simulator, or change its roster binding (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device]
+              oneOf:
+                - required: [paired]
+                - required: [equipmentId]
+              properties:
+                paired: {type: boolean, description: Pair an online simulator or unpair an unassigned one}
+                label: {type: string, maxLength: 48, description: Optional display name when pairing}
+                device: {type: string, description: Current bench fingerprint}
+                equipmentId: {type: string, description: Locomotive UUID or empty string to unbind}
+      responses:
+        '200':
+          description: Pairing or binding saved
+        '400':
+          description: Invalid locomotive or request
+        '403':
+          description: Administrator required
+        '409':
+          description: Device changed, unavailable, pairing conflict or locomotive already bound
   /api/activity:
     get:
       summary: Read the latest saved changes (admin only)
@@ -44,6 +392,75 @@ paths:
                     subject: {type: string}
         '403': {description: Administrator required}
         default: {$ref: '#/components/responses/Error'}
+  /api/locomotives/history:
+    get:
+      summary: List up to 100 recent locomotive events in reverse chronological order
+      parameters:
+        - in: query
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Recorded events for a roster locomotive. Gateway events indicate forwarding only.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 100
+                items:
+                  type: object
+                  required: [at, source, message]
+                  properties:
+                    at: {type: string, format: date-time}
+                    source: {type: string, enum: [Layout, Gateway, Decoder, Movement, Service, Commissioning]}
+                    actor: {type: string}
+                    message: {type: string}
+        '400':
+          description: Invalid locomotive UUID
+        '403':
+          description: Operator or administrator required
+        default: {$ref: '#/components/responses/Error'}
+  /api/locomotives/live:
+    get:
+      summary: Observe independent simulator states without renewing control
+      responses:
+        '200':
+          description: Layout is the throttle live map. Decoders are keyed by bound locomotive UUID. Missing demand and speed mean unknown. Controller labels are for display only.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [layout, decoders]
+                properties:
+                  layout: {$ref: '#/components/schemas/LayoutReadings'}
+                  decoders:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required: [name, online, trip, motion, functions, outOfService, profileId, synced]
+                      properties:
+                        name: {type: string}
+                        online: {type: boolean}
+                        outOfService: {type: boolean}
+                        profileId: {type: string, description: Current roster settings fingerprint}
+                        synced: {type: boolean, description: Bench confirms the current motion profile and settings fingerprint}
+                        link: {type: string, description: Simulated radio delivery mode}
+                        controlState: {type: string, description: Last observed cab state}
+                        storageError: {type: boolean}
+                        trip: {type: boolean}
+                        owner: {type: string}
+                        requestedBy: {type: string}
+                        reservedFor: {type: string}
+                        recovery: {type: boolean}
+                        uncertain: {type: boolean}
+                        demand: {type: integer, description: Signed tenths of a percent}
+                        speed: {type: integer, description: Signed simulated tenths of a percent}
+                        motion: {type: integer, enum: [0, 1, 2], description: Unknown or stationary or moving respectively}
+                        functions: {type: array, nullable: true, items: {type: string}, description: Active labels or slot numbers. Null when unknown.}
+        '403':
+          description: Operator or administrator required
+        default: {$ref: '#/components/responses/Error'}
   /api/throttle/live:
     get:
       summary: Read the latest simulator frame without taking or renewing control
@@ -52,21 +469,11 @@ paths:
           description: Map by locomotive UUID or consist-prefixed UUID. Active groups contain member readings. Idle groups appear only for faults.
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties:
-                  type: object
-                  required: [owner, connected, emergency, speed, target, reverse]
-                  properties:
-                    owner: {type: string, description: Empty when unassigned}
-                    connected: {type: boolean}
-                    emergency: {type: boolean}
-                    speed: {type: integer, minimum: 0, maximum: 100}
-                    target: {type: integer, minimum: 0, maximum: 100}
-                    reverse: {type: boolean}
-                    units: {$ref: '#/components/schemas/Throttle/properties/units'}
+              schema: {$ref: '#/components/schemas/LayoutReadings'}
         default: {$ref: '#/components/responses/Error'}
   /api/throttle/place:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     post:
       summary: Place the requesting controller's stopped forward cab on a locked simulated route
       parameters:
@@ -362,6 +769,9 @@ paths:
               properties:
                 kind: {type: string, minLength: 1, maxLength: 48}
                 roadNumber: {type: string, minLength: 1, maxLength: 32}
+                locomotivePreset: {type: string, description: "Combined preset: use preset:default, preset:steam, preset:switcher, preset:diesel, preset:passenger or a shared UUID:revision. Cannot be combined with individual selectors."}
+                performancePreset: {type: string, description: "Layout simulator only. Use default, steam, switcher, diesel, passenger or a shared performance-only UUID:revision. Omit or use an empty string to preserve existing tuning or use instant response on creation."}
+                functionTemplate: {type: string, description: "Locomotives only. Use preset:Steam, preset:Diesel, preset:Passenger, preset:Default or the shared template UUID and revision separated by a colon. Empty or omitted uses defaults on creation and preserves functions on edit."}
                 reportingMark: {type: string, maxLength: 16}
                 manufacturer: {type: string, maxLength: 100}
                 classification: {type: string, maxLength: 80}
@@ -376,7 +786,72 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Equipment'}
-        '409': {description: Create a railroad first}
+        '409': {description: Missing railroad or stale shared template}
+        default: {$ref: '#/components/responses/Error'}
+  /api/commissioning:
+    get:
+      summary: Latest simulated commissioning result per locomotive by bench timestamp
+      responses:
+        '200':
+          description: All locomotives including out-of-service units. Failed checks take precedence over settings differences.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, model, outOfService, profileId, status, changed, failed]
+                  properties:
+                    id: {type: string, format: uuid}
+                    name: {type: string}
+                    model: {type: string}
+                    outOfService: {type: boolean}
+                    profileId: {type: string, description: Roster settings fingerprint at comparison time}
+                    nextInspection: {type: string, format: date}
+                    status: {type: string, enum: [failed, changed, untested, passed, review]}
+                    clockError: {type: boolean, description: A future-dated report was excluded}
+                    tested: {type: string, format: date-time}
+                    changed: {type: array, items: {type: string}}
+                    failed: {type: array, items: {type: string}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/equipment/{id}/commissioning:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Compare simulated bench reports with current locomotive settings
+      parameters:
+        - {name: before, in: query, description: Exclusive import ID, schema: {type: string}}
+      responses:
+        '200':
+          description: Up to ten reports in descending import order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  more: {type: boolean}
+                  records:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}
+                        importedAt: {type: string, format: date-time}
+                        importedBy: {type: string}
+                        clockError: {type: boolean}
+                        changed: {type: array, items: {type: string}}
+                        report: {$ref: '#/components/schemas/SimulatedReport'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      summary: Import an unsigned v2 standalone bench report up to 64 KiB (operator or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SimulatedReport'}
+      responses:
+        '201': {description: Report saved without changing settings or service status}
+        '409': {description: Duplicate report or unavailable locomotive}
         default: {$ref: '#/components/responses/Error'}
   /api/equipment/{id}/maintenance:
     parameters:
@@ -451,6 +926,10 @@ paths:
               properties:
                 kind: {type: string, minLength: 1, maxLength: 48}
                 roadNumber: {type: string, minLength: 1, maxLength: 32}
+                profileVersion: {type: string, description: "Required when replacing functions or performance. Echo the equipment profileVersion."}
+                locomotivePreset: {type: string, description: "Combined preset: use preset:default, preset:steam, preset:switcher, preset:diesel, preset:passenger or a shared UUID:revision. Cannot be combined with individual selectors."}
+                performancePreset: {type: string, description: "Layout simulator only. Use default, steam, switcher, diesel, passenger or a shared performance-only UUID:revision. Omit or use an empty string to preserve existing tuning or use instant response on creation."}
+                functionTemplate: {type: string, description: "Locomotives only. Use preset:Steam, preset:Diesel, preset:Passenger, preset:Default or the shared template UUID and revision separated by a colon. Empty or omitted uses defaults on creation and preserves functions on edit."}
                 reportingMark: {type: string, maxLength: 16}
                 manufacturer: {type: string, maxLength: 100}
                 classification: {type: string, maxLength: 80}
@@ -466,6 +945,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Equipment'}
         '404': {description: Unknown equipment}
+        '409': {description: "Stale profile or template, active control or unavailable bound decoder"}
         default: {$ref: '#/components/responses/Error'}
   /api/equipment/{id}/photo:
     parameters:
@@ -482,6 +962,8 @@ paths:
         '404': {description: No photo available}
         default: {$ref: '#/components/responses/Error'}
   /api/layout/train:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     put:
       summary: Operate a test train or remove a stopped cab train on the named route
       requestBody:
@@ -508,6 +990,8 @@ paths:
         '403': {description: Viewer cannot operate the test train}
         '409': {description: Stale snapshot or train or route state prevents this action}
   /api/layout/route:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     put:
       summary: Align and lock or release a simulated route as an operator or admin
       requestBody:
@@ -532,6 +1016,8 @@ paths:
         '403': {description: Viewer cannot change positions}
         '409': {description: Plan or simulation changed or interlocking prevents the request}
   /api/layout/turnout:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     put:
       summary: Set one simulated turnout as an operator or admin
       requestBody:
@@ -556,6 +1042,8 @@ paths:
         '403': {description: Viewer cannot change positions}
         '409': {description: Plan or simulation changed or interlocking prevents the request}
   /api/layout/detection:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     get:
       summary: Read simulated detection as any signed-in user
       responses:
@@ -588,6 +1076,8 @@ paths:
         '400': {description: Invalid section or reading}
         '409': {description: Plan or readings changed}
   /api/layout/trace:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     post:
       summary: Preview a directed path through an unsaved physical drawing without changing it
       requestBody:
@@ -616,6 +1106,8 @@ paths:
                   turnout: {type: string, description: Name of blocking turnout}
         default: {$ref: '#/components/responses/Error'}
   /api/layout/plan:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     get:
       summary: Read the saved physical drawing and tracing image
       responses:
@@ -640,9 +1132,77 @@ paths:
               schema: {type: integer, format: int64}
         '409': {description: Stale plan revision, invalid location reference or active route lock}
         default: {$ref: '#/components/responses/Error'}
+  /api/sites:
+    post:
+      summary: Create a site (administrator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Site'}
+      responses:
+        '201':
+          description: Saved entry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Site'}
+        '409': {description: Duplicate name, missing site or stale revision}
+        default: {$ref: '#/components/responses/Error'}
+  /api/sites/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Update a site (administrator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Site'}
+      responses:
+        '200':
+          description: Saved entry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Site'}
+        '409': {description: Duplicate name, missing site or stale revision}
+        default: {$ref: '#/components/responses/Error'}
+  /api/layouts:
+    post:
+      summary: Create a layout (administrator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TrackLayout'}
+      responses:
+        '201':
+          description: Saved entry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TrackLayout'}
+        '409': {description: Duplicate name, missing site or stale revision}
+        default: {$ref: '#/components/responses/Error'}
+  /api/layouts/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Update a layout (administrator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TrackLayout'}
+      responses:
+        '200':
+          description: Saved entry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TrackLayout'}
+        '409': {description: Duplicate name, missing site or stale revision}
+        default: {$ref: '#/components/responses/Error'}
   /api/layout:
     get:
-      summary: Read the layout and last manually recorded positions
+      summary: Read all sites, layouts and last manually recorded positions
       responses:
         '200':
           description: Success
@@ -651,6 +1211,9 @@ paths:
               schema:
                 type: object
                 required:
+                - economies
+                - sites
+                - layouts
                 - locations
                 - tracks
                 - positions
@@ -658,6 +1221,15 @@ paths:
                 - industries
                 - commodities
                 properties:
+                  economies:
+                    type: array
+                    items: {$ref: '#/components/schemas/EconomyInfo'}
+                  sites:
+                    type: array
+                    items: {$ref: '#/components/schemas/Site'}
+                  layouts:
+                    type: array
+                    items: {$ref: '#/components/schemas/TrackLayout'}
                   industries:
                     type: array
                     items: {$ref: '#/components/schemas/Industry'}
@@ -682,6 +1254,8 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /api/locations:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     post:
       summary: Create Location
       responses:
@@ -701,6 +1275,7 @@ paths:
               $ref: '#/components/schemas/Location'
   /api/locations/{id}:
     parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     - name: id
       in: path
       required: true
@@ -736,6 +1311,8 @@ paths:
         default:
           $ref: '#/components/responses/Error'
   /api/tracks:
+    parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     post:
       summary: Create Track
       responses:
@@ -755,6 +1332,7 @@ paths:
               $ref: '#/components/schemas/Track'
   /api/tracks/{id}:
     parameters:
+    - {$ref: '#/components/parameters/LayoutId'}
     - name: id
       in: path
       required: true
@@ -983,7 +1561,61 @@ paths:
       responses:
         '200': {description: Deleted}
         default: {$ref: '#/components/responses/Error'}
+  /api/economies:
+    post:
+      summary: Create a paused economy (administrator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EconomyInfo'}
+      responses:
+        '201':
+          description: Saved economy
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EconomyInfo'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/economies/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Rename an economy (administrator only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EconomyInfo'}
+      responses:
+        '200':
+          description: Saved economy
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EconomyInfo'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/layouts/{id}/economy:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string}}
+    put:
+      summary: Assign or disconnect a layout (administrator only)
+      description: Both affected clocks must be paused and affected freight completed or cancelled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [economyId, revision]
+              properties:
+                economyId: {type: string, description: Send an empty string to freeze balances and disconnect}
+                revision: {type: integer, description: Layout metadata revision}
+      responses:
+        '200': {description: Layout membership saved}
+        '409': {description: Layout revision changed}
+        default: {$ref: '#/components/responses/Error'}
   /api/economy:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
     get:
       summary: Read the simulation clock and inventory in one snapshot
       responses:
@@ -995,11 +1627,20 @@ paths:
                 type: object
                 properties:
                   clock: {$ref: '#/components/schemas/SimulationClock'}
+                  shipments:
+                    type: array
+                    items: {$ref: '#/components/schemas/Shipment'}
+                  statements:
+                    type: array
+                    description: Cumulative credits per industry for completed priced receipts
+                    items: {$ref: '#/components/schemas/IndustryStatement'}
                   stocks:
                     type: array
                     items: {$ref: '#/components/schemas/Inventory'}
         default: {$ref: '#/components/responses/Error'}
   /api/economy/clock:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
     post:
       requestBody:
         required: true
@@ -1018,7 +1659,31 @@ paths:
       responses:
         '200': {description: Updated}
         default: {$ref: '#/components/responses/Error'}
+  /api/economy/recipe:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
+    put:
+      summary: Replace the production recipe while paused
+      description: Choose configured commodity IDs with positive rates at the industry. Send two empty lists to restore independent inventory operation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, industryId, inputs, outputs]
+              properties:
+                revision: {type: integer, format: int64}
+                industryId: {type: string, format: uuid}
+                inputs: {type: array, uniqueItems: true, items: {type: string, format: uuid}}
+                outputs: {type: array, uniqueItems: true, items: {type: string, format: uuid}}
+      responses:
+        '200': {description: Recipe updated}
+        '409': {description: Clock running or revision changed}
+        default: {$ref: '#/components/responses/Error'}
   /api/economy/inventory:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
     put:
       summary: Configure or remove an inventory while paused
       requestBody:
@@ -1036,7 +1701,58 @@ paths:
       responses:
         '200': {description: Updated}
         default: {$ref: '#/components/responses/Error'}
+  /api/freight/links:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
+    post:
+      summary: Create a directional connection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TransferLink'}
+      responses:
+        '201':
+          description: Connection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TransferLink'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/freight/links/{id}:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Edit a connection without changing terminals
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {allOf: [{$ref: '#/components/schemas/TransferLink'}, {type: object, required: [revision]}]}
+      responses:
+        '200':
+          description: Connection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TransferLink'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      summary: Remove a connection after pickup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [revision], properties: {revision: {type: integer}}}
+      responses:
+        '200':
+          description: Connection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TransferLink'}
+        default: {$ref: '#/components/responses/Error'}
   /api/freight:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
     get:
       summary: Read active car assignments, capacities and recent receipts
       responses:
@@ -1051,6 +1767,9 @@ paths:
                   sessionId: {type: integer, format: int64, description: Active operating session or zero}
                   sessionName: {type: string}
                   crew: {type: array, items: {type: string}, description: Active session participants in username order}
+                  links: {type: array, items: {$ref: '#/components/schemas/TransferLink'}}
+                  trips: {type: array, description: Active transfers and last 30 pickups, items: {$ref: '#/components/schemas/TransferTrip'}}
+                  transferCost: {type: number, description: Total departure credits for the economy}
                   capacities: {type: array, items: {$ref: '#/components/schemas/CarCapacity'}}
                   orders: {type: array, items: {$ref: '#/components/schemas/FreightOrder'}}
                   receipts:
@@ -1075,7 +1794,10 @@ paths:
               type: object
               required: [action]
               properties:
-                action: {type: string, enum: [generate, enable, disable, claim, release, load, depart, unload, deliver, cancel]}
+                action: {type: string, enum: [generate, enable, disable, claim, release, load, depart, unload, deliver, cancel, send, arrive, collect]}
+                carId: {type: string, format: uuid, description: Source car for send or receiving car for collect}
+                linkId: {type: string, format: uuid, description: Required for send}
+                linkRevision: {type: integer, description: Current connection revision required for send}
                 id: {type: integer, format: int64, description: Order ID for order-specific actions}
                 sessionId: {type: integer, format: int64, description: Current operating session ID required for claim}
                 claimId: {type: integer, format: int64, description: Current claim ID required to release or act on claimed orders}
@@ -1102,9 +1824,145 @@ paths:
         '200': {description: Updated}
         default: {$ref: '#/components/responses/Error'}
 components:
+  parameters:
+    EconomyId:
+      name: economyId
+      in: query
+      description: Economy from the railroad layout snapshot. Omit for the original clock.
+      schema: {type: string, default: main}
+    LayoutId:
+      name: layoutId
+      in: query
+      description: Independent plan and simulation scope. Omit for the original main layout.
+      schema: {type: string, default: main}
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
+    LayoutReadings:
+      type: object
+      additionalProperties:
+        type: object
+        required: [owner, connected, emergency, speed, target, reverse]
+        properties:
+          owner: {type: string, description: Empty when unassigned}
+          functions: {type: array, items: {type: string}}
+          connected: {type: boolean}
+          emergency: {type: boolean}
+          speed: {type: integer, minimum: 0, maximum: 100}
+          target: {type: integer, minimum: 0, maximum: 100}
+          reverse: {type: boolean}
+          units: {$ref: '#/components/schemas/Throttle/properties/units'}
+    SimulatedReport:
+      description: V1 is history only. V2 requires suite, wireVersion, simulatorId, configurationId and unique named checks. Speed checks require actual and expected in signed tenths of a percent.
+      type: object
+      required: [format, simulated, timestamp, slot, locomotive, checks]
+      properties:
+        format: {type: string, enum: [railruntime.simulated-commissioning.v1, railruntime.simulated-commissioning.v2]}
+        suite: {type: string, enum: [host-2]}
+        wireVersion: {type: integer, enum: [1]}
+        simulatorId: {type: string, pattern: '^[a-fA-F0-9]{64}$'}
+        configurationId: {type: string, pattern: '^[a-f0-9]{64}$'}
+        simulated: {type: boolean, enum: [true]}
+        timestamp: {type: string, format: date-time}
+        slot: {type: integer, minimum: 0, maximum: 3}
+        locomotive:
+          type: object
+          description: Bench snapshot including equipment ID, profile, performance and optional calibration
+          required: [id, name, profile, performance]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
+            model: {type: string}
+            profile: {type: array, minItems: 8, maxItems: 8, items: {type: object}}
+            performance: {type: object}
+            calibration: {type: object}
+        checks:
+          type: array
+          minItems: 1
+          maxItems: 24
+          items:
+            type: object
+            required: [stage, passed, detail]
+            properties:
+              id: {type: string}
+              expected: {type: integer, minimum: -1000, maximum: 1000}
+              actual: {type: integer, minimum: -1000, maximum: 1000}
+              stage: {type: string, enum: [Pairing, Functions, Direction, Speed calibration, Safety]}
+              passed: {type: boolean}
+              detail: {type: string}
+    Site:
+      type: object
+      required: [name]
+      properties:
+        id: {type: string, readOnly: true}
+        name: {type: string, minLength: 1, maxLength: 80}
+        revision: {type: integer, description: Required for updates}
+    EconomyInfo:
+      type: object
+      required: [name]
+      properties:
+        id: {type: string, readOnly: true}
+        name: {type: string, minLength: 1, maxLength: 80}
+        revision: {type: integer, description: Name revision required for renaming. Independent of the clock revision.}
+    TrackLayout:
+      allOf:
+        - {$ref: '#/components/schemas/Site'}
+        - type: object
+          required: [siteId]
+          properties:
+            siteId: {type: string}
+            economyId: {type: string, readOnly: true, description: Empty for a layout without an economy}
+            x: {type: integer, minimum: 0, maximum: 50000, description: Left offset in inches}
+            y: {type: integer, minimum: 0, maximum: 50000, description: Top offset in inches}
+    DrivingTemplate:
+      type: object
+      required: [name, performance]
+      properties:
+        id: {type: string, description: "Built-ins use preset: plus a performance ID. Custom templates use a UUID. Omit on creation."}
+        revision: {type: integer, minimum: 1, description: "Only shared templates have revisions. Omit on creation."}
+        name: {type: string, minLength: 1, maxLength: 48}
+        performance: {$ref: '#/components/schemas/ThrottlePerformance'}
+        profile: {$ref: '#/components/schemas/FunctionProfile'}
+    FunctionTemplate:
+      type: object
+      required: [name, profile]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 48}
+        profile: {$ref: '#/components/schemas/FunctionProfile'}
+        id: {type: string, format: uuid, description: Omitted on built-in presets and creation}
+        revision: {type: integer, minimum: 1, description: Omitted on built-in presets and creation}
+    PresetFile:
+      type: object
+      additionalProperties: false
+      required: [format, version, presets]
+      properties:
+        format: {type: string, enum: [railruntime.presets]}
+        version: {type: integer, enum: [1]}
+        presets:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: {$ref: '#/components/schemas/PortablePreset'}
+    PortablePreset:
+      type: object
+      additionalProperties: false
+      required: [name]
+      anyOf:
+        - required: [profile]
+        - required: [performance]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 48}
+        profile: {$ref: '#/components/schemas/FunctionProfile'}
+        performance: {$ref: '#/components/schemas/ThrottlePerformance'}
+    ImportedPreset:
+      type: object
+      required: [id, revision, name]
+      properties:
+        id: {type: string}
+        revision: {type: integer}
+        name: {type: string}
+        profile: {$ref: '#/components/schemas/FunctionProfile'}
+        performance: {$ref: '#/components/schemas/ThrottlePerformance'}
     FunctionProfile:
       type: array
       description: Configure all eight slots in order (light, bell, whistle, aux, smoke, sound, accessory1, accessory2). Enabled names must be unique.
@@ -1116,7 +1974,13 @@ components:
         properties:
           label: {type: string, minLength: 1, maxLength: 24}
           enabled: {type: boolean}
-          pulse: {type: boolean, description: True for one second or false for toggle}
+          pulse: {type: boolean}
+          behavior: {type: string, enum: [steady, forward, reverse, flash, alternate], default: steady}
+          brightness: {type: integer, minimum: 1, maximum: 100, default: 100}
+          intervalMs: {type: integer, minimum: 100, maximum: 5000, default: 500}
+          partner: {type: integer, minimum: 1, maximum: 8, description: "Second channel for alternate only."}
+          output: {type: integer, minimum: 0, maximum: 8, description: "Simulated output 1–8. Zero or omitted follows the slot. Enabled slots must use distinct outputs."}
+          pulseMs: {type: integer, minimum: 100, maximum: 5000, default: 1000}
     ThrottlePerformance:
       type: object
       description: Send with configure while stopped. Rates are percentage points per second.
@@ -1130,7 +1994,8 @@ components:
       type: object
       required: [revision, owner, mine, connected, emergency, speed, reverse, light, bell, whistle, aux, label, profile, active, target, frame, performance]
       properties:
-        target: {type: integer, minimum: 0, maximum: 100, description: Requested speed limited by performance.maximum}
+        target: {type: integer, minimum: 0, maximum: 100, description: Requested demand limited by performance.maximum}
+        speedGoal: {type: integer, minimum: 0, maximum: 100, description: Calibrated target speed before momentum}
         frame: {type: integer, description: Orders speed changes within a command revision}
         blocked: {type: string, description: Reason control cannot be taken}
         units:
@@ -1194,9 +2059,43 @@ components:
         loadMinutes: {type: integer, minimum: 0, maximum: 525600}
         unloadMinutes: {type: integer, minimum: 0, maximum: 525600}
         remove: {type: boolean}
+    TransferLink:
+      type: object
+      required: [name, origin, destination, minutes, capacity]
+      properties:
+        id: {type: string}
+        name: {type: string, maxLength: 80}
+        origin: {type: string}
+        destination: {type: string}
+        minutes: {type: integer, minimum: 1, maximum: 525600}
+        capacity: {type: integer, minimum: 1, maximum: 10000}
+        cost: {type: number, minimum: 0, maximum: 1000000000, multipleOf: 0.01}
+        automatic: {type: boolean}
+        revision: {type: integer, format: int64}
+    TransferTrip:
+      type: object
+      properties:
+        orderId: {type: integer, format: int64}
+        linkId: {type: string}
+        name: {type: string}
+        origin: {type: string}
+        destination: {type: string}
+        cargo: {type: string}
+        customer: {type: string}
+        sourceCar: {type: string}
+        receivingCar: {type: string}
+        cost: {type: number}
+        automatic: {type: boolean}
+        departed: {type: string}
+        arrived: {type: string}
+        collected: {type: string}
+        remaining: {type: integer, format: int64}
+        commodityId: {type: string}
+        amount: {type: number}
     FreightOrder:
       type: object
       properties:
+        transloaded: {type: boolean}
         claimId: {type: integer, format: int64, description: Zero if unclaimed}
         owner: {type: string, description: Claimant username or empty if unclaimed}
         id: {type: integer, format: int64}
@@ -1369,6 +2268,7 @@ components:
       - name
       - kind
       properties:
+        layoutId: {type: string, readOnly: true}
         id:
           type: string
           format: uuid
@@ -1444,9 +2344,37 @@ components:
         offline: {type: boolean}
         multiplier: {type: integer, minimum: 1, maximum: 1440}
         revision: {type: integer, format: int64}
+    Shipment:
+      type: object
+      properties:
+        orderId: {type: integer, format: int64}
+        supplierId: {type: string, format: uuid}
+        customerId: {type: string, format: uuid}
+        commodityId: {type: string, format: uuid}
+        amount: {type: number}
+        stage: {type: string, enum: [assigned, loading, loaded, unloading, transit, confirmation, pickup]}
+        connection: {type: string, description: Active transfer name or empty string}
+        remaining: {type: integer, description: Simulated minutes to the next handling or arrival deadline}
+    IndustryStatement:
+      type: object
+      properties:
+        industryId: {type: string, format: uuid}
+        industry: {type: string}
+        sales: {type: string}
+        purchases: {type: string}
+        production: {type: string}
+        transfers: {type: string}
+        margin: {type: string, description: Sales less production and purchases and transfer costs}
     Inventory:
       type: object
       properties:
+        site: {type: string, readOnly: true}
+        layout: {type: string, readOnly: true}
+        locationId: {type: string, format: uuid, readOnly: true}
+        available: {type: number, readOnly: true, description: Unreserved producer stock}
+        needed: {type: number, readOnly: true, description: Consumer reorder demand after reservations}
+        linked: {type: boolean, readOnly: true, description: Participates in the industry recipe}
+        blocked: {type: boolean, readOnly: true, description: This inventory prevents another minute of recipe operation}
         industryId: {type: string, format: uuid}
         commodityId: {type: string, format: uuid}
         direction: {type: string, enum: [produces, consumes]}
@@ -1454,6 +2382,8 @@ components:
         quantity: {type: number, description: Omit when updating to preserve exact stock}
         capacity: {type: number}
         rate: {type: number, description: Units per simulated hour}
+        unitPrice: {type: number, minimum: 0, maximum: 1000000000, multipleOf: 0.01, description: Producer sale credits per unit. Omit to preserve.}
+        unitCost: {type: number, minimum: 0, maximum: 1000000000, multipleOf: 0.01, description: Production credits per unit. Omit to preserve.}
         threshold: {type: number}
         target: {type: number}
         industry: {type: string, readOnly: true}
@@ -1574,6 +2504,7 @@ components:
       required: [id, kind, roadNumber]
       properties:
         id: {type: string, format: uuid}
+        profileVersion: {type: string, description: Opaque version of the saved functions and performance settings}
         photoVersion: {type: string, description: Empty if no photo is attached}
         kind: {type: string}
         roadNumber: {type: string}

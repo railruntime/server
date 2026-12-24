@@ -41,9 +41,73 @@ func TestProfileRestart(t *testing.T) {
 	create := func(number string) string {
 		return "throttle?id=" + parse[struct{ ID string }](t, call("POST", "equipment", `{"kind":"Locomotive","roadNumber":"`+number+`"}`, 201).Body.Bytes()).ID
 	}
+	call("POST", "equipment", `{"roadNumber":"9","kind":"Hopper","functionTemplate":"preset:Steam"}`, 400)
+	call("POST", "equipment", `{"roadNumber":"9","kind":"Locomotive","functionTemplate":"preset:Missing"}`, 400)
+	presets := parse[[]throttle.PerformancePreset](t, call("GET", "performance-presets", "", 200).Body.Bytes())
+	if len(presets) != 5 {
+		t.Fatal(presets)
+	}
+	for _, preset := range presets {
+		if err := preset.Performance.Validate(); err != nil {
+			t.Fatal(preset)
+		}
+	}
+	call("POST", "equipment", `{"roadNumber":"9","kind":"Hopper","performancePreset":"steam"}`, 400)
+	call("POST", "equipment", `{"roadNumber":"9","kind":"Locomotive","performancePreset":"unknown"}`, 400)
+	item := parse[roster.Equipment](t, call("POST", "equipment", `{"roadNumber":"9","kind":"Locomotive","functionTemplate":"preset:Diesel","performancePreset":"switcher"}`, 201).Body.Bytes())
+	route := "equipment/" + item.ID
+	cab := "throttle?id=" + item.ID
+	state := func() throttle.State { return parse[throttle.State](t, call("GET", cab, "", 200).Body.Bytes()) }
+	if state().Performance.Maximum != 40 || !state().Performance.Momentum || state().Profile[2].Label != "Horn" || item.ProfileVersion == "" {
+		t.Fatal(item)
+	}
+	edit := func(version, template string, status int) *httptest.ResponseRecorder {
+		return call("PUT", route, fmt.Sprintf(`{"roadNumber":"10","kind":"Locomotive","functionTemplate":%q,"profileVersion":%q}`, template, version), status)
+	}
+	performance := func(version, preset string, status int) *httptest.ResponseRecorder {
+		return call("PUT", route, fmt.Sprintf(`{"roadNumber":"10","kind":"Locomotive","performancePreset":%q,"profileVersion":%q}`, preset, version), status)
+	}
+	call("POST", cab, `{"action":"take"}`, 200)
+	performance(item.ProfileVersion, "steam", 409)
+	edit(item.ProfileVersion, "preset:Steam", 409)
+	if got := parse[roster.Roster](t, call("GET", "roster", "", 200).Body.Bytes()).Equipment[0]; got.Number != "9" {
+		t.Fatal("partial edit", got)
+	}
+	call("POST", cab, fmt.Sprintf(`{"action":"release","revision":%d}`, state().Revision), 200)
+	next := parse[roster.Equipment](t, edit(item.ProfileVersion, "preset:Steam", 200).Body.Bytes())
+	if state().Performance.Maximum != 40 || state().Profile[5].Label != "Chuff" {
+		t.Fatal("cached cab not updated")
+	}
+	edit(item.ProfileVersion, "preset:Passenger", 409)
+	next = parse[roster.Equipment](t, edit(next.ProfileVersion, "", 200).Body.Bytes())
+	if _, err := db.Exec(t.Context(), "INSERT INTO bench_pairing(device) VALUES('offline')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(t.Context(), "INSERT INTO bench_binding(device,equipment_id) VALUES('offline',$1)", item.ID); err != nil {
+		t.Fatal(err)
+	}
+	edit(next.ProfileVersion, "preset:Passenger", 409)
+	// A simulator-only change can proceed with an offline hardware binding.
+	changed := parse[roster.Equipment](t, performance(next.ProfileVersion, "steam", 200).Body.Bytes())
+	if state().Performance.Maximum != 75 || state().Profile[5].Label != "Chuff" || changed.ProfileVersion == next.ProfileVersion {
+		t.Fatal(state())
+	}
+	performance(next.ProfileVersion, "default", 409)
+	start()
+	if state().Performance.Acceleration != 5 || state().Performance.Braking != 10 {
+		t.Fatal(state())
+	}
+	performance(changed.ProfileVersion, "default", 200)
+	if state().Performance != throttle.DefaultPerformance() {
+		t.Fatal("default reset failed")
+	}
+	if state().Profile[5].Label != "Chuff" {
+		t.Fatal("profile lost after restart")
+	}
+	call("DELETE", route, "{}", 200)
 	a, b := create("1"), create("2")
 	p := throttle.DefaultProfile()
-	p[4] = throttle.Function{Label: "Steam", Enabled: true}
+	p[4] = throttle.Function{Label: "Lamp", Output: 8, Behavior: "alternate", Partner: 7, Brightness: 60, IntervalMs: 350, Enabled: true, Pulse: true, PulseMs: 2200}
 	body, err := json.Marshal(throttle.Command{Action: "configure", Profile: p, Revision: 1})
 	if err != nil {
 		t.Fatal(err)

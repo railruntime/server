@@ -3,6 +3,7 @@ import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect, useRef } from "react";
 import { Economy } from "./economy";
 import type { Board } from "./freight";
+import { inEconomy } from "./economies";
 import { request } from "./request";
 
 export type Railroad = {
@@ -14,7 +15,7 @@ export type Railroad = {
   unloadMinutes: number;
 };
 
-function Planning() {
+function Planning({ economyId }: { economyId: string }) {
   const [auto, setAuto] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -22,7 +23,7 @@ function Planning() {
   async function load() {
     const n = ++seq.current;
     try {
-      const result = await request<Board>("freight");
+      const result = await request<Board>(inEconomy("freight", economyId));
       if (n !== seq.current) return;
       setAuto(result.auto);
       setError("");
@@ -38,7 +39,9 @@ function Planning() {
     ++seq.current;
     setBusy(true);
     try {
-      await request("freight", { action: enabled ? "enable" : "disable" });
+      await request(inEconomy("freight", economyId), {
+        action: enabled ? "enable" : "disable",
+      });
       setAuto(enabled);
       setError("");
     } catch (e) {
@@ -78,10 +81,12 @@ function Planning() {
 }
 
 export function Settings({
+  economyId,
   railroad,
   saved,
 }: {
   railroad: Railroad;
+  economyId: string;
   saved: (next: Railroad) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -190,8 +195,12 @@ export function Settings({
           </Button>
         </form>
       </section>
-      <Planning />
-      <Economy advanceMinutes={railroad.advanceMinutes} />
+      <Planning key={"planner" + economyId} economyId={economyId} />
+      <Economy
+        key={economyId}
+        economyId={economyId}
+        advanceMinutes={railroad.advanceMinutes}
+      />
     </>
   );
 }

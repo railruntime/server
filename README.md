@@ -4,6 +4,14 @@ Run a model railroad from a browser on your local network. Catalog equipment, dr
 
 **0.1.0-alpha candidate.** This is a simulator. The cab, emergency stop, signals and turnout controls have no connection to physical equipment. Installation requires dependencies or images. Normal operation needs no cloud account or internet connection.
 
+With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-from-the-web-throttle) between a browser and a simulated handheld.
+
+See [Live operations](docs/operations.md#live-operations) to compare layout cabs and bound decoder benches by roster locomotive.
+
+Open **History** on a locomotive in Roster or Live operations to review [control changes, decoder reports and recorded movements](docs/operations.md#locomotive-history).
+
+Check [Fleet readiness](docs/bench.md#fleet-readiness) in Roster to compare service restrictions, commissioning evidence and current simulator conditions.
+
 ## Start locally
 
 From the repository root with Docker Compose v2 and OpenSSL, generate private credentials once and start the services.
@@ -25,8 +33,32 @@ After the first successful startup, **before creating a railroad**, run `scripts
 3. In **Throttle**, select Locomotive PRR 77, take control, select North main, align and lock, then place the train. Apply speed and watch it move in Dispatcher. Mine spur conflicts with North main. South main is independent.
 4. Try **Emergency stop**. Restarting clears simulated trains and locks and returns readings to Unknown. Recorded equipment locations and the plan persist.
 
+[Locomotive profiles](docs/bench.md#locomotive-functions) customize eight button labels, visibility, toggles, timed pulses, simulated output assignments, brightness and lighting behaviors. Every installation includes Default, Steam, Diesel and Passenger presets. Choose a preset or shared template when adding or editing a locomotive in **Roster**. Select a separate [performance preset](docs/operations.md#performance-presets) to set speed limits and momentum for the layout simulator and exported handheld fleets. Open **Railroad → [Preset library](docs/operations.md#preset-library)** to search, create, combine, duplicate or manage all three types without claiming a locomotive. [Transfer presets as JSON](docs/operations.md#import-and-export-json) between installations. You can also save [custom performance templates and combined locomotive presets](docs/operations.md#shared-driving-templates) in the layout throttle. Apply a combined preset from the roster to copy both settings at once. Decoder function states are synchronized between the web throttle and the simulated handheld through authenticated telemetry.
+
 ## Guides
 
+- [Run a two-operator freight rehearsal](docs/alpha.md#operating-session-rehearsal) with Chrome and a disposable database.
+
+- [Follow a freight assignment](docs/operations.md#dispatch-a-carload) from the order to the layout cab and back.
+
+- [Compare firmware reports and prepare USB updates](docs/bench.md#firmware-checks-and-usb-updates) on an isolated bench.
+- [Rehearse board setup and compare wired identities](docs/bench.md#board-setup) from Devices.
+- [Recover simulator history](docs/bench.md#offline-history) after a server outage.
+- [Check fleet readiness](docs/bench.md#fleet-readiness) from the roster before a simulated operating session.
+- [Review commissioning history](docs/bench.md#commissioning-history) under Roster → Maintenance to compare past simulated runs with current locomotive settings. New imports require the v2 bench. Existing v1 results remain in history.
+- [Export a handheld fleet](docs/bench.md#offline-handheld-fleet) to run one to four roster locomotives offline and review simulated commissioning checks. Enable [automatic refresh](docs/bench.md#automatic-handheld-refresh) to cache roster edits.
+- [Drive two to four simulated decoders together](docs/bench.md#web-decoder-consists) from the web throttle and check readiness for each locomotive.
+- [Drive a saved consist](docs/bench.md#handheld-consists) with individual trim, reversal and radio fault controls.
+- [Compare speed curves](docs/bench.md#speed-matching) and save per-locomotive calibration for individual layout cabs, the handheld simulator and web-controlled host decoders.
+- [Pair, assign and monitor simulated locomotives](docs/bench.md) on the Devices page. [Enable browser driving and handheld handoff](docs/bench.md#drive-from-the-web-throttle) for selected host simulators.
+- [Run the two-decoder handoff test](docs/bench.md#two-decoder-handoff-test) with a disposable PostgreSQL cluster.
+
+- [Sites and layouts](docs/operations.md#sites-and-layouts) groups independent track plans by physical space. Overlay nested layouts in Site view.
+- [Follow a supply chain](docs/operations.md#follow-a-supply-chain) across layouts and inspect shortages and active loads.
+- [Set up a production recipe](docs/operations.md#production-recipes) to turn inbound materials into outbound freight.
+- [Review industry accounts](docs/operations.md#industry-accounts) and set per-unit prices and production costs.
+- [Transfer freight between layouts](docs/operations.md#transfer-freight-between-layouts) with timed connections and local cars at each end.
+- [Manage economies](docs/operations.md#manage-economies) to share industry demand between layouts, run independent clocks or leave a layout outside the simulation.
 - [Operator guide](docs/operations.md) covers layout editing, cab controls, sessions, accounts and freight.
 - [Installation and recovery](docs/install.md) includes native builds, upgrades, backups and rollback.
 - [Verification](docs/verification.md) describes automated checks and [manual scenarios](docs/checklist.md).

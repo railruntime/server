@@ -2,7 +2,10 @@ import { useChanges } from "./live";
 import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect, useRef } from "react";
 import { Pause, Play, FastForward, Settings2 } from "lucide-react";
+import { inEconomy } from "./economies";
 import { request } from "./request";
+import { SupplyChain, type Shipment } from "./supplyChain";
+import { Recipes } from "./recipes";
 import "./economy.css";
 
 type Clock = {
@@ -12,7 +15,14 @@ type Clock = {
   offline: boolean;
   revision: number;
 };
-type Stock = {
+export type Stock = {
+  site: string;
+  layout: string;
+  locationId: string;
+  available: number;
+  needed: number;
+  linked: boolean;
+  blocked: boolean;
   industryId: string;
   commodityId: string;
   direction: "produces" | "consumes";
@@ -24,12 +34,59 @@ type Stock = {
   enabled: boolean;
   capacity: number;
   quantity: number;
+  unitPrice: number;
+  unitCost: number;
   rate: number;
   threshold: number;
   target: number;
   demand: number;
 };
-export type Snapshot = { clock: Clock; stocks: Stock[] };
+type Statement = {
+  industryId: string;
+  industry: string;
+  sales: string;
+  production: string;
+  purchases: string;
+  transfers: string;
+  margin: string;
+};
+export type Snapshot = { shipments: Shipment[]; clock: Clock; stocks: Stock[]; statements: Statement[] };
+
+function Statements({ rows }: { rows: Statement[] }) {
+  return (
+    <section className="freightStatements">
+      <h2>Industry accounts</h2>
+      <p className="meta">
+        All completed deliveries · credits. Freight margin is sales less production,
+        purchases and transfer fees. Customers pay the transfer fee.
+      </p>
+      {rows.length === 0 ? (
+        <p>Set prices and costs on producing inventories. Accounts appear after delivery.</p>
+      ) : (
+        <div className="statementScroll" tabIndex={0} role="region" aria-label="Industry balances">
+          <table>
+            <thead>
+              <tr>
+                <th>Industry</th><th>Sales</th><th>Production</th>
+                <th>Purchases</th><th>Transfers</th><th>Freight margin</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.industryId}>
+                  <th scope="row">{r.industry}</th>
+                  <td>{r.sales}</td><td>{r.production}</td>
+                  <td>{r.purchases}</td><td>{r.transfers}</td>
+                  <td><strong>{r.margin}</strong></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
 type Write = (body: object) => Promise<boolean>;
 export const format = (v: number) =>
   v.toLocaleString(undefined, { maximumFractionDigits: 3 });
@@ -210,6 +267,8 @@ function StockPanel({
         ...key,
         capacity: Number(f.get("capacity")),
         quantity: quantity === "" ? undefined : Number(quantity),
+        unitPrice: Number(f.get("unitPrice")),
+        unitCost: Number(f.get("unitCost")),
         rate: Number(f.get("rate")),
         threshold: Number(f.get("threshold")),
         target: Number(f.get("target")),
@@ -248,8 +307,13 @@ function StockPanel({
           />
           <div className="meta">
             {isInput ? "Consumption" : "Production"} · {format(s.rate)} {s.unit}{" "}
-            per hour
+            per hour{s.linked && " · Linked to recipe"}
           </div>
+          {!isInput && (
+            <div className="meta">
+              Sale {s.unitPrice.toFixed(2)} · Cost {s.unitCost.toFixed(2)} credits per {s.unit}
+            </div>
+          )}
           {s.demand > 0 && (
             <div className="demand">
               Low stock · Replenish {format(s.demand)} {s.unit}
@@ -285,6 +349,18 @@ function StockPanel({
             {isInput ? "Consumption" : "Production"} rate ({s.unit}/hour)
             <input {...number} name="rate" required defaultValue={s.rate} />
           </label>
+          {!isInput && (
+            <div className="coords">
+              <label>
+                Sale price (credits/{s.unit})
+                <input {...number} step="0.01" name="unitPrice" required defaultValue={s.unitPrice} />
+              </label>
+              <label>
+                Production cost (credits/{s.unit})
+                <input {...number} step="0.01" name="unitCost" required defaultValue={s.unitCost} />
+              </label>
+            </div>
+          )}
           {isInput && (
             <>
               <div className="coords">
@@ -365,10 +441,14 @@ function StockPanel({
 }
 
 export function Economy({
+  economyId,
   showIndustries,
+  showFreight,
   advanceMinutes,
 }: {
   advanceMinutes: number;
+  economyId: string;
+  showFreight?: () => void;
   showIndustries?: () => void;
 }) {
   const [state, setState] = useState<Snapshot>();
@@ -380,7 +460,7 @@ export function Economy({
   async function load(background = false) {
     const n = ++seq.current;
     try {
-      const next = await request<Snapshot>("economy");
+      const next = await request<Snapshot>(inEconomy("economy", economyId));
       if (seq.current === n) {
         if (
           background &&
@@ -406,15 +486,15 @@ export function Economy({
     () => void load(true),
     busy,
   );
-  async function write(inventory: boolean, body: object) {
+  async function write(resource: "inventory" | "clock" | "recipe", body: object) {
     if (!state || busy) return false;
     setBusy(true);
     seq.current++;
     try {
       await request(
-        inventory ? "economy/inventory" : "economy/clock",
+        inEconomy("economy/" + resource, economyId),
         { ...body, revision: state.clock.revision },
-        inventory ? "PUT" : "POST",
+        resource === "clock" ? "POST" : "PUT",
       );
       await load();
       return true;
@@ -466,10 +546,19 @@ export function Economy({
             open={!showIndustries}
             clock={state.clock}
             busy={busy}
-            write={(body) => write(false, body)}
+            write={(body) => write("clock", body)}
           />
           {showIndustries && (
             <>
+              <SupplyChain stocks={state.stocks} shipments={state.shipments} openFreight={showFreight} />
+              <Recipes
+                key={state.clock.revision}
+                stocks={state.stocks}
+                running={state.clock.running}
+                busy={busy}
+                save={(body) => write("recipe", body)}
+              />
+              <Statements rows={state.statements} />
               <div className="stockTools">
                 <h2>
                   Industry inventories{" "}
@@ -482,8 +571,8 @@ export function Economy({
               {!state.stocks.length ? (
                 <section>
                   <p>
-                    Define a commodity and link it to a producer or consumer
-                    first.
+                    Assign a layout to this economy, then define a producer or
+                    consumer at one of its locations.
                   </p>
                   <Button onClick={showIndustries}>Open industries</Button>
                 </section>
@@ -500,7 +589,7 @@ export function Economy({
                       stock={s}
                       running={state.clock.running}
                       busy={busy}
-                      write={(body) => write(true, body)}
+                      write={(body) => write("inventory", body)}
                     />
                   ))}
                 </div>

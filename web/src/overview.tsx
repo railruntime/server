@@ -2,6 +2,8 @@ import { useSnapshot } from "./snapshot";
 import { RefreshButton, PageHeading } from "./ui";
 import type { Page } from "./navigation";
 import { ChevronRight } from "lucide-react";
+import { useContext } from "react";
+import { NetworkContext, onNetwork } from "./network";
 import { BoardButton, BoardMap } from "./board";
 
 import { label } from "./layout";
@@ -9,13 +11,16 @@ import { format } from "./economy";
 import "./overview.css";
 
 export function Overview({
+  economyId,
   go,
   viewer,
 }: {
   viewer?: boolean;
+  economyId: string;
   go: (page: Page) => void;
 }) {
-  const { data, failed, update } = useSnapshot();
+  const network = useContext(NetworkContext);
+  const { data, failed, update } = useSnapshot(economyId);
   const retry = <RefreshButton onClick={() => void update()} />;
   if (!data)
     return (
@@ -31,10 +36,11 @@ export function Overview({
     layout,
     roster,
     economy: { clock, stocks },
-    board: { orders, receipts },
+    board: { orders, receipts, trips },
     moves,
     updated,
   } = data;
+  const transfers = trips.filter((t) => !t.collected);
   const inventory = stocks
     .filter((s) => s.configured && s.enabled)
     .sort((a, b) => Number(b.demand > 0) - Number(a.demand > 0));
@@ -71,15 +77,21 @@ export function Overview({
         >
           <div>
             Simulation time ·{" "}
-            {clock.running ? clock.multiplier + "× speed" : "Paused"}
+            {clock
+              ? clock.running
+                ? clock.multiplier + "× speed"
+                : "Paused"
+              : "Off"}
           </div>
-          <strong>{clock.date.replace("T", " ").slice(0, 16)}</strong>
+          <strong>
+            {clock?.date.replace("T", " ").slice(0, 16) ?? "No economy"}
+          </strong>
         </button>
         <button disabled={viewer} onClick={() => go("Roster")}>
           Equipment<strong>{cars.size}</strong>
         </button>
         <button disabled={viewer} onClick={() => go("Freight")}>
-          Open orders<strong>{orders.length}</strong>
+          Open orders<strong>{orders.length + transfers.length}</strong>
         </button>
         <button disabled={viewer} onClick={() => go("Economy")}>
           Low stock<strong>{low}</strong>
@@ -90,7 +102,7 @@ export function Overview({
         <div className="overviewPlan">
           <BoardMap
             equipment={roster.equipment}
-            layout={layout}
+            layout={onNetwork(layout, network)}
             id=""
             select={() => {
               if (!viewer) go("Track layout");
@@ -102,13 +114,31 @@ export function Overview({
             Manual position records only. Verify track occupancy on the
             railroad.
           </span>
-          <BoardButton layout={layout} equipment={roster.equipment} />
+          <BoardButton
+            layout={onNetwork(layout, network)}
+            equipment={roster.equipment}
+          />
         </div>
       </section>
       <div className="overviewGrid grid items-start gap-x-8 md:grid-cols-2">
         <section>
           {heading("Switching list", "Freight")}
-          {orders.length === 0 && "No open orders."}
+          {!orders.length && !transfers.length && "No open orders."}
+          {transfers.map((t) => (
+            <div className="my-2" key={t.orderId}>
+              <strong>
+                #{t.orderId} · {t.cargo}
+              </strong>{" "}
+              · {t.name}
+              <div className="meta">
+                {t.arrived
+                  ? "Awaiting pickup at " + t.destination
+                  : t.remaining
+                    ? t.remaining + " min in transit"
+                    : "Arrival due"}
+              </div>
+            </div>
+          ))}
           {orders.map((o) => (
             <div key={o.id}>
               <strong>

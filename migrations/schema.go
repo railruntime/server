@@ -61,4 +61,43 @@ var drive string
 //go:embed 019_physical_plan.sql
 var plan string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan
+//go:embed 020_bench.sql
+var bench string
+
+//go:embed 021_function_templates.sql
+var templates string
+
+//go:embed 022_driving_templates.sql
+var drivingTemplates string
+
+//go:embed 023_bench_pairing.sql
+var pairing string
+
+//go:embed 024_sites.sql
+var sites string
+
+//go:embed 025_economies.sql
+var economies string
+
+//go:embed 026_transfers.sql
+var transfers string
+
+//go:embed 027_accounting.sql
+var accounting string
+
+//go:embed 028_recipes.sql
+var recipes string
+
+//go:embed 029_speed_calibration.sql
+var calibration string
+
+//go:embed 030_commissioning.sql
+var commissioning string
+
+//go:embed 031_locomotive_history.sql
+var locomotiveHistory string
+
+//go:embed 032_bench_journal.sql
+var journal string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates + drivingTemplates + pairing + sites + economies + transfers + accounting + recipes + calibration + commissioning + locomotiveHistory + journal

@@ -2,7 +2,11 @@
 
 The [stack decision](https://github.com/railruntime/architecture/blob/main/adr/0002-local-server.md) is accepted. The roster is the first implementation. Docker Compose deployment remains to be verified.
 
-See the [proposed device boundary](docs/device-boundary.md) before connecting a controller or designing a device protocol.
+The [device boundary](docs/device-boundary.md) includes the [bench monitor and optional web throttle](docs/bench.md). Each configured simulator has a dedicated Go worker that verifies signed loopback observations independently of the economic clock. Bench observations never feed layout interlocking or occupancy. A separate decoder cab endpoint authorizes signed-in operators and administrators, checks the in-service binding under a database row lock and forwards one signed command at a time per request. It never renews in the background.
+
+Administrator pairing records local approval for a configured simulator fingerprint after a fresh signed observation. A foreign key requires each roster binding to reference a pairing. Assignment and unpairing lock the pairing row to serialize concurrent changes. Existing bindings acquire a pairing at upgrade. Monitoring continues before pairing and after unpairing. A pairing grants no control lease and exchanges no credentials.
+
+The host C++ simulator arbitrates both interfaces to a single paired cab. A browser actor is derived from the authenticated session, tab ID, device and equipment. An explicit offer and claim establish authority. Handoff needs a confirmed zero and a confirmed stop before a fresh offer. The simulator independently checks the actor and revision, runs the watchdog and retains local stop authority. The layout simulator's leases, functions, momentum and consist controls stay separate. See the [host command contract](https://github.com/railruntime/protocol/blob/main/reference/bench/README.md#browser-control-and-handoff).
 
 ## Runtime
 
@@ -43,7 +47,7 @@ Start with a required type such as locomotive or hopper. Allow the road number t
 - `migrations/` tracks PostgreSQL schema changes.
 - `web/` holds the React and TypeScript project.
 
-The demo uses Go’s standard HTTP library, pgx and an embedded idempotent SQL schema. Each write is a single atomic SQL statement. Apply numbered, idempotent SQL scripts in order on startup. Existing records keep their UUIDs. Keep the handler layer thin so future device events can reuse operations without calling the web API.
+The demo uses Go’s standard HTTP library, pgx and an embedded idempotent SQL schema. Roster bindings use a transaction that locks the target locomotive and checks ownership across configured devices. Other operations can use single atomic SQL statements. Apply numbered, idempotent SQL scripts in order on startup. Existing records keep their UUIDs. Keep the handler layer thin so future device events can reuse operations without calling the web API.
 
 ## Local authorization
 
@@ -67,7 +71,7 @@ The summary reads a repeatable snapshot. Distinct consist batch IDs count as sin
 
 ## Equipment maintenance
 
-Migration 013 adds a separate service revision and current inspection schedule to equipment. Each service write locks the simulation row before the equipment row to serialize changes against freight generation. The current state, immutable service snapshot and admin activity entry commit together. Movement revisions and simulated time remain independent. A stale service revision returns 409. Dates use calendar arithmetic without timestamp conversion.
+Migration 013 adds a separate service revision and current inspection schedule to equipment. Each service write locks simulation rows in ID order before the equipment row to serialize changes against freight generation. The current state, immutable service snapshot and admin activity entry commit together. Movement revisions and simulated time remain independent. A stale service revision returns 409. Dates use calendar arithmetic without timestamp conversion.
 
 New consist members must be in service. Assembly locks equipment before checking membership, allowing out-of-service members to remain in an existing consist or be removed. Freight generation excludes unavailable cars for both manual and automatic planning. Recording existing operations remains possible. No hardware commands are involved.
 
@@ -86,6 +90,18 @@ One signed-in tab opens one read-only WebSocket at `/api/updates`. The Go proces
 The first message requests a full refresh. Visible tabs merge notifications over 100 ms, refetch on return to the tab and reconcile every minute. During an outage they poll every ten seconds and retry the connection with a delay growing from one to thirty seconds. No event log or replay is required.
 
 The handshake compares Origin with the scheme and Host received by Go. A proxy must support WebSocket upgrades and preserve the host and scheme. TLS termination with plain HTTP upstream fails this check and uses polling. Session expiry and logout close the subscription.
+
+## Firmware identification
+
+The Firmware view requests only `RR VERSION` from a user-selected serial port or accepts a pasted boot report. The browser compares two snapshots locally. Protocol equality is a conservative source compatibility check independent of application revisions and chip models. The reports are self-declared and have no effect on pairing, authorization or roster configuration.
+
+The update guide uses a fixed set of roles, targets and image profiles. The developer builds against the firmware repository’s protocol pin and writes the application manually from a local terminal. The server receives no binaries or serial data and never initiates a firmware write.
+
+## Wired board inspection
+
+Devices uses optional Web Serial access on the browser computer. The pairing diagnostic adapter sends only `RR INFO` and compares role, logical ID, station address and reciprocal peer reports. It ignores boot messages before querying both consoles. The optional identity file is compatible with the local pairing utility. Only the user can select ports and import or save a file. No serial data or identity file is sent to the server.
+
+The local utility retains responsibility for pairing and revocation. The browser has no key provisioning path. Wired identities are separate from the server's simulator fingerprints, and a successful check creates no roster binding or control lease.
 
 ## Browser throttle simulator
 
@@ -139,7 +155,13 @@ The equipment write accepts an optional base64 image and saves it in the same st
 
 ## Layout and recorded movements
 
-Migration 019 stores one explicit physical drawing per railroad as JSONB, a separate raster background as bytea and a revision counter. GET and PUT at `/api/layout/plan` exchange the full drawing and base64 image. Saving validates image data, bounds, segment shapes and referenced locations, then compares the revision in the same update. A conflict keeps the local draft. The `plan` topic refreshes read-only maps. An open editor loads changes explicitly to protect drafts.
+Migration 024 moves the existing plan into the main layout at the Home site, retaining its revision and assigning all legacy locations to that layout. A site groups layouts with independent origins in inches. The site composite reuses the saved plans and one optional tracing image without merging their topology. Site and layout metadata have separate optimistic revisions from drawing changes.
+
+The railroad-wide `GET /api/layout` snapshot contains sites, layouts and location membership. The browser binds plan, location, track and simulation requests to an explicit `layoutId`. Older requests default to `main`. The server checks pin ownership, track endpoints and location mutations against the selected layout. Movement history and location names remain railroad-wide.
+
+Each layout has its own in-memory detector state, interlocking and simulated trains. The server ticks all active layouts, even when no browser is viewing them. Cab placement serializes checks across layouts so the same locomotive cannot be placed twice. Switching a view sends no throttle command.
+
+Each layout stores one physical drawing as JSONB, a separate raster background as bytea and a revision counter. GET and PUT at `/api/layout/plan` exchange the full drawing and base64 image. Saving validates image data, bounds, segment shapes and referenced locations, then compares the revision in the same update. A conflict keeps the local draft. The `plan` topic refreshes read-only maps. An open editor loads changes explicitly to protect drafts.
 
 The physical coordinate system uses inches from the upper left. Equal endpoints define shared drawing joints. Straight lines, circular arcs through three points and quadratic Bézier curves use the same geometry module and SVG renderer on every screen. Flex length uses 64 chords. Pin positions are keyed by operational location UUID. Removing a pin or drawing segment never moves equipment. The renderer ignores deleted location IDs and the editor removes their pins on the next save.
 
@@ -187,24 +209,76 @@ An industry edit replaces both commodity lists within one transaction. Revision 
 
 ## Optional economy
 
-One simulation row per installation serializes clock commands and inventory edits. A Go worker checks for completed simulated minutes while the server is running. The database wall clock supplies elapsed time. Pausing preserves partial minutes. A single transaction updates each enabled balance, the clock and its wall-time anchor. Default startup pauses at the last committed tick. With offline progression enabled, an already running clock catches up from that anchor. A paused clock never catches up.
+Migration 025 converts the original singleton simulation into the default economy with ID `main`. Every existing layout initially points to that row. New layouts have nullable membership. The `industry_economy` view resolves membership through the service point and layout. Inventory remains attached to the industry. Orders and receipts store their originating economy explicitly. The API defaults to `main` when `economyId` is omitted.
 
-Each industry input or output may have a separate inventory. Stock is kept in sixtieths of a unit so minute increments preserve three-decimal hourly rates exactly. Rates are independent, with no recipe constraints or implicit commodity transfers. A low consumer balance yields a suggested replenishment quantity, never an automatic order. No hardware timing depends on simulation time.
+Changing membership locks the layout and both clock rows in stable ID order. The operation requires paused clocks and checks for affected freight. A successful move invalidates inventory drafts in both economies. Railroad-wide operating sessions count time against the default clock and count work across economies. Shared roster maintenance, capacity and session changes coordinate with the planners by locking simulation rows in ID order.
+
+One simulation row per economy serializes clock commands and inventory edits. A Go worker checks for completed simulated minutes while the server is running. The database wall clock supplies elapsed time. Pausing preserves partial minutes. A single transaction updates each enabled balance, the clock and its wall-time anchor. Default startup pauses at the last committed tick. With offline progression enabled, an already running clock catches up from that anchor. A paused clock never catches up.
+
+Each industry input or output may have a separate inventory. Stock is kept in sixtieths of a unit so minute increments preserve three-decimal hourly rates exactly. Rates run independently by default. An industry may link selected inventories into one production recipe. A low consumer balance yields a suggested replenishment quantity. Automatic planning can reserve available cars on a clock advance. No hardware timing depends on simulation time.
 
 ## Freight assignments
 
-A capacity represents compatibility between a specific car and commodity. The planner uses enabled flows at distinct service points. Each pass reserves one available car, bounded by capacity, unreserved supply and outstanding demand. Cars already spotted at the source take priority. Rechecking balances after each allocation prevents overbooking. This greedy policy makes no route or schedule guarantees.
+A capacity represents compatibility between a specific car and commodity. The planner uses enabled flows at distinct service points within one economy. Cars recorded in other economies or unassigned layouts are excluded. Unlocated cars form a shared pool with a unique car reservation across economies. Each pass reserves one available car, bounded by capacity, unreserved supply and outstanding demand. Cars already spotted at the source take priority. Rechecking balances after each allocation prevents overbooking. This greedy policy makes no route or schedule guarantees.
 
-Generation and transfers serialize on the simulation row. Automatic planning defaults off. A monotonically increasing count of simulated minutes drives handling deadlines independently of calendar edits. The operator starts loading, confirms the load to debit the supplier, records movement, starts unloading and confirms delivery to credit the customer. Transactions couple each balance update to its stage change. Delivery archives a receipt and releases the car. A handling car blocks recorded moves for its entire consist. No freight action commands hardware.
+Generation and transfers serialize on their economy row. Automatic planning defaults off. A monotonically increasing count of simulated minutes drives handling deadlines independently of calendar edits. The operator starts loading, confirms the load to debit the supplier, records movement, starts unloading and confirms delivery to credit the customer. Transactions couple each balance update to its stage change. Delivery archives a receipt and releases the car. A handling car blocks recorded moves for its entire consist. No freight action commands hardware.
+
+## Supply chain view
+
+The economy read transaction returns active orders, current transfer stages and net inventory quantities together. It applies the freight planner’s reservation rules before truncating to thousandths. Each order appears once, including while its cargo has no car. The web view matches opposite flows by commodity ID across distinct industries and locations. These are possible partners only. The view creates no assignments, paths or additional persistent graph.
+
+## Production recipes
+
+Membership belongs to inventory rows and follows their industry when its layout changes economy. Replacing the complete selection requires a paused clock and its current revision. A valid recipe includes at least one input and output with positive rates. Disabled members stop the group. Unlink a member before deleting it or setting a zero rate.
+
+Within each clock transaction the server computes the whole minutes each input can supply and each output can store using exact numeric division of stock or headroom in sixtieths by its hourly rate. The smallest limit, capped by elapsed time, applies to all linked rows together. Blocked time is discarded. Manual advances, live ticks and startup catch-up use the same calculation before freight planning. Only inbound stock decreases and only outbound stock increases, preserving freight reservations. No materials teleport between industries.
+
+## Industry accounting
+
+The receipt is the accounting record. A delivery transaction updates inventory, removes the order and stores both industry IDs, the sale, production cost and the original transfer fee together. PostgreSQL rounds quantity times each producer rate to cents per order. The existing inventory reservation prevents repricing open orders. Historical amounts stay fixed across edits and layout reassignment.
+
+The economy snapshot aggregates both sides by industry ID within the original economy. Decimal strings preserve exact totals in the browser. No balance is posted for clock ticks, stock corrections or incomplete orders. Transfer spending on the freight board includes departures still awaiting delivery.
+
+## Virtual freight transfers
+
+A directional connection joins two locations on different layouts within one economy. Dispatch locks the economy row, checks the connection revision and available slots, then snapshots the terms and terminal names in a trip. The loaded order releases its car and crew claim but continues to reserve customer demand. The freight board lists this order under trips until pickup. No transfer writes equipment positions.
+
+Elapsed simulation minutes determine eligibility for arrival across restarts and calendar edits. Automatic arrival records the scheduled instant even when a clock advance spans the deadline. Manual arrival requires operator confirmation. Both release the slot. Pickup assigns the entire order to an eligible car at the receiving terminal. Only final delivery credits inventory. A unique order ID limits each shipment to one trip. Completed trips retain their history and cost after connection removal.
 
 ## Crew switching assignments
 
 Migration 015 keeps a separate claim history with a partial unique index for one active claim per order. Each claim snapshots the operator, car and industry names. The session report retains these after orders close or equipment is removed. The server derives the claimant from the authenticated request and checks the current operating session ID. Advancing, cancelling or releasing claimed work requires its claim ID, so a stale browser cannot act on a replacement claim.
 
-Claim changes serialize on the simulation row with freight transfers and operating session boundaries. Confirming delivery or cancelling closes the claim in the same transaction. Ending a session marks open claims unfinished without changing the orders. Released orders keep their stage and deadlines. A claim provides no physical movement authority. The six switching steps are derived from the existing freight stage and recorded position.
+Claim changes serialize on the order’s economy row with freight transfers and operating session boundaries. Confirming delivery or cancelling closes the claim in the same transaction. Ending a session marks open claims unfinished without changing the orders. Released orders keep their stage and deadlines. A claim provides no physical movement authority. The six switching steps are derived from the existing freight stage and recorded position.
 
 ## Backup and recovery
 
 A host-side Bash command runs PostgreSQL tools inside the Compose database container or against a native cluster. Database creation and archive execution stay outside the HTTP service. PostgreSQL custom archives capture a consistent online snapshot including schema, data, identity sequences and triggers. This avoids maintaining a second serialization format for each domain.
 
 Backup publishes a SHA-256 checksum after reading the archive back. Restore checks that checksum and decodes the archive before creating a fresh database from template0. The import runs in one transaction. A separate transaction pauses the simulation and reports record counts before the operator explicitly selects the copy. The stored simulation date and elapsed minutes preserve remaining handling times. Neither command changes the active server configuration. Regular recovery drills remain necessary.
+
+## Reusable function templates
+
+The server supplies four read-only presets without database seeding. Migration 021 stores shared named snapshots in PostgreSQL with case-insensitive unique names and revision checks on replacement and deletion. Both editors copy all eight slots into a local draft. Roster selection resolves a built-in name or locks the exact shared template revision. The equipment row, photo and copied slots commit together. Replacing functions requires a matching version derived from both stored settings, a released layout cab and an idle bound decoder if present. The simulator updates its cache after commit. Metadata-only saves preserve the profile. Throttle saves notify roster clients to refresh profile versions. No template reference, active state, performance setting or controller identity is copied to the decoder. This keeps library edits independent of running locomotives and preserves the existing protocol.
+
+## Layout performance presets
+
+The server exposes five built-in presets through GET `/api/performance-presets`. Roster writes resolve a stable ID to concrete values in `equipment.throttle_performance`. The layout throttle offers the same values as editable drafts. Future preset adjustments leave existing copies unchanged. An omitted choice preserves that part of the configuration. The roster can update both settings in one transaction, with the same stale-write protection and idle layout check for either. A performance-only edit leaves the decoder profile and its fingerprint unchanged and requires no connected decoder. These values model layout movement only.
+
+## Shared driving templates
+
+Migration 022 stores named performance snapshots in `driving_template`, with a nullable eight-slot profile for combined presets. This keeps the existing function-only library and its clients independent. The driving library uses case-insensitive names, immutable template kinds and revision-checked replacement and deletion. Built-in combinations are derived from the two built-in catalogs and require no seed rows.
+
+Roster saves lock the selected shared revision and copy concrete values. A combined preset excludes individual selectors and passes the same version, idle and binding checks as a function replacement. The layout throttle copies values into drafts and submits both in one configure command. The existing decoder bridge synchronizes only the function portion. Library edits have no live control effects.
+
+## Preset library
+
+The dedicated page combines the existing function template, performance preset and driving template APIs. It groups records by the settings they contain. The catalog identifies read-only entries separately from revisioned shared records, including built-ins with the same display name in different groups. Drafts use the same field controls as the throttle and submit only fields for the chosen type. Library edits use the existing revision checks. No new storage, device connection or cab lease is required.
+
+The browser exports versioned snapshots containing only names and settings. Operators and administrators can preview a file on the local server without writing data. Import validates the selected entries again and inserts fresh records into both existing template tables in one PostgreSQL transaction. Unique indexes catch concurrent name conflicts. No import issues device commands or modifies roster bindings.
+
+## Function profile synchronization
+
+Both throttle editors share the existing PostgreSQL equipment profile. Editing through the decoder requires a stopped or unowned simulator, a matching binding and profile fingerprint, and an idle layout cab. The server updates its cached layout profile after the database commits. Each device worker compares the signed applied fingerprint with the roster identity and normalized settings, then sends an expiring signed profile if needed. The simulator checks the control revision and actual demand before installing the configuration. The handheld publishes labels only after C++ confirmation. Function commands require a matching profile and fresh telemetry. Profile installation changes no motion ticket or supervision deadline.
+
+The optional per-slot output number participates in the profile fingerprint. Zero and absence select the slot’s one-based channel. Workers require the signed outputMapping capability before sending a non-default route. Commands, telemetry and the layout simulator retain logical slot indexes. The C++ decoder alone routes commands to simulated channels and projects channel state back to logical slots. Disabled slots reserve no channels. Independent timers require distinct channels for all enabled slots. Alternating pairs reserve two. Custom effects require the signed outputEffects capability. The decoder derives instantaneous levels from the active logical mask, last accepted direction and elapsed decoder time. Host-only level snapshots accompany fresh samples through the bench bridge. They are simulated diagnostics, never control inputs or measured electrical feedback.

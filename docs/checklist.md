@@ -18,6 +18,7 @@
 - [x] Tune speed limits, acceleration and braking per locomotive and observe shared simulated speed and target.
 - [x] Save per-locomotive simulator function names, visibility and toggle or pulse behavior.
 - [x] Drive simulated locomotives from a shared browser throttle with exclusive control, stop-and-release handoff, link loss and emergency stop.
+- [x] Exercise two independent host decoders through repeated handoffs, lost stop commands and replies, watchdog expiry and server restart with [scripts/test-handoff](bench.md#two-decoder-handoff-test).
 - [x] Inspect the live Dispatcher view, filter by location and crew, and follow order markers to the switching list.
 - [x] Claim and hand off switching jobs, follow pickup and delivery steps and review crew work by session.
 - [x] Start, join and close a shared operating session and review elapsed time, crew, equipment, moves and deliveries.
@@ -25,17 +26,23 @@
 - [x] Search saved changes by actor, action or subject and filter by area from the admin Activity screen.
 - [x] Manage named local operators and viewers, revoke sessions and attribute individual and consist moves.
 - [x] Refresh signed-in browsers after local changes and simulation ticks, including recovery after disconnects.
+- [x] Create sites, position independent layouts in inches and toggle saved layers in Site view.
 - [x] Share a physical track drawing across Track layout, Dispatcher, Overview and the full-screen board.
 - [x] Trace raster images with straight, circular and flexible track, grid snapping and independent location pins.
 - [x] Share page headings and action controls across the screens and combine roster type filtering with search.
 - [x] Group the screens in persistent desktop navigation and a mobile menu with bookmarkable routes.
-- [x] Back up the local database and recover into a separate copy with the clock paused.
+- [x] Back up the local database and recover into a separate copy with all clocks paused.
 - [x] Manage railroad identity, operating defaults, freight planning and clock preferences in Settings.
 - [x] Open on a railroad overview with recorded positions, simulation time, freight, inventory and recent activity.
 - [x] Configure car compatibility and follow a switching list through confirmed delivery.
 - [x] Reserve carloads against demand, time loading and unloading, and post confirmed transfers.
 - [x] Configure commodity units, clocks, enabled balances, rates and reorder thresholds through the browser.
-- [x] Persist an optional simulation clock, bounded inventory balances and reorder demand.
+- [x] Persist independent simulation clocks, bounded inventory balances and reorder demand.
+- [x] Follow commodity matches between industries and distinguish open demand from booked loads.
+- [x] Stop linked production together on material shortages, disabled inventories and output storage limits.
+- [x] Calculate freight margins from completed deliveries in the selected economy.
+- [x] Send freight between layouts, confirm arrival and collect with another car while preserving both recorded positions.
+- [x] Assign layouts across sites to shared economies and isolate freight orders and receipts by economy.
 - [x] Manage industry definitions and see potential shipments by commodity.
 - [x] Persist industries, service points and their commodity inputs and outputs.
 - [x] Assemble, reorder, move and disband named consists from the browser.

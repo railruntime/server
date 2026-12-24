@@ -14,9 +14,33 @@ Review account permissions, database migrations, recovery and simulated control 
 
 - Passed locally on PostgreSQL 19 with Chrome, including the native migration and restart scenario, demo refusal, two-browser operation and mobile roster check. Browser HTTP requests were restricted to the local origin.
 - Passed frontend tests and production build, Go vet, database-backed race tests and backup recovery including geometry, background bytes, inventory and paused clock. Vite emitted nonfatal Lucide React module directive warnings.
-- Pending Docker-host verification of the image and container replacement. The workflow has not run remotely. A fully disconnected host trial and extended operator session remain manual checks.
+- The Compose job exercises container replacement on GitHub Actions. Verification on a target home server is pending. A fully disconnected host trial and extended operator session remain manual checks.
 - Simulated readings and recorded locations provide no physical clearance guarantee. The [device boundary](device-boundary.md) is a proposal. No firmware, controller transport or hardware has been validated.
 - Keep the deployment private. The default HTTP listener is local. Use an SSH tunnel for remote access. Backups contain private data. See the [distribution checklist](licensing.md).
+
+## Operating session rehearsal
+
+The [session test](../tests/browser/session.mjs) runs Pine Ridge & River with a desktop administrator and a phone-width operator in separate Chrome contexts. It seeds the demo and test prices, signs in and creates the crew account through the API, then operates through the browser. It reads back the server records to check the results.
+
+Use Node 22, Go, Chrome and PostgreSQL client tools. Set PGHOST, PGPORT, PGUSER and any required PostgreSQL credentials for an isolated test cluster with database creation privileges. Set CHROME_BIN if Chrome is outside /usr/bin/google-chrome. Run from the server repository root.
+
+```sh
+npm --prefix web ci
+npm --prefix web run build
+npm --prefix tests/browser ci
+RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs
+```
+
+The test creates a random database and builds a temporary server. It drops that database on exit. It uses no decoder or physical interfaces.
+
+1. Start a session, generate two orders and claim one. Bring Twin Peaks from West Yard to Pine Ridge and add the assigned hopper. Try to move the train during loading and verify the rejection.
+2. Advance the paused clock 15 minutes and confirm loading. Restart the server. The claim and load must survive. Release the job and have the second operator claim it.
+3. Open the assigned throttle, take control and apply 5%. Stop and release before returning to Freight. Verify that driving alone has not moved the recorded train.
+4. Record the move to River Bend, start unloading, advance 10 minutes and deliver. Close the session and restart again. Check the two crew members, three equipment records, two moves, one receipt and the outstanding second order.
+
+The 70-ton load earns Summit Mine 280 credits at four credits per ton. Production costs 70 credits. River Power pays 280. Over 25 simulated minutes the mine produces five tons and the plant consumes five. Expected closing stocks are 115 and 85 tons respectively.
+
+**Operator feedback to collect.** Returning from the throttle focuses the original order. Advancing the clock and recording the consist move each require navigating back to Freight and finding the order again. Try this with a longer job list before changing navigation. This short automated run does not exercise extended shifts or physical train handling.
 
 ## Handoff
 

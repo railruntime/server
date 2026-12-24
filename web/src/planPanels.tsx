@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { MapPin, Pencil } from "lucide-react";
-import { request } from "./request";
+import { useNetworkRequest } from "./network";
 import { Button } from "./ui";
 import type { Layout, Place } from "./layoutModel";
 import {
@@ -93,6 +93,7 @@ export function Locations({
   unpin: (id: string) => void;
 }) {
   const [edit, set] = useState<Place>();
+  const request = useNetworkRequest();
   const [error, report] = useState("");
   const [busy, wait] = useState(false);
   async function save(body?: object) {

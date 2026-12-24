@@ -10,11 +10,15 @@ import (
 
 // A missing photo keeps the current image. An explicit empty value removes it.
 type Input struct {
+	LocomotivePreset  string `json:"locomotivePreset,omitempty"`
+	PerformancePreset string `json:"performancePreset,omitempty"`
+	FunctionTemplate  string `json:"functionTemplate,omitempty"`
+	ProfileVersion    string `json:"profileVersion,omitempty"`
 	Fields
 	Photo []byte `json:"photo"`
 }
 
-func (in Input) validate() (Equipment, error) {
+func (in Input) Validate() (Equipment, error) {
 	e, err := equipment(in.Fields)
 	if err != nil || len(in.Photo) == 0 {
 		return e, err

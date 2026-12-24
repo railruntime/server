@@ -9,9 +9,15 @@ import (
 )
 
 type Function struct {
-	Label   string `json:"label"`
-	Enabled bool   `json:"enabled"`
-	Pulse   bool   `json:"pulse"`
+	Behavior   string `json:"behavior,omitempty"`
+	Brightness int    `json:"brightness,omitempty"`
+	IntervalMs int    `json:"intervalMs,omitempty"`
+	Partner    int    `json:"partner,omitempty"`
+	Output     int    `json:"output,omitempty"` // Zero preserves the original slot assignment.
+	Label      string `json:"label"`
+	Enabled    bool   `json:"enabled"`
+	Pulse      bool   `json:"pulse"`
+	PulseMs    int    `json:"pulseMs,omitempty"`
 }
 type Profile []Function
 
@@ -19,15 +25,63 @@ var actions = [...]string{"light", "bell", "whistle", "aux", "smoke", "sound", "
 
 func DefaultProfile() Profile {
 	return Profile{
-		{"Headlight", true, false}, {"Bell", true, false}, {"Whistle", true, true}, {"Cab light", true, false},
-		{"Smoke", false, false}, {"Engine sound", false, false}, {"Accessory 1", false, false}, {"Accessory 2", false, false},
+		{Label: "Headlight", Enabled: true}, {Label: "Bell", Enabled: true}, {Label: "Whistle", Enabled: true, Pulse: true, PulseMs: 1000}, {Label: "Cab light", Enabled: true},
+		{Label: "Smoke"}, {Label: "Engine sound"}, {Label: "Accessory 1"}, {Label: "Accessory 2"},
 	}
 }
+func (f Function) Channel(slot int) int {
+	if f.Output == 0 {
+		return slot + 1
+	}
+	return f.Output
+}
+
 func (p Profile) Validate() error {
 	if len(p) != len(actions) {
 		return errors.New("Expected eight function slots")
 	}
+	var used [9]bool
 	for i, f := range p {
+		channel := f.Channel(i)
+		if channel < 1 || channel > 8 {
+			return errors.New("Choose an output from 1 to 8")
+		}
+		switch f.Behavior {
+		case "", "steady", "forward", "reverse", "flash":
+			if f.Partner != 0 {
+				return errors.New("Only alternating lights use a second output")
+			}
+		case "alternate":
+			if f.Partner < 1 || f.Partner > 8 || f.Partner == channel {
+				return errors.New("Choose two distinct outputs for alternating lights")
+			}
+			if f.Enabled {
+				if used[f.Partner] {
+					return errors.New("The second output is already assigned")
+				}
+				used[f.Partner] = true
+			}
+		default:
+			return errors.New("Unknown output behavior")
+		}
+		if f.Brightness < 0 || f.Brightness > 100 {
+			return errors.New("Brightness must be 1–100 percent")
+		}
+		if f.IntervalMs != 0 && (f.IntervalMs < 100 || f.IntervalMs > 5000) {
+			return errors.New("Light interval must be 100–5000 milliseconds")
+		}
+		if f.Enabled {
+			if used[channel] {
+				return errors.New("Give each enabled function a different output")
+			}
+			used[channel] = true
+		}
+		if f.PulseMs != 0 && (f.PulseMs < 100 || f.PulseMs > 5000) {
+			return errors.New("Pulse duration must be 100–5000 milliseconds")
+		}
+		if f.Pulse && f.PulseMs == 0 {
+			p[i].PulseMs = 1000
+		}
 		name := strings.TrimSpace(f.Label)
 		if name == "" || utf8.RuneCountInString(name) > 24 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 			return errors.New("Function names need 1 to 24 printable characters")
@@ -53,7 +107,11 @@ func (c *cab) trigger(action string, now time.Time) error {
 		}
 		if f.Pulse {
 			c.Active[i] = true
-			c.until[i] = now.Add(time.Second)
+			ms := f.PulseMs
+			if ms == 0 {
+				ms = 1000
+			}
+			c.until[i] = now.Add(time.Duration(ms) * time.Millisecond)
 		} else {
 			c.Active[i] = !c.Active[i]
 		}
@@ -100,4 +158,20 @@ func (s *Simulator) configure(c *cab, cmd Command) error {
 	c.Profile = p
 	c.Revision++
 	return nil
+}
+
+// SaveIdleSettings applies roster or decoder settings without taking
+// a layout lease. An active layout cab retains exclusive editing rights.
+func (s *Simulator) SaveIdleSettings(id string, initial, changes Settings, save func(Profile, Performance) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.cabs[id]
+	if c == nil {
+		c = s.initCab(id, initial)
+	}
+	c.expire(time.Now())
+	if c.parent != nil || c.Owner != "" || c.saving || c.Emergency || c.Speed != 0 || c.Target != 0 {
+		return errors.New("Release the layout throttle and clear any emergency before editing here.")
+	}
+	return s.configure(c, Command{Profile: changes.Profile, Performance: changes.Performance, Save: save})
 }

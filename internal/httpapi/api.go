@@ -12,6 +12,7 @@ import (
 	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/operations"
 	"github.com/railruntime/server/internal/roster"
+	"github.com/railruntime/server/internal/throttle"
 )
 
 func send(w http.ResponseWriter, status int, v any) {
@@ -60,6 +61,10 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		limit = 7 << 20
 	}
 	switch v.(type) {
+	case *commissionReport:
+		limit = 64 << 10
+	case *presetFile:
+		limit = 2 << 20
 	case *layout.Plan, *layout.TraceRequest:
 		limit = 10 << 20
 	case *layout.Consist, *layout.Industry:
@@ -75,12 +80,52 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 }
 func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	layoutRoutes(mux, layout.Store{DB: s.DB}, &server.detectors)
+	mux.HandleFunc("GET /api/performance-presets", func(w http.ResponseWriter, r *http.Request) {
+		send(w, 200, throttle.PerformancePresets())
+	})
+	layoutRoutes(mux, layout.Store{DB: s.DB}, server)
 	maintenanceRoutes(mux, s)
 	operatingRoutes(mux, operations.Store{DB: s.DB})
-	sim := economy.Store{DB: s.DB}
+	sim := func(r *http.Request) economy.Store {
+		return economy.Store{DB: s.DB, EconomyID: r.URL.Query().Get("economyId")}
+	}
+	for _, pattern := range []string{"POST /api/economies", "PUT /api/economies/{id}"} {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			var d economy.Definition
+			if !decode(w, r, &d) {
+				return
+			}
+			status := 200
+			if r.Method == "POST" {
+				status = 201
+			}
+			saved, err := sim(r).Save(r.Context(), r.PathValue("id"), d)
+			result(w, status, saved, err)
+		})
+	}
+	mux.HandleFunc("PUT /api/layouts/{id}/economy", func(w http.ResponseWriter, r *http.Request) {
+		var m economy.Membership
+		if !decode(w, r, &m) {
+			return
+		}
+		result(w, 200, "Updated", sim(r).Assign(r.Context(), r.PathValue("id"), m))
+	})
+	for _, pattern := range []string{"POST /api/freight/links", "PUT /api/freight/links/{id}", "DELETE /api/freight/links/{id}"} {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			var l economy.Link
+			if !decode(w, r, &l) {
+				return
+			}
+			status := 200
+			if r.Method == "POST" {
+				status = 201
+			}
+			saved, err := sim(r).SaveLink(r.Context(), r.PathValue("id"), l, r.Method == "DELETE")
+			result(w, status, saved, err)
+		})
+	}
 	mux.HandleFunc("GET /api/freight", func(w http.ResponseWriter, r *http.Request) {
-		board, err := sim.Freight(r.Context())
+		board, err := sim(r).Freight(r.Context())
 		result(w, 200, board, err)
 	})
 	mux.HandleFunc("PUT /api/freight/capacity", func(w http.ResponseWriter, r *http.Request) {
@@ -88,18 +133,18 @@ func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 		if !decode(w, r, &in) {
 			return
 		}
-		result(w, 200, "Saved", sim.SetCapacity(r.Context(), in))
+		result(w, 200, "Saved", sim(r).SetCapacity(r.Context(), in))
 	})
 	mux.HandleFunc("POST /api/freight", func(w http.ResponseWriter, r *http.Request) {
 		var in economy.Dispatch
 		if !decode(w, r, &in) {
 			return
 		}
-		count, err := sim.Dispatch(r.Context(), in)
+		count, err := sim(r).Dispatch(r.Context(), in)
 		result(w, 200, map[string]int{"created": count}, err)
 	})
 	mux.HandleFunc("GET /api/economy", func(w http.ResponseWriter, r *http.Request) {
-		state, err := sim.Read(r.Context())
+		state, err := sim(r).Read(r.Context())
 		result(w, 200, state, err)
 	})
 	mux.HandleFunc("POST /api/economy/clock", func(w http.ResponseWriter, r *http.Request) {
@@ -109,17 +154,24 @@ func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 		}
 		switch cmd.Action {
 		case "settings", "pause", "resume", "advance":
-			result(w, 200, "Updated", sim.Tick(r.Context(), cmd))
+			result(w, 200, "Updated", sim(r).Tick(r.Context(), cmd))
 		default:
 			send(w, 400, "Unknown clock action.")
 		}
+	})
+	mux.HandleFunc("PUT /api/economy/recipe", func(w http.ResponseWriter, r *http.Request) {
+		var in economy.Recipe
+		if !decode(w, r, &in) {
+			return
+		}
+		result(w, 200, "Updated", sim(r).SetRecipe(r.Context(), in))
 	})
 	mux.HandleFunc("PUT /api/economy/inventory", func(w http.ResponseWriter, r *http.Request) {
 		var in economy.Setting
 		if !decode(w, r, &in) {
 			return
 		}
-		result(w, 200, "Updated", sim.Configure(r.Context(), in))
+		result(w, 200, "Updated", sim(r).Configure(r.Context(), in))
 	})
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
 		if s.DB.Ping(r.Context()) != nil {
@@ -128,6 +180,9 @@ func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 		}
 		send(w, 200, "ok")
 	})
+	calibrationRoutes(mux, s)
+	commissionRoutes(mux, s)
+	mux.HandleFunc("GET /api/handheld-fleet", func(w http.ResponseWriter, r *http.Request) { handheldFleet(s, w, r) })
 	mux.HandleFunc("GET /api/roster", func(w http.ResponseWriter, r *http.Request) {
 		v, err := s.Read(r.Context())
 		result(w, 200, v, err)
@@ -159,22 +214,9 @@ func (server *Server) routes(s roster.Store, assets http.Handler) http.Handler {
 		v, err := s.Create(r.Context(), body.Name)
 		result(w, 201, v, err)
 	})
-	mux.HandleFunc("POST /api/equipment", func(w http.ResponseWriter, r *http.Request) {
-		var body roster.Input
-		if !decode(w, r, &body) {
-			return
-		}
-		v, err := s.Add(r.Context(), body)
-		result(w, 201, v, err)
-	})
-	mux.HandleFunc("PUT /api/equipment/{id}", func(w http.ResponseWriter, r *http.Request) {
-		var body roster.Input
-		if !decode(w, r, &body) {
-			return
-		}
-		v, err := s.Update(r.Context(), r.PathValue("id"), body)
-		result(w, 200, v, err)
-	})
+	saveEquipment := func(w http.ResponseWriter, r *http.Request) { server.saveEquipment(s, w, r) }
+	mux.HandleFunc("POST /api/equipment", saveEquipment)
+	mux.HandleFunc("PUT /api/equipment/{id}", saveEquipment)
 	mux.HandleFunc("DELETE /api/equipment/{id}", func(w http.ResponseWriter, r *http.Request) {
 		result(w, 200, "Deleted", s.Delete(r.Context(), r.PathValue("id")))
 	})

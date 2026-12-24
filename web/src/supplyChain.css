@@ -1,0 +1,76 @@
+.supplyChain {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.supplyChain select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.chainDiagram {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr) 36px minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  margin: 22px 0 16px;
+  font-size: 14px;
+}
+.chainDiagram h3 {
+  font-size: 17px;
+  margin: 0 0 6px;
+}
+.chainArrow {
+  color: #a64b10;
+  margin: 15px auto;
+}
+.chainHub {
+  padding: 18px;
+  background: #202831;
+  color: #f3f6f8;
+  border-radius: 8px;
+}
+.chainHub :is(h3, b) { color: white; }
+.chainHub :is(svg, strong) { color: #ffba79; }
+.chainStock {
+  border-top: 1px solid #53606c;
+  margin-top: 14px;
+  padding-top: 12px;
+}
+.chainStock progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  accent-color: #ef9c54;
+  margin: 6px 0;
+}
+.chainFlow {
+  border-top: 1px solid #cdd5dc;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.chainFlow button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  color: #86400b;
+  cursor: pointer;
+  font-weight: 650;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 8px 0;
+}
+.chainFlow .meta { margin: 0 0 5px; }
+.chainAlert { color: #933809; font-weight: 600; }
+.chainOrder {
+  margin-top: 8px;
+  background: #edf4f5;
+  border-left: 3px solid #327270;
+  padding: 8px 10px;
+}
+@container (max-width: 660px) {
+  .chainDiagram { grid-template-columns: minmax(0, 1fr); }
+  .chainArrow { transform: rotate(90deg); margin: 4px auto; }
+}

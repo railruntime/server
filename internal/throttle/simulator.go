@@ -23,6 +23,7 @@ func (c Controller) active(now time.Time) bool {
 }
 
 type Settings struct {
+	Calibration *Calibration
 	Members     []Member
 	Profile     Profile
 	Performance *Performance
@@ -37,6 +38,7 @@ type Command struct {
 	Label       string                           `json:"label,omitempty"`
 }
 type State struct {
+	SpeedGoal   int                `json:"speedGoal"`
 	Pending     bool               `json:"pending,omitempty"`
 	Requested   bool               `json:"requested,omitempty"`
 	Requester   string             `json:"requester,omitempty"`
@@ -62,6 +64,9 @@ type State struct {
 	Label       string             `json:"label"`
 }
 type cab struct {
+	id              string
+	record          Recorder
+	calibration     *Calibration
 	handoffRevision uint64
 	pending         *handoff
 	lastCandidate   Controller
@@ -77,12 +82,16 @@ type cab struct {
 	saving   bool
 }
 type Simulator struct {
-	mu   sync.Mutex
-	cabs map[string]*cab
+	Record Recorder
+	mu     sync.Mutex
+	cabs   map[string]*cab
 }
 
 func (c *cab) stop() {
-	c.Speed, c.Target = 0, 0
+	c.Speed, c.Target, c.SpeedGoal = 0, 0, 0
+	for _, u := range c.children {
+		u.stop()
+	}
 	clear(c.Active[:])
 	clear(c.until[:])
 }
@@ -95,6 +104,7 @@ func (c *cab) release() {
 }
 func (c *cab) expire(now time.Time) {
 	if c.Owner != "" && (!now.Before(c.deadline) || !c.driver.active(now)) {
+		c.event(c.Owner, "expired")
 		c.release()
 		c.Revision++
 	}
@@ -114,6 +124,9 @@ func (s *Simulator) Tick() bool {
 	changed := false
 	now := time.Now()
 	for _, c := range s.cabs {
+		if c.parent != nil {
+			continue
+		}
 		before, frame := c.Revision, c.Frame
 		c.expire(now)
 		changed = changed || before != c.Revision || frame != c.Frame
@@ -154,6 +167,7 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 				parent.finishRequest("ended")
 				parent.stop()
 				parent.Emergency = true
+				parent.event(actor.User, "emergency")
 				parent.Revision++
 			}
 			return snapshot(parent.memberView(c, id)), parent.Revision != before || parent.Frame != frame, nil
@@ -195,20 +209,26 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 	case cmd != nil:
 		err = s.execute(c, actor, *cmd, now)
 		if err == nil && cmd.Action == "take" {
-			s.attach(c)
+			// Freeze calibration for the lease, including any handoff.
+			c.calibration = initial.Calibration
+			s.attach(c, initial.Members)
 		}
 
 	}
+	if err == nil && cmd != nil {
+		c.event(actor.User, cmd.Action)
+	}
 	state := c.State
+	state.Units = make([]Unit, len(c.Units))
+	for i := range c.Units {
+		state.Units[i] = c.unitReading(i)
+	}
 	state.Mine = c.Owner != "" && actor == c.driver
 	c.describeRequest(&state, actor)
 	return snapshot(state), c.Revision != before || c.Frame != frame, err
 }
 func snapshot(state State) State {
-	state.Units = append([]Unit(nil), state.Units...)
-	for i, m := range state.Units {
-		state.Units[i] = m.project(state)
-	}
+
 	state.Profile = append(Profile(nil), state.Profile...)
 	state.Light, state.Bell, state.Whistle, state.Aux = state.Active[0], state.Active[1], state.Active[2], state.Active[3]
 	state.Label = state.Profile[3].Label

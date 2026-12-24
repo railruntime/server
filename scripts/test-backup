@@ -31,8 +31,12 @@ INSERT INTO car_capacity SELECT e.id,c.id,70,15,10 FROM equipment e,commodity c;
 INSERT INTO freight(car_id,commodity_id,supplier,customer,amount,stage,ready_at)
 SELECT car_id,commodity_id,a.id,b.id,70,'loading',105 FROM car_capacity,industry a,industry b WHERE a.name='Mine' AND b.name='Plant';
 INSERT INTO freight_receipt VALUES (nextval('freight_id_seq'),'002','Coal','Mine','Plant',now());
-UPDATE railroad SET plan_revision=7,plan_background=decode('00ff02','hex'),
-physical_plan='{"width":48,"height":24,"grid":1,"scale":100,"opacity":40,"offset":{"x":0,"y":0},"pins":{},"segments":[{"kind":"straight","a":{"x":2,"y":4},"b":{"x":16,"y":4}}]}';
+UPDATE track_layout SET plan_revision=7,plan_background=decode('00ff02','hex'),
+physical_plan='{"width":48,"height":24,"grid":1,"scale":100,"opacity":40,"offset":{"x":0,"y":0},"pins":{},"segments":[{"kind":"straight","a":{"x":2,"y":4},"b":{"x":16,"y":4}}]}' WHERE id='main';
+INSERT INTO site(id,name) VALUES ('shop','Workshop');
+INSERT INTO track_layout(site_id,name,origin_x) VALUES ('shop','Test track',14);
+INSERT INTO simulation(economy_id,name) VALUES ('shop','Workshop');
+UPDATE track_layout SET economy_id='shop' WHERE site_id='shop';
 UPDATE simulation SET running=true, offline=true, elapsed_minutes=90;
 SQL
 archive=$work/snapshot
@@ -46,13 +50,13 @@ reject restore "$work/bad" "$target"
 scripts/railroad --native restore "$archive" "$target"
 touch "$work/restored"
 query() { psql -XAt -v ON_ERROR_STOP=1 -d "$1" -c "$2"; }
-[[ $(query "$PGDATABASE" 'SELECT running FROM simulation') == t ]]
-[[ $(query "$target" 'SELECT running,offline,elapsed_minutes FROM simulation') == 'f|t|90' ]]
+[[ $(query "$PGDATABASE" 'SELECT bool_and(running) FROM simulation') == t ]]
+[[ $(query "$target" 'SELECT count(*),bool_or(running),bool_and(offline),min(elapsed_minutes) FROM simulation') == '2|f|t|90' ]]
 [[ $(query "$target" "SELECT r.name,advance_minutes,encode(photo,'hex'),l.name FROM railroad r JOIN equipment e ON r.id=e.railroad_id JOIN location l ON l.id=e.location_id") == 'Valley|45|00ff01|Mine' ]]
 [[ $(query "$target" 'SELECT count(*) FROM freight_receipt') == 1 ]]
 [[ $(query "$target" "SELECT nextval('movement_seq_seq')") == 2 ]]
-[[ $(query "$target" "SELECT nextval('freight_id_seq'),stage,ready_at-elapsed_minutes FROM freight,simulation") == '3|loading|15' ]]
+[[ $(query "$target" "SELECT nextval('freight_id_seq'),stage,ready_at-elapsed_minutes FROM freight JOIN simulation USING(economy_id)") == '3|loading|15' ]]
 [[ $(query "$target" "SELECT sum(quantity60)::int FROM inventory") == 12000 ]]
-plan="SELECT plan_revision,encode(plan_background,'hex'),physical_plan FROM railroad"
+plan="SELECT site_id,name,economy_id,origin_x,plan_revision,encode(plan_background,'hex'),physical_plan FROM track_layout ORDER BY id"
 [[ $(query "$target" "$plan") == "$(query "$PGDATABASE" "$plan")" ]]
 echo 'Backup round trip passed'

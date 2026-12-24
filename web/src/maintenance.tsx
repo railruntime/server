@@ -1,3 +1,4 @@
+import { CommissionHistory } from "./commissionHistory";
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "./ui";
@@ -20,7 +21,7 @@ type Entry = ServiceState & {
   label: string;
 };
 
-function today() {
+export function today() {
   const now = new Date();
   return [
     now.getFullYear(),
@@ -111,11 +112,12 @@ function History({ path }: { path: string }) {
 }
 
 type Props = {
+  showReports?: boolean;
   item: Equipment;
   close: () => void;
   saved: (state: ServiceState) => void;
 };
-export function Maintenance({ item, close, saved }: Props) {
+export function Maintenance({ item, close, saved, showReports }: Props) {
   const modal = useRef<HTMLDialogElement>(null);
   const [base, setBase] = useState<ServiceState>(item);
   const [kind, setKind] = useState("Inspection");
@@ -181,6 +183,9 @@ export function Maintenance({ item, close, saved }: Props) {
         </Button>
       </div>
       <ServiceSummary item={item} />
+      {item.kind === "Locomotive" && (
+        <CommissionHistory id={item.id} expanded={showReports} />
+      )}
       <form
         key={"form-" + base.serviceRevision}
         className="mt-4 grid gap-4 sm:grid-cols-2"

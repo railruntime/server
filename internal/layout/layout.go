@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"github.com/railruntime/server/internal/activity"
+	"github.com/railruntime/server/internal/economy"
 	"regexp"
 	"strings"
 	"time"
@@ -16,13 +17,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type Store struct{ DB *pgxpool.Pool }
+type Store struct {
+	DB       *pgxpool.Pool
+	LayoutID string
+}
 type Location struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-	X    int    `json:"x"`
-	Y    int    `json:"y"`
+	LayoutID string `json:"layoutId"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	X        int    `json:"x"`
+	Y        int    `json:"y"`
 }
 
 var trackColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -56,12 +61,15 @@ type Movement struct {
 	RecordedAt  time.Time `json:"recordedAt"`
 }
 type Map struct {
-	Commodities []Commodity `json:"commodities"`
-	Industries  []Industry  `json:"industries"`
-	Consists    []Consist   `json:"consists"`
-	Locations   []Location  `json:"locations"`
-	Tracks      []Track     `json:"tracks"`
-	Positions   []Position  `json:"positions"`
+	Economies   []economy.Definition `json:"economies"`
+	Sites       []Site               `json:"sites"`
+	Layouts     []Network            `json:"layouts"`
+	Commodities []Commodity          `json:"commodities"`
+	Industries  []Industry           `json:"industries"`
+	Consists    []Consist            `json:"consists"`
+	Locations   []Location           `json:"locations"`
+	Tracks      []Track              `json:"tracks"`
+	Positions   []Position           `json:"positions"`
 }
 type Move struct {
 	EquipmentID string  `json:"equipmentId"`
@@ -90,7 +98,19 @@ func rows[T any](ctx context.Context, q pgx.Tx, sql string, args ...any) ([]T, e
 func (s Store) Read(ctx context.Context) (m Map, err error) {
 	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var e error
-		m.Locations, e = rows[Location](ctx, tx, "SELECT id,name,kind,coalesce(x,0),coalesce(y,0) FROM location ORDER BY lower(name)")
+		m.Economies, e = rows[economy.Definition](ctx, tx, "SELECT economy_id,name,name_revision FROM simulation ORDER BY lower(name)")
+		if e != nil {
+			return e
+		}
+		m.Sites, e = rows[Site](ctx, tx, "SELECT id,name,revision FROM site ORDER BY lower(name)")
+		if e != nil {
+			return e
+		}
+		m.Layouts, e = rows[Network](ctx, tx, "SELECT coalesce(economy_id,''),id,site_id,name,origin_x,origin_y,revision FROM track_layout ORDER BY lower(name),id")
+		if e != nil {
+			return e
+		}
+		m.Locations, e = rows[Location](ctx, tx, "SELECT layout_id,id,name,kind,coalesce(x,0),coalesce(y,0) FROM location ORDER BY lower(name)")
 		if e != nil {
 			return e
 		}
@@ -129,6 +149,9 @@ func check(err error) error {
 		case "23505":
 			return Conflict("That location name, grid position or track already exists.")
 		case "23503":
+			if strings.HasPrefix(db.ConstraintName, "transfer_link_") {
+				return Conflict("Remove the transfer connection before deleting this terminal.")
+			}
 			if db.ConstraintName == "industry_location_id_fkey" {
 				return Conflict("Move or remove the industries at this location first.")
 			}
@@ -141,6 +164,7 @@ func check(err error) error {
 	return err
 }
 func (s Store) SaveLocation(ctx context.Context, id string, l Location) (Location, error) {
+	l.LayoutID = s.LayoutID
 	l.Name = strings.TrimSpace(l.Name)
 	l.Kind = strings.TrimSpace(l.Kind)
 	if l.Name == "" || strings.EqualFold(l.Name, "Unknown") || !valid(l.Name, 80) || l.Kind == "" || !valid(l.Kind, 40) || ((l.X != 0 || l.Y != 0) && (l.X < 1 || l.X > 100 || l.Y < 1 || l.Y > 100)) {
@@ -148,9 +172,9 @@ func (s Store) SaveLocation(ctx context.Context, id string, l Location) (Locatio
 	}
 	var err error
 	if id == "" {
-		err = activity.Row(ctx, s.DB, "INSERT INTO location(railroad_id,name,kind,x,y) SELECT id,$1,$2,nullif($3::integer,0),nullif($4::integer,0) FROM railroad RETURNING id", l.Name, l.Kind, l.X, l.Y).Scan(&l.ID)
+		err = activity.Row(ctx, s.DB, "INSERT INTO location(layout_id,railroad_id,name,kind,x,y) SELECT $5,id,$1,$2,nullif($3::integer,0),nullif($4::integer,0) FROM railroad RETURNING id", l.Name, l.Kind, l.X, l.Y, s.LayoutID).Scan(&l.ID)
 	} else {
-		err = activity.Row(ctx, s.DB, "UPDATE location SET name=$2,kind=$3,x=nullif($4::integer,0),y=nullif($5::integer,0) WHERE id::text=$1 RETURNING id", id, l.Name, l.Kind, l.X, l.Y).Scan(&l.ID)
+		err = activity.Row(ctx, s.DB, "UPDATE location SET name=$2,kind=$3,x=nullif($4::integer,0),y=nullif($5::integer,0) WHERE id::text=$1 AND layout_id=$6 RETURNING id", id, l.Name, l.Kind, l.X, l.Y, s.LayoutID).Scan(&l.ID)
 	}
 	return l, check(err)
 }
@@ -165,26 +189,26 @@ func (s Store) SaveTrack(ctx context.Context, id string, t Track) (Track, error)
 	if t.Bend != nil && (*t.Bend < -100 || *t.Bend > 100) {
 		return t, Invalid("Track bend must be between -100 and 100.")
 	}
-	args := []any{t.Name, t.A, t.B, t.Color, t.Bend, t.ShowLabel}
+	args := []any{t.Name, t.A, t.B, t.Color, t.Bend, t.ShowLabel, s.LayoutID}
 	query := `INSERT INTO track(name,a,b,color,bend,show_label)
  SELECT $1,a.id,b.id,coalesce($4::text,'#384452'),coalesce($5::smallint,0),coalesce($6::boolean,false)
- FROM location a JOIN location b USING(railroad_id)
- WHERE a.id::text=$2 AND b.id::text=$3 RETURNING id,color,bend,show_label`
+ FROM location a JOIN location b USING(railroad_id,layout_id)
+ WHERE a.id::text=$2 AND b.id::text=$3 AND a.layout_id=$7 RETURNING id,color,bend,show_label`
 	if id != "" {
 		args = append(args, id)
 		query = `UPDATE track SET name=$1,a=l.id,b=r.id,color=coalesce($4,color),bend=coalesce($5,bend),show_label=coalesce($6,show_label)
- FROM location l JOIN location r USING(railroad_id)
- WHERE l.id::text=$2 AND r.id::text=$3 AND track.id::text=$7 RETURNING track.id,color,bend,show_label`
+ FROM location l JOIN location r USING(railroad_id,layout_id)
+ WHERE l.id::text=$2 AND r.id::text=$3 AND l.layout_id=$7 AND track.id::text=$8 AND track.a IN (SELECT id FROM location WHERE layout_id=$7) RETURNING track.id,color,bend,show_label`
 	}
 	err := activity.Row(ctx, s.DB, query, args...).Scan(&t.ID, &t.Color, &t.Bend, &t.ShowLabel)
 	return t, check(err)
 }
 func (s Store) Delete(ctx context.Context, id string, track bool) error {
-	sql := "DELETE FROM location WHERE id::text=$1"
+	sql := "DELETE FROM location WHERE id::text=$1 AND layout_id=$2"
 	if track {
-		sql = "DELETE FROM track WHERE id::text=$1"
+		sql = "DELETE FROM track WHERE id::text=$1 AND a IN (SELECT id FROM location WHERE layout_id=$2)"
 	}
-	tag, err := activity.Exec(ctx, s.DB, sql, id)
+	tag, err := activity.Exec(ctx, s.DB, sql, id, s.LayoutID)
 	if err != nil {
 		return check(err)
 	}

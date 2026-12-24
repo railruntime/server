@@ -8,7 +8,8 @@ BEGIN
   END IF;
 END $$;
 
-INSERT INTO railroad(name,plan_revision,physical_plan) VALUES ('Pine Ridge & River',1,$plan$
+INSERT INTO railroad(name) VALUES ('Pine Ridge & River');
+UPDATE track_layout SET plan_revision=1,physical_plan=$plan$
 {
   "width":144,"height":72,"grid":2,"opacity":50,"scale":100,"offset":{"x":0,"y":0},
   "segments":[
@@ -41,7 +42,7 @@ INSERT INTO railroad(name,plan_revision,physical_plan) VALUES ('Pine Ridge & Riv
     "00000000-0000-4000-8000-000000000003":{"x":48,"y":10}
   }
 }
-$plan$);
+$plan$ WHERE id='main';
 INSERT INTO location(id,railroad_id,name,kind)
 SELECT ('00000000-0000-4000-8000-00000000000'||n)::uuid,id,label,k
 FROM railroad CROSS JOIN (VALUES (1,'Pine Ridge','Industry'),(2,'River Bend','Industry'),(3,'West Yard','Yard')) l(n,label,k);

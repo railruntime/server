@@ -1,5 +1,15 @@
 import type { Equipment } from "./main";
+export type NamedEntry = { id: string; name: string; revision: number };
+export type Site = NamedEntry;
+export type EconomyInfo = NamedEntry;
+export type Network = Site & {
+  economyId: string;
+  siteId: string;
+  x: number;
+  y: number;
+};
 export type Place = {
+  layoutId: string;
   id: string;
   name: string;
   kind: string;
@@ -34,6 +44,9 @@ export type Industry = Omit<Commodity, "unit"> & {
   consumes: string[];
 };
 export type Layout = {
+  economies: EconomyInfo[];
+  sites: Site[];
+  layouts: Network[];
   commodities: Commodity[];
   industries: Industry[];
   consists: Consist[];

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { NetworkContext } from "./network";
+import { useContext, useState } from "react";
 import { usePhysicalPlan } from "./board";
 import { useDetection } from "./blocks";
 import { PlanScene } from "./planScene";
@@ -13,6 +14,22 @@ export function useCabRoute(
   mine: boolean,
   ready: boolean,
 ) {
+  const network = useContext(NetworkContext);
+  return <CabRoute key={network} {...{ id, layout, headers, mine, ready }} />;
+}
+function CabRoute({
+  id,
+  layout,
+  headers,
+  mine,
+  ready,
+}: {
+  id: string;
+  layout: Layout | undefined;
+  headers: Record<string, string>;
+  mine: boolean;
+  ready: boolean;
+}) {
   const { plan, failed } = usePhysicalPlan();
   const d = plan?.drawing;
   const monitor = useDetection(

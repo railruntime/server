@@ -12,7 +12,7 @@ Overview reads separate endpoints that can reflect slightly different moments. I
 
 ## Simulated throttle
 
-Open **Operations → Throttle** and choose an in-service locomotive. This is a software simulator. It never drives hardware, consumes inventory or moves roster markers. Viewers can watch. Operators and administrators can take control, apply a target speed or step by five percentage points, change direction at zero, switch lights and bell, and sound a one-second whistle. Under **Simulator settings**, you can also simulate a link failure.
+Open **Operations → Throttle** and choose an in-service locomotive. This is a software simulator. It never drives hardware, consumes inventory or moves roster markers. Viewers can watch. Operators and administrators can take control, apply a target speed or step by five percentage points, change direction at zero, switch lights and bell, and trigger a whistle (one second by default). Under **Simulator settings**, you can also simulate a link failure.
 
 ### Cab mode
 
@@ -41,18 +41,67 @@ A stopped train still occupies its route. A locomotive already placed on the lay
 
 1. In **Consists**, add locomotives in front-to-rear order. Cars may be anywhere in the list. Choose **Front** or **Rear** for each locomotive and enter a speed trim from −20% to +20%. Save the consist.
 2. Open **Throttle** and select the named consist. At least one locomotive is required and all locomotives must be in service. Release individual controls, reconnect disconnected engines and reset any latched stops first.
-3. Select **Take control** to claim all locomotives together. Each row shows its simulated direction, speed and target. A rear-facing engine runs in reverse when the consist goes forward. At a group target of 50%, −10% trim gives a 45% target. Controls respect the most restrictive adjusted speed limit and momentum rates.
+3. Select **Take control** to claim all locomotives together. Each row shows its simulated direction, speed and target. A rear-facing engine runs in reverse when the consist goes forward. At a group target of 50%, −10% trim gives a 45% target. The most restrictive adjusted speed limit applies. Each locomotive uses its own direction gain, curve, acceleration and braking. The route uses the rounded mean simulated speed and remains in motion until all units stop. This is a display model without coupler forces.
 4. Use the function buttons for the first locomotive only. Stop and release the consist before editing individual performance or functions. Saving a consist edit or disbanding it stops and releases group control. Manual recorded movements remain separate.
 
 An operator viewing an individual member can emergency-stop its active consist. Reset from the group throttle before releasing. If control ends while latched, reset the affected locomotives individually before taking the group again.
 
 ### Tune a locomotive
 
-To change how a locomotive drives, take control while stopped and open **Simulator settings → Performance**. Set a speed limit from 1 to 100%. Turn on **Simulate momentum** to ramp speed gradually. Acceleration and braking are percentage points per second. For example, a 60% limit with acceleration 10 and braking 20 takes six seconds to reach the limit and three to stop. Save the settings to PostgreSQL with **Save performance**. Saving switches all functions off. The default is a 100% limit and instant response.
+### Preset library
+
+Open **Railroad → Preset library** as an operator or administrator. The page works without a connected device or throttle lease. Select **Locomotives**, **Functions** or **Performance**. Search by preset name or an enabled function label within that category. Shared entries appear before built-ins.
+
+- **New preset** starts from the defaults. Choose a type and name. For a combined preset, use **Copy performance from** and **Copy functions from** independently. For example, combine Diesel functions with the Diesel switcher speed limit, then tune braking and choose **Create preset**.
+- **Duplicate** starts an editable copy. You can change the copy’s type to extract just the functions or performance from a combined preset. Built-ins remain read-only.
+- **Edit** changes a shared entry for future use. **Save as new** creates another entry under a different name. If another operator changed the original, save your draft as new or cancel and refresh before editing again.
+- **Delete** asks for confirmation and removes only the shared entry. Existing locomotive copies keep their settings.
+
+Use **Roster** to apply a saved preset to a locomotive. The library never sends commands, changes roster settings or applies edits to active controllers.
+
+### Import and export JSON
+
+Select a preset and choose **Export JSON** to download a single entry, including a built-in. **Export shared** downloads the shared library across all three categories. Files contain names and settings only. They omit database IDs, revisions, locomotive assignments and live state.
+
+Choose **Import JSON** and open a file such as the [three-preset example](examples/railruntime-presets.json). The browser sends the file contents to your local server for validation. Review the proposed names, rename or deselect entries, then confirm. Cancel leaves the library unchanged.
+
+Imports create shared copies. Function names are independent of driving names. Performance and combined locomotive presets share a name space. The review suggests new names for collisions, including built-ins. If any selected name becomes unavailable before the save completes, the whole import rolls back. Apply imported presets separately in the roster.
+
+Version 1 uses UTF-8 JSON with `format` set to `railruntime.presets`, numeric `version` set to 1 and a `presets` array of 1–500 entries. The file limit is 2 MiB. Each entry has a `name` of up to 48 characters and either an eight-slot `profile`, a `performance` object or both. See the [API schemas](../api/openapi.yaml) for field ranges.
+
+### Shared driving templates
+
+1. In **Throttle → Layout simulator**, select a single locomotive, take control and open **Simulator settings**.
+2. Adjust the performance and function editors. To start from a combination, preview one under **Locomotive presets and saved performance** and choose **Copy to editor**. Default, Steam, Diesel switcher, Road diesel and Passenger are built in. Both diesels use the Diesel function layout.
+3. Open **Save or manage driving templates**. Choose **Performance only** to capture speed limit, momentum, acceleration and braking. Choose **Locomotive preset** to include all eight function slots too. Name the template and choose **Save new template**. The library captures the current editor values, including unsaved changes. Saving a template does not operate or reconfigure the locomotive.
+4. To apply both editor drafts to this locomotive, stop and choose **Save functions and performance**. This clears function outputs. The individual save buttons still work separately. A performance-only copy leaves function edits intact.
+5. In **Roster**, choose a **Locomotive preset** for a complete setup, or leave **Separate settings** selected and pick a shared entry under **Performance preset**. Review channel assignments before saving. Release the layout cab or consist first. Replacing functions also requires any bound simulator to be idle and connected.
+
+For example, save a 35% limit and gradual braking as “Yard service” to reuse across engines with different lights. Combine those values with a diesel’s ditch lights and horn in “Yard diesel” for a one-selection setup.
+
+Administrators and operators share the library. Select a custom entry, copy it into the editors, revise it, then choose **Replace with editor settings**. The name can change. To switch between performance-only and combined, save a new entry. Refresh after a revision conflict. Replacing or deleting a template leaves previously configured locomotives unchanged.
+
+### Performance presets
+
+In **Roster → Add equipment** or **Edit equipment**, choose **Locomotive** and select a performance preset independently of the function template. For example, pair Diesel lights and sounds with Diesel switcher handling for yard work. The preview estimates the time from rest to the limit and from that speed to a normal stop.
+
+| Preset | Speed limit | Acceleration | Braking |
+| --- | ---: | ---: | ---: |
+| Default | 100% | Instant | Instant |
+| Steam | 75% | 5%/s | 10%/s |
+| Diesel switcher | 40% | 12%/s | 24%/s |
+| Road diesel | 80% | 8%/s | 16%/s |
+| Passenger | 100% | 10%/s | 15%/s |
+
+Rates are percentage points per second. The four named train types enable momentum. These are illustrative layout simulator settings. They do not limit motor commands on the decoder bench or handheld.
+
+Release the layout cab or consist before replacing settings in the roster. **Keep current performance** preserves existing tuning. Choosing **Default** explicitly restores instant response. Each save copies values for this locomotive only.
+
+To change how a locomotive drives, take control while stopped and open **Simulator settings → Performance**. Pick a preset to load its values, then adjust any field before saving. Set a speed limit from 1 to 100%. Turn on **Simulate momentum** to ramp speed gradually. Acceleration and braking are percentage points per second. For example, a 60% limit with acceleration 10 and braking 20 takes six seconds to reach the limit and three to stop. Save the settings to PostgreSQL with **Save performance**. Saving switches all functions off. The default is a 100% limit and instant response.
 
 The large reading shows simulated speed. The slider and step buttons change the target. **Stop** sets the target to zero and applies braking when momentum is on. Wait for both readings to reach zero before reversing, releasing control or saving settings. **Emergency stop** immediately clears both readings.
 
-To customize a locomotive, take control, stop and open **Simulator settings → Function profile**. Check the buttons you want, give each enabled button a unique name and choose **Toggle** for an on/off switch or **Pulse** for a one-second activation. Headlight, bell, whistle and cab light start enabled. Smoke, engine sound and two accessory slots are optional. Select **Save profile** to switch off all functions and update other browsers. PostgreSQL keeps each locomotive’s profile across restarts. Live switches, speed and ownership reset. Buttons show simulated state only. They do not play audio or generate visual effects.
+To customize a locomotive, take control, stop and open **Simulator settings → Function profile**. Check the buttons you want, give each enabled button a unique name and choose **Toggle** for an on/off switch or **Pulse** for a timed activation of 100–5000 ms. A [bound host bench](bench.md#locomotive-functions) also receives this profile when stopped. Headlight, bell, whistle and cab light start enabled. Smoke, engine sound and two accessory slots are optional. Select **Save profile** to switch off all functions and update other browsers. PostgreSQL keeps each locomotive’s profile across restarts. Live switches, speed and ownership reset. Buttons show simulated state only. They do not play audio or generate visual effects.
 
 ### Transfer control
 
@@ -77,10 +126,32 @@ Attach one JPEG or PNG per item (5 MiB and 16 megapixels maximum). Select a thum
 
 Open **Operations → Live operations** or bookmark `/#/live-operations`. All signed-in users can monitor simulated throttles. When driving, keep the controlling throttle visible in another window or on another device. A hidden throttle stops renewing its lease. Monitoring never renews a lease.
 
-- **Active** shows throttles held by operators, including those stopped. The totals count each active consist once and each operator username once. Moving counts controlled throttles with nonzero simulated speed.
-- **Faults** shows latched emergency stops and simulated link loss. Reconnect or reset from Throttle. A refresh warning means the browser may be showing older readings.
-- **All** includes idle locomotives. **Not opened** means the server has no simulator reading for that locomotive since startup. Connected refers to the virtual link only.
-- Search by operator, consist or locomotive. A member match shows the entire active consist, including the adjusted speed and direction of each engine.
+Operators and administrators see each bound simulator alongside its roster locomotive. The **Layout** reading comes from the server simulator. **Bench** shows the decoder's reported demand, simulated speed when available, active functions and controller label. Each simulator has its own control session and stop. The readings may arrive at different times. Neither source updates recorded equipment positions.
+
+- **Active** includes rows held by either controller, even at zero speed. The totals distinguish owned layout cabs and owned benches. Moving and fault totals count each row once. A controlled consist groups its members and their benches together.
+- **Faults** includes layout emergency stops and link loss, unavailable bench telemetry, trips, uncertain control and interrupted web supervision. Check the corresponding throttle or local bench. The monitor clears readings on refresh failure.
+- **All** includes idle locomotives. **Not opened** refers only to the layout cab. An unknown bench reading gives no assurance of standstill. Function names require confirmed settings. Unmatched settings show slot numbers.
+- Search by operator, controller label, bench, consist or locomotive. Roster shows the same observations beside each locomotive. Throttle shows the other simulator's activity for the selected equipment.
+
+The read-only feed refreshes every second while visible and on layout changes. Viewer accounts use only the layout feed. Monitoring cannot issue commands or keep a decoder moving.
+
+## Locomotive history
+
+Select the clock icon on **Roster** or **Live operations**. Operators and administrators can review the latest 100 events for a locomotive. The dialog refreshes every five seconds while visible. The source filter applies to those 100 events. Times use the browser's local time zone.
+
+| Source | Meaning |
+| --- | --- |
+| Layout | Accepted simulator commands, transfers, route stops and lease expiry. A consist records control changes for its members and function commands for its lead. |
+| Gateway | A browser request reached the bench. A forwarded stop may still be lost on the simulated radio. |
+| Decoder | Assignment changes and observed bench transitions, including ownership, link loss, trips, motion and watchdog stops. Polls can miss brief changes. |
+| Journal | [Offline history](bench.md#offline-history) from the simulator, including completed motion intervals and local watchdog events. |
+| Movement | Recorded origin and destination. |
+| Service | A maintenance or service status entry at the time it was recorded. |
+| Commissioning | A simulated report at the time it was imported. |
+
+Use the throttle and decoder console for current state. The history cannot verify physical standstill. Recorded movement, service and commissioning data retain their existing storage rules. Migration 031 starts a separate PostgreSQL history for new control and device events with a target of 500 per locomotive. It preserves the locomotive ID across reassignment. Prior device events stay in Devices because their historical bindings are unknown. A delayed report older than the current binding is excluded. Keep the database and server clocks synchronized.
+
+Layout and gateway events use a bounded queue so logging cannot hold up control. The server allows two seconds to drain during graceful shutdown. Overload, database failure, abrupt shutdown or disconnected operation can leave gaps. Heartbeats and routine telemetry samples are omitted. Use this history for troubleshooting.
 
 ## Dispatcher
 
@@ -134,6 +205,20 @@ As admin, open **System → Activity**. Search for part of a username, action or
 Times use the browser's local time. Automatic worker assignments appear under `@system`. A consist move records one entry per member. Account changes show the affected username and role. Passwords, notes and photo contents stay out of the log.
 
 History starts when migration 012 is installed. The log includes saved changes, excludes sign-in attempts and routine clock ticks, and has no automatic expiry. Database backups include this history. Protect the archive accordingly.
+
+## Sites and layouts
+
+A site represents a physical space. A layout has its own plan and simulated infrastructure. The initial **Home / Main layout** holds your existing drawing, tracing image, locations and assignments.
+
+1. As administrator, open **Track layout → Manage sites**. Choose **+ New site**, enter a name such as Basement and select **Create site**. You can also rename Home.
+2. Select **+ New layout** and create an Outer Mainline. Set its offsets to zero. Set its table size in the plan editor and save.
+3. Create an Inner Railway at the same site. For a 56 × 24 inch table centered on a 96 × 48 inch table, use a left offset of 20 inches and a top offset of 12 inches. Offsets position the entire layout in the site without changing its drawing coordinates.
+4. Open **Site view** to compare saved drawings. Toggle each layer and choose a saved layout image as the common backdrop if available. This view uses saved geometry and recorded positions. Use **Dispatcher** on the individual layout to check simulated indications.
+5. To move a layout, select the destination site under **Manage sites**, choose the existing layout from its original group, check both offsets and confirm the move. Sites and layouts support creation and editing. Deletion is unavailable.
+
+The browser remembers the selected layout across Overview, Dispatcher, Throttle and Track layout. Other open tabs keep their own selections. Switching views does not stop trains, release locked routes or hand off a cab. Return to the original layout to manage a train placed there. A shared site or visual overlap creates no track connections.
+
+Location names remain unique across the railroad for movement history. The roster and manual movement journal remain railroad-wide. Each layout can join one [economy](#manage-economies) or run without one. A manual movement between layouts records your observation. It does not simulate transit.
 
 ## Define the layout
 
@@ -230,7 +315,7 @@ Use **Edit consist** to rename, detach or add members. Detach equipment before m
 
 Open **Industries** and add a commodity such as Coal. In **Track layout**, create the locations where cars will be spotted. Return to **Industries**, add Summit Mine at its siding and select Coal under **Produces**. Add Valley Power at its own service point and select Coal under **Consumes**.
 
-**Potential shipments** now pairs Summit Mine with Valley Power. Each pair represents a possible shipment based on matching commodities. This list does not evaluate connectivity or availability. The optional Economy screen calculates inventory and low-stock demand separately. Automatic assignments are optional and start disabled.
+**Potential shipments** now pairs Summit Mine with Valley Power. Each pair connects different service points in the same economy with matching commodities. This list does not evaluate connectivity or availability. The optional Economy screen calculates inventory and low-stock demand separately. Automatic assignments are optional and start disabled.
 
 Use the pencil to change names, service points or commodity lists. Several industries may use one location. Remove industry links before deleting a commodity or location. Deleting an industry retains its service point and the commodity catalog.
 
@@ -239,6 +324,19 @@ Use the pencil to change names, service points or commodity lists. Several indus
 Open **Settings** to rename the railroad or set shared defaults. **Save defaults** stores the name and three whole-minute values in PostgreSQL. Manual advances start at 60 minutes and accept 1–525600. New car capacities start at 15 minutes for loading and 10 for unloading. Each accepts 0–525600, with zero allowing immediate confirmation. Operators can override these values for each advance or capacity. Changes leave existing capacities, orders and balances intact.
 
 The server checks the railroad revision when saving defaults. The freight planning switch saves immediately and uses the same planner as **Freight**. Clock settings save separately and use the same simulation as **Economy**. Pause before editing the clock.
+
+## Manage economies
+
+An economy gives a group of layouts one clock and one freight planner. Sites describe physical spaces and do not determine economic membership. Upgrading keeps existing layouts, stock, orders, deadlines and receipts in **Main economy**. New layouts start with **No economy**.
+
+1. As administrator, open **Economy → Manage economies**. Use **New economy**, enter a name and choose **Create economy**. The new clock starts paused. To rename the selected economy, edit its name and choose **Rename economy**.
+2. Under **Layout assignments**, choose an economy beside a layout and select **Apply**. The outer mainline and inner railway can share a regional economy with a garage layout at another site. Assign a holiday layout to a different economy for its own date and speed.
+3. Pause both affected economies before reassigning a layout. Finish or cancel active orders involving its industries or cars recorded there. Inventory stays with its industries. Choose **No economy** to freeze those balances and exclude them from planning. Completed receipts stay in the original economy.
+4. Select the desired economy at the top of **Economy**, **Freight** or **Settings**. These pages remember that selection together. Overview and Dispatcher follow the selected layout instead. The simulation can keep running while you view a different economy.
+
+Clocks, inventories, order generation and handling timers run independently. Cars with recorded locations are eligible for planning only in the economy containing that location. Unlocated cars are available to any planner, with at most one assignment per car. Commodity definitions, capacities, the roster and operating sessions remain shared. Session duration in simulated minutes follows the original economy even if renamed.
+
+The freight planner can match industries on disconnected layouts in the same economy. Set up a [virtual connection](#transfer-freight-between-layouts) for cargo, or record a manual movement if you physically transfer the same car.
 
 ## Run an optional economy
 
@@ -249,7 +347,7 @@ Leave **Economy** untouched for a roster-only railroad. The simulation starts pa
 3. Configure the plant's input with a capacity of 250, starting stock of 54 and consumption of 4 per hour. Set the reorder threshold to 50 and target to 200.
 4. Advance 60 minutes. The mine should show 110 tons and the plant 50. The plant needs 150 tons to reach its target. This is a suggestion. Enable planning in Freight or generate orders manually to allocate cars. Inventory moves only on confirmation.
 
-**Clock settings** lets you set the calendar and a whole-number multiplier from 1× through 1440×. Changing the displayed date does not recalculate stock. Use **Advance** for manual operation or **Resume** for real-time or accelerated operation. Advance processes whole simulated minutes. Inventory stops at zero or capacity. Each input and output runs independently. Amounts and rates accept up to three decimal places.
+**Clock settings** lets you set the calendar and a whole-number multiplier from 1× through 1440×. Changing the displayed date does not recalculate stock. Use **Advance** for manual operation or **Resume** for real-time or accelerated operation. Advance processes whole simulated minutes. Inventory stops at zero or capacity. Inputs and outputs run independently unless linked in a recipe. Amounts and rates accept up to three decimal places.
 
 While running, the clock continues after the browser closes. Pause at the end of an operating session. By default the server restarts paused at the last saved tick. Enable offline progression to count downtime and resume a previously running clock on startup. The simulated calendar has no time zone or daylight saving adjustments.
 
@@ -263,7 +361,50 @@ Only the claimant can advance or cancel a claimed order. The claimant or admin c
 
 **Sessions → Switching assignments** shows who claimed each order and whether it is active, released, cancelled, delivered or unfinished. A handoff creates separate entries for each claim. Ending a session releases unfinished claims and keeps the freight orders available. Solo operation can continue without claims or a session.
 
+## Follow a supply chain
+
+In **Economy → Supply chain**, choose an industry or select a supplier or customer to follow its connections. On small screens the diagram runs from top to bottom. Each industry shows its site, layout and location.
+
+Partners produce or consume the same commodity at another location in this economy. A match does not establish a physical route, a transfer service or an available car. Only numbered loads are booked. Choose **Open freight** to arrange work, confirm arrivals or collect a shipment.
+
+- **Available** excludes assigned and loading quantities. Loaded cargo has already left the supplier’s stock.
+- **Needed** shows the gap to the reorder target after subtracting all outstanding inbound loads, including transfers. For example, a 140-ton shortfall with 70 tons in transit still needs 70 tons.
+- **Needs attention** flags low stock, full storage or a blocked recipe. Check the highlighted input or output. A missing partner may require a new industry flow or a layout in the same economy.
+
+## Production recipes
+
+1. In **Industries**, give the same industry both inputs and outputs. For a steel mill, add coal and ore as inputs and steel as an output.
+2. Pause **Economy**. Configure and enable all three inventories. For example, set hourly rates of 12 tons of coal, 6 tons of ore and 9 tons of steel. Provide starting stock or arrange deliveries and leave space for the steel.
+3. Under **Production recipes**, expand the mill, select all three commodities and choose **Save recipe**. Each industry supports one linked group. Leave unrelated inventories unchecked.
+4. Advance or resume the clock. With only 3 tons of ore, the mill can run for 30 minutes, consuming 6 tons of coal and producing 4.5 tons of steel.
+
+The recipe stops if a member is disabled or there is too little material or storage for another whole minute. The status identifies the limiting inventory. Replenish inputs or ship outputs through Freight. Production resumes on the next clock advance once conditions allow. Missed production does not accumulate.
+
+Edit hourly rates in the inventory forms. To restore independent operation, clear every recipe checkbox and save. For freight margins, use production cost for processing expenses only if purchased materials are already recorded as purchases.
+
+## Industry accounts
+
+Pause the simulation in **Economy** and edit a producing inventory. Set the sale price and production cost per unit in credits. Both default to zero. Finish outstanding orders for that inventory before changing its rates.
+
+**Industry accounts** shows cumulative figures for the selected economy. A confirmed delivery records a supplier sale and an equal customer purchase. The supplier pays production costs on the delivered quantity. The customer also pays any transfer fee. For example, 70 tons sold at 2.25 credits per ton with a unit cost of 1.10 earns the supplier 80.50 credits after costs. With a 7.25 transfer fee the customer spends 164.75.
+
+Freight margin equals sales less production costs, purchases and transfer fees. An industry that only consumes goods will show a negative margin because the simulation does not model its outside revenue. Balances do not limit orders. Old receipts without pricing remain in history and are excluded from accounts.
+
+## Transfer freight between layouts
+
+For example, a barge can take 70 tons of coal from an outer loop to an inner railway. Each railway uses its own cars, even if the models run on different gauges.
+
+1. As an operator or administrator, select the shared economy in **Freight**. Open **Connections → New connection**. Choose an existing location on each layout as a terminal. Create a separate connection for the reverse direction.
+2. Set travel time in simulated minutes, simultaneous loads, credits per departure and automatic or manual arrival. Check that a compatible car at the other end can hold the entire load.
+3. Load an order for a customer on the receiving layout. Record the loaded car at the departure terminal and choose **Send cargo**. The car and crew are free for other work. The trip keeps its original settings if the connection changes.
+4. Run or advance the economy clock. For manual arrivals, confirm arrival once the countdown reaches zero. Arrival frees a slot even if the cargo waits at the terminal.
+5. Record an available, in-service car at the receiving terminal. Select it and choose **Confirm pickup**. Take it to the customer and complete normal unloading and delivery.
+
+Each order supports one transfer without splitting. Check physical gauge compatibility yourself. Freight shows transfer fees at departure. Industry accounts include them on delivery. It never moves either car. Collect pending cargo before removing a connection. Remove attached connections before changing a layout’s economy.
+
 ## Dispatch a carload
+
+If the assigned car belongs to a consist with in-service power, open its throttle from the order. The layout cab displays the job, recorded car position and switching steps. Opening it leaves control unclaimed. Choose **Take control** when ready. Stop, release and select **Return to freight** to focus the order in its original economy. Driving never records a move or completes a delivery.
 
 1. Create a hopper and set up the mine and power plant example above at different locations. In **Freight**, select the hopper and Coal. Enter 70 tons, 15 loading minutes and 10 unloading minutes. Each car can have separate capacities for different commodities.
 2. Select **Generate orders**. Alternatively enable **Generate on clock advances** for automatic planning. The planner assigns one order per available compatible car, splitting demand across cars and reserving supplier stock. It favors cars already at the pickup location. Route connectivity, turnout state and physical clearance remain the operator's responsibility.
