@@ -41,6 +41,7 @@ export type Cab = {
     peerControl?: boolean;
     decoderId?: string;
     handheldId?: string;
+    handheldRevoked?: boolean;
     gatewayId?: string;
     recovery?: boolean;
     motionProfile?: boolean;
@@ -372,6 +373,7 @@ function Controls({
               <p>
                 Decoder {c.decoderId} · Handheld {c.handheldId} · Gateway{" "}
                 {c.gatewayId}
+                {c.handheldRevoked && " · Handheld access revoked"}
               </p>
               <p>
                 This tab {cab.controller}{" "}
@@ -509,6 +511,7 @@ function Controls({
                 !active ||
                 waiting ||
                 !synced ||
+                !!c.handheldRevoked ||
                 !!cab.requestedBy ||
                 c.demand !== 0 ||
                 c.speed !== 0

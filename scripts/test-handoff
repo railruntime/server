@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Exercise two host decoders via the real web throttle API and local consoles."""
+"""Exercise two to four host decoders via the real web throttle API and local consoles."""
 import argparse
 from contextlib import ExitStack
 from http.client import HTTPConnection
@@ -75,7 +75,7 @@ class Client:
 
 
 class Run:
-    def __init__(self, stack, binary, database):
+    def __init__(self, stack, binary, database, units=2):
         self.stack = stack
         self.binary = binary
         self.server = Client(port())
@@ -83,7 +83,7 @@ class Run:
         self.database = database
         self.fleet = []
         self.guard = False
-        for name in ("Yard", "Main"):
+        for name in ("Yard", "Main", "Helper", "Rear")[:units]:
             key = secrets.token_hex(32)
             client = Client(port())
             self.fleet.append(dict(name=name, port=client.port, key=key))
@@ -93,24 +93,25 @@ class Run:
                                   "--web-control", "--no-browser", "--port", str(client.port)],
                                  dict(env, RAILRUNTIME_BENCH_KEY=key))
             client.ready(process, "state")
-        self.a, self.b = [Client(d["port"]) for d in self.fleet]
+        self.clients = [Client(d["port"]) for d in self.fleet]
+        self.a, self.b = self.clients[:2]
         self.start()
         api = self.server.call
         api("api/railroad", {"name": "Handoff lab"}, expected=201)
-        for number in ("101", "202"):
+        for number in ("101", "202", "303", "404")[:units]:
             api("api/equipment", {"kind": "Locomotive", "roadNumber": number, "performancePreset": "switcher"}, expected=201)
         locos = api("api/roster")["equipment"]
         api("api/speed-calibration/" + locos[0]["id"], {
             "revision": 1, "calibration": {"curve": [18, 50, 75, 100], "minimum": 6,
                                           "forward": 0, "reverse": -10}}, "PUT")
-        devices = self.wait("two online benches", lambda: api("api/devices"),
-                            lambda rows: len(rows) == 2 and all(d["online"] for d in rows))
+        devices = self.wait("all benches online", lambda: api("api/devices"),
+                            lambda rows: len(rows) == units and all(d["online"] for d in rows))
         for d, loco in zip(devices, locos):
             api("api/devices", {"device": d["device"], "paired": True}, "PUT")
             api("api/devices", {"device": d["device"], "equipmentId": loco["id"]}, "PUT")
         self.device = devices[0]["device"]
-        rows = self.wait("both profiles", lambda: api("api/decoder-cabs"),
-                  lambda rows: len(rows) == 2 and all(d["control"] and
+        rows = self.wait("all profiles", lambda: api("api/decoder-cabs"),
+                  lambda rows: len(rows) == units and all(d["control"] and
                       d["control"].get("profileId") == d["profileId"] for d in rows))
         peers = set()
         for row in rows:
@@ -118,7 +119,7 @@ class Run:
                 peer = row["control"][role]
                 require(peer == prefix + row["device"][:11], "wrong simulator peer identity")
                 peers.add(peer)
-        require(len(peers) == 6, "duplicate simulator peer identity")
+        require(len(peers) == units * 3, "duplicate simulator peer identity")
 
     def spawn(self, args, env):
         process = subprocess.Popen(args, env=env)
@@ -199,8 +200,8 @@ class Run:
             return api("api/decoder-cabs")
 
         engines = [d["equipmentId"] for d in cabs()]
-        car = api("api/equipment", {"kind": "Hopper", "roadNumber": "303"}, expected=201)
-        formation = {"name": "Yard pair", "members": [engines[0], car["id"], engines[1]],
+        car = api("api/equipment", {"kind": "Hopper", "roadNumber": "505"}, expected=201)
+        formation = {"name": "Yard pair", "members": [engines[0], car["id"], *engines[1:]],
                      "drive": {engines[1]: {"trim": 10, "reversed": True}}}
         group = api("api/consists", formation, expected=201)
 
@@ -211,9 +212,9 @@ class Run:
                        action=action, members=members, **fields), expected=expected, tab=tab)
 
         def offer():
-            self.a.local("decoder web")
-            self.b.local("decoder web")
-            self.wait("both offered", cabs, lambda rows: all(
+            for client in self.clients:
+                client.local("decoder web")
+            self.wait("all offered", cabs, lambda rows: all(
                 d["control"]["offered"] == "web" and d["sample"] for d in rows))
             send("claim")
 
@@ -229,6 +230,8 @@ class Run:
         send("drive", demand=200)
         self.actual(self.a, "web", 200)
         self.actual(self.b, "web", -220)
+        for client in self.clients[2:]:
+            self.actual(client, "web", 200)
         send("drive", 409, demand=-150)
         send("function", 409, slot=2, on=True)  # momentary whistle
         send("function", slot=0, on=True)
@@ -239,6 +242,8 @@ class Run:
         send("drive", demand=-100)
         self.actual(self.a, "web", -100)
         self.actual(self.b, "web", 110)
+        for client in self.clients[2:]:
+            self.actual(client, "web", -100)
         send("stop", 202, tab=other)
         self.actual(self.a, "none", 0)
         self.actual(self.b, "none", 0)
@@ -253,11 +258,30 @@ class Run:
         self.wait("group released", cabs, lambda rows: all(
             not d.get("groupId") and d["control"]["owner"] == "none" for d in rows))
 
+        if len(self.clients) > 2:
+            offer()
+            send("drive", demand=100)
+            isolated = self.clients[-1]
+            isolated.local("link commands")
+            for client in self.clients[:-1]:
+                self.actual(client, "none", 0)
+            self.actual(isolated, "web", 100)
+            self.wait("isolated member watchdog", lambda: isolated.call("state"),
+                      lambda s: s["diagnostics"]["decoder"]["watchdog"] == 1 and
+                      s["decoder"]["inhibited"] and s["decoder"]["demand"] == 0, timeout=14)
+            isolated.local("link on")
+            isolated.local("decoder stop")
+            self.wait("isolated member recovered", cabs, lambda rows: all(
+                d["control"]["owner"] == "none" and d["sample"] for d in rows))
+            print(f"{len(self.clients)} units: lost stop isolated to one decoder until watchdog", flush=True)
+
         offer()
         send("drive", demand=100)
         api("api/consists/" + group["id"], dict(formation, revision=group["revision"], drive={}), "PUT")
         self.actual(self.a, "none", 0)
         self.actual(self.b, "none", 0)
+        for client in self.clients[2:]:
+            self.actual(client, "none", 0)
         send("keep", 409)
         print("Group claim, limits, direction, common functions, edit and fault stops passed", flush=True)
 
@@ -434,6 +458,7 @@ class Run:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cycles", type=int, default=5)
+    parser.add_argument("--units", type=int, choices=(2, 3, 4), default=2)
     args = parser.parse_args()
     require(args.cycles > 0, "Use a positive cycle count")
     require(os.getenv("RAILRUNTIME_TEST_CLUSTER") == "yes", "Requires a disposable PostgreSQL cluster")
@@ -444,7 +469,7 @@ def main():
         database = "rr_handoff_" + secrets.token_hex(8)
         subprocess.run(["createdb", "--maintenance-db=postgres", "--template=template0", database], check=True)
         stack.callback(subprocess.run, ["dropdb", "--maintenance-db=postgres", database], check=True)
-        Run(stack, binary, database).exercise(args.cycles)
+        Run(stack, binary, database, args.units).exercise(args.cycles)
 
 
 if __name__ == "__main__":

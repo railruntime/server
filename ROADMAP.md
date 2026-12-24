@@ -11,6 +11,7 @@
 - [x] Share read-only locomotive state across Roster, Live operations and Throttle while preserving independent layout and decoder control.
 
 - [x] Identify simulated peers and browser controllers, reserve transfers for a requester and restrict interrupted web sessions to stop.
+- [x] Rehearse persistent handheld revocation and restoration on a journaled host simulator.
 - [ ] Review physical gateway enrollment and controller revocation with the protocol and firmware projects.
 
 - [x] Validate named v2 commissioning checks, independently recompute speed expectations and exclude future-dated evidence.
@@ -53,7 +54,8 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 - [ ] Check both USB consoles on isolated boards, including port changes, persistence after restart and radio verification expiry.
 
 - [x] Show per-unit readiness and coordinate [web decoder consists](docs/bench.md#web-decoder-consists) with trim, reversal, shared toggles and group stop requests.
-- [ ] Exercise three and four independent benches under uneven latency and command loss before considering hardware trials.
+- [x] Exercise two through four independent host simulators with asymmetric stop loss and offline journal replay.
+- [ ] Measure uneven latency and longer concurrent sessions before hardware trials.
 - [x] Exercise repeated browser and handheld handoffs on two simulated decoders. Drop a stop acknowledgement, interrupt the server and reconnect. Verify local watchdog behavior, require a fresh claim before motion resumes and check that the other locomotive retains its own control state. See the [decoder bench guide](docs/bench.md#two-decoder-handoff-test).
 
 The web throttle and simulated handheld now share eight decoder-reported function states. Per-locomotive profiles synchronize labels, enabled slots, pulse durations, simulated output assignments, directional lighting, flashing and alternating pairs on web-enabled host benches. The roster and both throttle editors support built-in presets and reusable templates stored in PostgreSQL. Independent locomotive performance presets are available in the roster and layout throttle. The shared library supports custom performance templates and complete locomotive presets with independent copies. The dedicated Preset library lets operators and administrators manage all three types independently of throttle ownership. JSON export and reviewed, insert-only imports support all three types. Hardware provisioning remains open.

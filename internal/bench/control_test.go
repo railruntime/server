@@ -30,6 +30,10 @@ func TestOperatorAuthority(t *testing.T) {
 	check("tab", "drive", "")
 	c.Demand = 0
 	check("tab", "handoff", "handoff")
+	c.HandheldRevoked = true
+	check("tab", "handoff", "")
+	check("other", "stop", "stop")
+	c.HandheldRevoked = false
 	check("tab", "drive", "drive -450")
 	d = 1001
 	check("tab", "drive", "")

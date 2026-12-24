@@ -63,6 +63,8 @@ The host keeps 4096 events. PostgreSQL commits each authenticated page and its d
 
 The server retains the last 100 journal entries received per device and keeps its cursor after unpairing. The locomotive timeline retains up to 500 control and decoder events including journal rows and shows the newest 100 entries across sources. Live observations and device reports can independently describe the same incident.
 
+To rehearse losing a handheld, stop the host and restart with the same journal, key and `--handheld-access revoke`. The web throttle shows the restriction and disables handoff. Use `--handheld-access restore` at a later startup to restore access. This local simulator policy requires the same journal on every launch and does not revoke physical credentials.
+
 ## Web decoder consists
 
 Use this mode only with host simulators. The server coordinates independent grants over the existing signed bench interface. Commands can reach different units at different times or reach only part of the group.
@@ -269,9 +271,11 @@ From the server repository, build the web assets as in [native setup](install.md
 RAILRUNTIME_TEST_CLUSTER=yes scripts/test-handoff --cycles 20
 ```
 
-The default is five round trips. Increase the count for longer runs. The script builds a temporary native server, launches two keyed host simulators on loopback, signs in and pairs two new locomotives. It uses the same HTTP endpoints as the web throttle and desktop handheld console. No browser, USB connection or physical decoder is required.
+Use `--units 3` or `--units 4` to include extra locomotives. The test isolates the last helper from incoming commands, confirms the others stop and waits for the isolated decoder’s own watchdog. Every run checks offline journal replay across two server restarts.
 
-- Yard alternates direction between rounds and transfers control in both directions at zero. The test checks six peer IDs, active binding protection, a transfer reserved for a second browser, stale owner rejection and a non-owner stop. It also rejects moving handoffs and unauthorized drive commands.
+The default is five round trips with two simulators. Increase the count for longer runs. The script builds a temporary native server, launches keyed host simulators on loopback, signs in and pairs new locomotives. It uses the same HTTP endpoints as the web throttle and desktop handheld console. No browser, USB connection or physical decoder is required.
+
+- Yard alternates direction between rounds and transfers control in both directions at zero. The test checks three peer IDs per unit, active binding protection, a transfer reserved for a second browser, stale owner rejection and a non-owner stop. It also rejects moving handoffs and unauthorized drive commands.
 - Main remains under handheld control at −25% demand. The test sends explicit keepalives and checks ownership, demand and the watchdog counter while Yard changes hands and during faults.
 - Losing a stop reply during handoff must leave Yard inhibited without offering control. Recovery uses a local stop and a fresh offer.
 - Losing the stop command during a radio outage leaves Yard at its last demand until the local watchdog expires. The test checks telemetry expiry, inhibited motion and cleared function state on reconnection.

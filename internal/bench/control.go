@@ -17,24 +17,25 @@ import (
 
 // Control is present only when a signed host simulation opts into web commands.
 type Control struct {
-	DecoderID     string  `json:"decoderId,omitempty"`
-	GatewayID     string  `json:"gatewayId,omitempty"`
-	HandheldID    string  `json:"handheldId,omitempty"`
-	Recovery      bool    `json:"recovery,omitempty"`
-	PeerControl   bool    `json:"peerControl,omitempty"`
-	Requester     string  `json:"requester,omitempty"`
-	Reserved      string  `json:"reserved,omitempty"`
-	MotionProfile bool    `json:"motionProfile,omitempty"`
-	Speed         *int    `json:"speed,omitempty"`
-	OutputEffects bool    `json:"outputEffects,omitempty"`
-	OutputMapping bool    `json:"outputMapping,omitempty"`
-	ProfileID     *string `json:"profileId,omitempty"`
-	Revision      uint64  `json:"revision"`
-	Owner         string  `json:"owner"`
-	Actor         string  `json:"actor,omitempty"`
-	Offered       string  `json:"offered"`
-	State         string  `json:"state"`
-	Demand        int     `json:"demand"`
+	HandheldRevoked bool    `json:"handheldRevoked,omitempty"`
+	DecoderID       string  `json:"decoderId,omitempty"`
+	GatewayID       string  `json:"gatewayId,omitempty"`
+	HandheldID      string  `json:"handheldId,omitempty"`
+	Recovery        bool    `json:"recovery,omitempty"`
+	PeerControl     bool    `json:"peerControl,omitempty"`
+	Requester       string  `json:"requester,omitempty"`
+	Reserved        string  `json:"reserved,omitempty"`
+	MotionProfile   bool    `json:"motionProfile,omitempty"`
+	Speed           *int    `json:"speed,omitempty"`
+	OutputEffects   bool    `json:"outputEffects,omitempty"`
+	OutputMapping   bool    `json:"outputMapping,omitempty"`
+	ProfileID       *string `json:"profileId,omitempty"`
+	Revision        uint64  `json:"revision"`
+	Owner           string  `json:"owner"`
+	Actor           string  `json:"actor,omitempty"`
+	Offered         string  `json:"offered"`
+	State           string  `json:"state"`
+	Demand          int     `json:"demand"`
 }
 type Request struct {
 	Slot        *int   `json:"slot,omitempty"`
@@ -52,6 +53,9 @@ func authorize(o *Observation, actor string, req Request) (string, error) {
 		return "", errors.New("Decoder state changed. Check the current owner and retry.")
 	}
 	c := o.Control
+	if c.HandheldRevoked && (req.Action == "handoff" || (req.Action == "approve" && c.Requester == "handheld")) {
+		return "", errors.New("Handheld access revoked on this simulator")
+	}
 	if c.Recovery && req.Action != "stop" {
 		return "", errors.New("Web supervision interrupted. Stop the decoder and claim a fresh offer.")
 	}
