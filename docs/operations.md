@@ -272,7 +272,7 @@ Use a native server and the sibling hub checkout on the same trusted computer. T
 4. Enter `2 occupied`, then `quit`. After five seconds without valid reports, both indications become unknown. A throw without a known result for ten seconds also ends the session. **Disconnect process** revokes it immediately. Inspect interrupted routes before manual release. Existing simulated trains can continue moving.
 5. Pair again with a fresh code and verify new readings. **Reconnect** switches to built-in simulation. A server restart or plan save also requires a fresh session.
 
-With the browser test prerequisites installed and both checkouts side by side, run `node tests/browser/session.mjs --hub-peer` from the server repository to exercise pairing, feedback and process loss.
+Use the [hub failure rehearsal](alpha.md#hub-failure-rehearsal) to test delayed acknowledgements, a dropped reply and replacement while another hub continues reporting.
 
 ### Saved wiring and recovery
 

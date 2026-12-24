@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Run against a disposable PostgreSQL cluster with a freshly built web bundle.
+import { rehearsePeer } from "./hub-peer.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
@@ -242,49 +243,18 @@ async function rehearseHubs(page) {
   const code = await page.getByLabel("One-use pairing code").inputValue();
   assert.ok(code.length > 32);
   assert.ok(!("pairingCode" in await read(page,"layout/detection")));
-  if (process.argv.includes("--hub-peer")) {
-    await rehearsePeer(page, code);
+  const withPeer = process.argv.includes("--hub-peer");
+  if (withPeer) {
+    await rehearsePeer(page, origin, code, restored.id, { read, go, button });
   } else {
     await button(page, "Cancel pairing").click();
   }
   await button(page, "Reconnect").click();
-  await page.getByText(/Session [12] ·/).waitFor();
+  await page.getByText(withPeer ? /Session 3 ·/ : /Session 1 ·/).waitFor();
   await button(page, "Unassign").first().click();
   await button(page, "Unassign").first().click();
   await button(page, "Remove hub").click();
   await page.getByRole("heading", {name:"Connect a simulated layout"}).waitFor();
-}
-
-async function rehearsePeer(page, code) {
-  const peer = spawn("python3", ["-B", "../hub/peer.py", "--port", new URL(origin).port], {
-    stdio: ["pipe", "inherit", "inherit"],
-    env: { PATH: process.env.PATH },
-  });
-  try {
-    peer.stdin.write(code + "\n2 clear\n");
-    await button(page, "Disconnect process").waitFor();
-    await go(page, "Dispatcher");
-    await page.getByLabel("Simulated turnout").selectOption("Summit east");
-    const points = page.locator(".pointReadout");
-    await points.getByText("Reported normal").waitFor();
-    await page.getByLabel("Simulated block coverage").selectOption("North");
-    const curve = page.getByLabel("North / Curve simulated reading");
-    assert.ok(await curve.isDisabled());
-    assert.equal(await curve.inputValue(),"clear");
-    await button(page, "Reverse").click();
-    await points.getByText("Reported unknown").waitFor();
-    await points.getByText("Reported reverse").waitFor();
-    peer.stdin.write("2 occupied\n");
-    await page.locator(".deskSensors .blockState").filter({hasText:"occupied"}).waitFor();
-    peer.kill();
-    await page.getByText("Mine tower · CH 1 · timeout").waitFor();
-    assert.equal(await curve.inputValue(),"unknown");
-    await points.getByText("Reported unknown").waitFor();
-    await go(page, "Devices");
-    await button(page, "Layout hubs").click();
-  } finally {
-    if (peer.exitCode === null && !peer.killed) peer.kill();
-  }
 }
 
 async function main() {

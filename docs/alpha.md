@@ -43,6 +43,31 @@ The 70-ton load earns Summit Mine 280 credits at four credits per ton. Productio
 
 The second run repeats the delivery in [Operating workspace](operations.md#operating-workspace). It checks order retention on reload, live handoff, cab controls, phone-width emergency stop visibility, delivery and selection of another order. Both paths must produce the same inventory, accounting and session totals. A longer human session and physical train handling remain untested.
 
+## Hub failure rehearsal
+
+Run the Go checks from the server checkout. They use a controlled clock and require no running database or hub. The regular server CI suite includes these checks.
+
+```sh
+go test -race -count=1 ./internal/layout -run Peer
+```
+
+The tests cover acknowledgements just before and exactly at the five-second heartbeat deadline, an unanswered throw, a retried snapshot after a lost reply, independent heartbeat deadlines and credentials, and rejection of stale reports after replacement.
+
+For the full browser run, use the [operating session prerequisites](#operating-session-rehearsal) with Python 3.10+ and a matching sibling checkout containing `../hub/peer.py`. Run against a disposable cluster only.
+
+```sh
+RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --hub-peer
+```
+
+The [test harness](../tests/browser/hub-peer.mjs) starts two Python processes on the same layout. A temporary loopback listener affects Mine tower only.
+
+1. Hold its first acknowledgement for 650 ms. Dispatcher must show unknown both before and after acknowledgement until the points report reverse.
+2. Drop the response carrying the next throw by closing the connection after the server handles the poll. Expect one connection failure message from the Python process. Mine tower times out and its readings become unknown. East tower continues reporting changes.
+3. Pair a replacement. Verify the previous request is gone and the section stays unknown until a new reading. Kill the replacement and check that the section returns to unknown.
+4. Return to built-in simulation and complete the freight rehearsal. Look for both the hub restart success message and `Operating session passed`.
+
+The browser run is optional because it uses a second repository. It exercises desktop processes only. It provides no evidence of physical stopping or radio reliability.
+
 ## Handoff
 
 Review CI on the published branch before merging. Record hardware integration decisions in the shared protocol and architecture projects. Keep new server features on hold until an operating session or device integration identifies a specific need.
