@@ -2,6 +2,8 @@
 
 ## Current focus
 
+- [x] Share read-only locomotive state across Roster, Live operations and Throttle while preserving independent layout and decoder control.
+
 - [x] Identify simulated peers and browser controllers, reserve transfers for a requester and restrict interrupted web sessions to stop.
 - [ ] Review physical gateway enrollment and controller revocation with the protocol and firmware projects.
 

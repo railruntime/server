@@ -6,6 +6,8 @@ Run a model railroad from a browser on your local network. Catalog equipment, dr
 
 With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-from-the-web-throttle) between a browser and a simulated handheld.
 
+See [Live operations](docs/operations.md#live-operations) to compare layout cabs and bound decoder benches by roster locomotive.
+
 ## Start locally
 
 From the repository root with Docker Compose v2 and OpenSSL, generate private credentials once and start the services.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { EngineStatus, useFleetFrame } from "./fleetFrame";
 import { FleetReadiness } from "./fleetReadiness";
 
 import { EconomySelector } from "./economies";
@@ -364,6 +365,10 @@ function App() {
     page,
   );
   const connection = useConnection(!!data);
+  const fleet = useFleetFrame(
+    !!railroad && ["Roster", "Live operations", "Throttle"].includes(page),
+    identity?.role === "viewer",
+  );
   const rosterRead = useRef(0);
   const [stale, setStale] = useState(false);
   useChanges(
@@ -643,6 +648,7 @@ function App() {
             )}
             {page === "Live operations" && layout && (
               <LiveOperations
+                fleet={fleet}
                 equipment={data.equipment}
                 consists={layout.consists}
                 connection={connection}
@@ -650,6 +656,7 @@ function App() {
             )}
             {page === "Throttle" && identity && (
               <Throttle
+                fleet={fleet}
                 layout={layout}
                 equipment={data.equipment}
                 viewer={identity.role === "viewer"}
@@ -830,6 +837,9 @@ function App() {
                 </section>
               )}
               {error && <p role="alert">{error}</p>}
+              {fleet.failed && page === "Roster" && (
+                <p role="alert">Live locomotive state unavailable.</p>
+              )}
               {readiness && page === "Roster" && (
                 <FleetReadiness
                   review={setServiceID}
@@ -933,6 +943,9 @@ function App() {
                                 .join(" · ")}
                             </div>
                             <ServiceSummary item={e} />
+                            {e.kind === "Locomotive" && (
+                              <EngineStatus fleet={fleet} id={e.id} />
+                            )}
                             {e.notes && (
                               <details className="notes">
                                 <summary>Notes</summary>

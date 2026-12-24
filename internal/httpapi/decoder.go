@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
@@ -56,66 +57,8 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 	}
 	ctx := r.Context()
 	if r.Method == "GET" {
-		views := []decoderView{}
-		if len(s.Devices) == 0 {
-			send(w, 200, views)
-			return
-		}
-		rows, err := store.DB.Query(ctx, `SELECT b.device,b.equipment_id::text,e.throttle_profile,e.throttle_performance,e.speed_calibration,p.label,e.out_of_service FROM bench_binding b JOIN bench_pairing p USING(device) JOIN equipment e ON e.id=b.equipment_id WHERE b.device=ANY($1::text[]) AND e.kind='Locomotive'`, s.Devices.IDs())
-		if err != nil {
-			result(w, 200, nil, err)
-			return
-		}
-		defer rows.Close()
-		labels := map[string]string{}
-		out := map[string]bool{}
-		bindings := map[string]string{}
-		profiles := map[string]bench.Configuration{}
-		for rows.Next() {
-			var d, id, label string
-			var unavailable bool
-			var cfg bench.Configuration
-			if err := rows.Scan(&d, &id, &cfg.Profile, &cfg.Performance, &cfg.Calibration, &label, &unavailable); err != nil {
-				result(w, 200, nil, err)
-				return
-			}
-			if !cfg.Normalize() {
-				continue
-			}
-			profiles[id] = cfg
-			bindings[d] = id
-			labels[d] = label
-			out[d] = unavailable
-		}
-		for _, d := range s.Devices {
-			status := d.Monitor.Status(time.Now())
-			id := bindings[status.Device]
-			if id == "" {
-				continue
-			}
-			v := decoderView{OutOfService: out[status.Device], Configuration: profiles[id], ProfileID: profiles[id].ID(id), Name: d.Name, Device: status.Device, EquipmentID: id}
-			if labels[status.Device] != "" {
-				v.Name = labels[status.Device]
-			}
-			if o := status.Reading; o != nil {
-				v.Instance, v.Sample, v.Trip = o.Instance, o.Sample, o.Trip
-				if o.Control != nil && o.Ready {
-					c := *o.Control
-					actor := actorID(session, tab, status.Device, id)
-					v.Controller = controllerLabel(actor)
-					v.OwnerLabel = controllerLabel(c.Actor)
-					v.RequestedBy = controllerLabel(c.Requester)
-					v.ReservedFor = controllerLabel(c.Reserved)
-					v.Mine = c.Actor == actor
-					v.Requested = c.Requester == actor
-					v.Invited = c.Reserved == actor
-					c.Actor, c.Requester, c.Reserved = "", "", ""
-					v.Control = &c
-				}
-			}
-			views = append(views, v)
-		}
-		result(w, 200, views, rows.Err())
+		views, err := s.decoderViews(ctx, store, session, tab)
+		result(w, 200, views, err)
 		return
 	}
 	if r.Method == "PUT" {
@@ -234,4 +177,64 @@ func (s *Server) saveDecoderProfile(store roster.Store, w http.ResponseWriter, r
 		return
 	}
 	send(w, 409, "Decoder unavailable.")
+}
+
+func (s *Server) decoderViews(ctx context.Context, store roster.Store, session, tab string) ([]decoderView, error) {
+	views := []decoderView{}
+	if len(s.Devices) == 0 {
+		return views, nil
+	}
+	rows, err := store.DB.Query(ctx, `SELECT b.device,b.equipment_id::text,e.throttle_profile,e.throttle_performance,e.speed_calibration,p.label,e.out_of_service FROM bench_binding b JOIN bench_pairing p USING(device) JOIN equipment e ON e.id=b.equipment_id WHERE b.device=ANY($1::text[]) AND e.kind='Locomotive'`, s.Devices.IDs())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	labels := map[string]string{}
+	out := map[string]bool{}
+	bindings := map[string]string{}
+	profiles := map[string]bench.Configuration{}
+	for rows.Next() {
+		var d, id, label string
+		var unavailable bool
+		var cfg bench.Configuration
+		if err := rows.Scan(&d, &id, &cfg.Profile, &cfg.Performance, &cfg.Calibration, &label, &unavailable); err != nil {
+			return nil, err
+		}
+		if !cfg.Normalize() {
+			continue
+		}
+		profiles[id] = cfg
+		bindings[d] = id
+		labels[d] = label
+		out[d] = unavailable
+	}
+	for _, d := range s.Devices {
+		status := d.Monitor.Status(time.Now())
+		id := bindings[status.Device]
+		if id == "" {
+			continue
+		}
+		v := decoderView{OutOfService: out[status.Device], Configuration: profiles[id], ProfileID: profiles[id].ID(id), Name: d.Name, Device: status.Device, EquipmentID: id}
+		if labels[status.Device] != "" {
+			v.Name = labels[status.Device]
+		}
+		if o := status.Reading; o != nil {
+			v.Instance, v.Sample, v.Trip = o.Instance, o.Sample, o.Trip
+			if o.Control != nil && o.Ready {
+				c := *o.Control
+				actor := actorID(session, tab, status.Device, id)
+				v.Controller = controllerLabel(actor)
+				v.OwnerLabel = controllerLabel(c.Actor)
+				v.RequestedBy = controllerLabel(c.Requester)
+				v.ReservedFor = controllerLabel(c.Reserved)
+				v.Mine = c.Actor == actor
+				v.Requested = c.Requester == actor
+				v.Invited = c.Reserved == actor
+				c.Actor, c.Requester, c.Reserved = "", "", ""
+				v.Control = &c
+			}
+		}
+		views = append(views, v)
+	}
+	return views, rows.Err()
 }

@@ -286,6 +286,13 @@ class Run:
         # A lost stop command is different from a delivered stop with a lost reply.
         self.web("function", slot=0, on=True)
         self.wait("headlight on", self.cab, lambda d: d["sample"] and d["sample"]["functions"] == 1)
+        engine = self.cab()["equipmentId"]
+        def live():
+            return self.server.call("api/locomotives/live")["decoders"][engine]
+        reading = live()
+        require(reading["functions"] == ["Headlight"] and reading["owner"].startswith("Browser ")
+                and not {"actor", "device", "instance", "revision", "control"} & reading.keys(),
+                "incorrect public decoder reading")
         self.drive(350)
         self.a.local("link off")
         self.wait("radio outage", lambda: self.a.call("state"), lambda s: s["link"] == "off")
@@ -294,6 +301,9 @@ class Run:
         self.actual(self.a, "web", 350)
         self.wait("telemetry expiry", self.cab, lambda d: d["sample"] is None)
         self.web("keep", expected=409)
+        stale = live()
+        require("speed" not in stale and "demand" not in stale and stale["functions"] is None,
+                "stale decoder values in live operations")
         self.watchdog(1)
         self.a.local("link on")
         self.wait("fresh stopped telemetry", self.cab, lambda d: d["sample"] and

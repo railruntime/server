@@ -1,3 +1,4 @@
+import { EngineStatus, type FleetStatus } from "./fleetFrame";
 import { DrivingLibrary } from "./drivingTemplates";
 import {
   PerformanceFields,
@@ -72,10 +73,12 @@ export type ThrottleState = {
 };
 
 export function Throttle({
+  fleet,
   equipment,
   layout,
   viewer,
 }: {
+  fleet: FleetStatus;
   equipment: Equipment[];
   layout?: Layout;
   viewer: boolean;
@@ -105,6 +108,12 @@ export function Throttle({
   }));
   const [choice, select] = useState(engines[0]?.id ?? "");
   const engine = choice ? engines.find((e) => e.id === choice) : engines[0];
+  const benchIDs = engine?.id.startsWith("consist:")
+    ? (layout?.consists.find((t) => "consist:" + t.id === engine.id)?.members ??
+      [])
+    : engine
+      ? [engine.id]
+      : [];
   return (
     <>
       <PageHeading
@@ -129,8 +138,17 @@ export function Throttle({
           </Button>
         </div>
       )}
+      {fleet.failed && (
+        <p role="status">
+          Cross-check unavailable. Verify each simulator separately.
+        </p>
+      )}
+      {!decoder &&
+        benchIDs.map((id) => (
+          <EngineStatus key={id} id={id} fleet={fleet} source="bench" />
+        ))}
       {decoder && !viewer ? (
-        <DecoderCab equipment={equipment} headers={headers} />
+        <DecoderCab fleet={fleet} equipment={equipment} headers={headers} />
       ) : !engine && engines.length > 0 ? (
         <section>
           <p>The selected locomotive or consist is no longer available.</p>

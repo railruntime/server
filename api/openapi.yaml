@@ -342,6 +342,40 @@ paths:
                     subject: {type: string}
         '403': {description: Administrator required}
         default: {$ref: '#/components/responses/Error'}
+  /api/locomotives/live:
+    get:
+      summary: Observe independent simulator states without renewing control
+      responses:
+        '200':
+          description: Layout is the throttle live map. Decoders are keyed by bound locomotive UUID. Missing demand and speed mean unknown. Controller labels are for display only.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [layout, decoders]
+                properties:
+                  layout: {$ref: '#/components/schemas/LayoutReadings'}
+                  decoders:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      required: [name, online, trip, motion, functions]
+                      properties:
+                        name: {type: string}
+                        online: {type: boolean}
+                        trip: {type: boolean}
+                        owner: {type: string}
+                        requestedBy: {type: string}
+                        reservedFor: {type: string}
+                        recovery: {type: boolean}
+                        uncertain: {type: boolean}
+                        demand: {type: integer, description: Signed tenths of a percent}
+                        speed: {type: integer, description: Signed simulated tenths of a percent}
+                        motion: {type: integer, enum: [0, 1, 2], description: Unknown or stationary or moving respectively}
+                        functions: {type: array, nullable: true, items: {type: string}, description: Active labels or slot numbers. Null when unknown.}
+        '403':
+          description: Operator or administrator required
+        default: {$ref: '#/components/responses/Error'}
   /api/throttle/live:
     get:
       summary: Read the latest simulator frame without taking or renewing control
@@ -350,19 +384,7 @@ paths:
           description: Map by locomotive UUID or consist-prefixed UUID. Active groups contain member readings. Idle groups appear only for faults.
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties:
-                  type: object
-                  required: [owner, connected, emergency, speed, target, reverse]
-                  properties:
-                    owner: {type: string, description: Empty when unassigned}
-                    connected: {type: boolean}
-                    emergency: {type: boolean}
-                    speed: {type: integer, minimum: 0, maximum: 100}
-                    target: {type: integer, minimum: 0, maximum: 100}
-                    reverse: {type: boolean}
-                    units: {$ref: '#/components/schemas/Throttle/properties/units'}
+              schema: {$ref: '#/components/schemas/LayoutReadings'}
         default: {$ref: '#/components/responses/Error'}
   /api/throttle/place:
     parameters:
@@ -1729,6 +1751,20 @@ components:
   securitySchemes:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
+    LayoutReadings:
+      type: object
+      additionalProperties:
+        type: object
+        required: [owner, connected, emergency, speed, target, reverse]
+        properties:
+          owner: {type: string, description: Empty when unassigned}
+          functions: {type: array, items: {type: string}}
+          connected: {type: boolean}
+          emergency: {type: boolean}
+          speed: {type: integer, minimum: 0, maximum: 100}
+          target: {type: integer, minimum: 0, maximum: 100}
+          reverse: {type: boolean}
+          units: {$ref: '#/components/schemas/Throttle/properties/units'}
     SimulatedReport:
       description: V1 is history only. V2 requires suite, wireVersion, simulatorId, configurationId and unique named checks. Speed checks require actual and expected in signed tenths of a percent.
       type: object

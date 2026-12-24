@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,55 +6,18 @@ import {
   Unplug,
   OctagonAlert,
 } from "lucide-react";
-import { useChanges, type Connection } from "./live";
+import { type Connection } from "./live";
 import { label, type Consist } from "./layoutModel";
 import type { Equipment } from "./main";
-import { monitorRows, type Feed, type Reading } from "./monitorModel";
+import {
+  monitorRows,
+  decoderFault,
+  decoderSummary,
+  type Reading,
+} from "./monitorModel";
 import { PageHeading, RefreshButton } from "./ui";
-import { request } from "./request";
+import type { FleetStatus } from "./fleetFrame";
 import "./liveOperations.css";
-
-function useReadings() {
-  const [snapshot, set] = useState<{ feed: Feed; updated: Date }>();
-  const [failed, fail] = useState(false);
-  const active = useRef(false),
-    pending = useRef(false);
-  async function refresh() {
-    if (active.current) {
-      pending.current = true;
-      return;
-    }
-    active.current = true;
-    try {
-      const feed = await request<Feed>(
-        "throttle/live",
-        undefined,
-        "GET",
-        undefined,
-        AbortSignal.timeout(5000),
-      );
-      set({ feed, updated: new Date() });
-      fail(false);
-    } catch {
-      fail(true);
-    } finally {
-      active.current = false;
-      if (pending.current) {
-        pending.current = false;
-        void refresh();
-      }
-    }
-  }
-  useChanges(["throttle", "railroad"], refresh);
-  useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => {
-      if (!document.hidden) void refresh();
-    }, 5000);
-    return () => clearInterval(timer);
-  }, []);
-  return { snapshot, failed, refresh };
-}
 
 function Motion({
   value,
@@ -80,23 +43,30 @@ function Motion({
 }
 
 type Props = {
+  fleet: FleetStatus;
   equipment: Equipment[];
   consists: Consist[];
   connection: Connection;
 };
-export function LiveOperations({ equipment, consists, connection }: Props) {
-  const { snapshot, failed, refresh } = useReadings();
+export function LiveOperations({
+  fleet,
+  equipment,
+  consists,
+  connection,
+}: Props) {
+  const { snapshot, failed, refresh } = fleet;
   const [query, search] = useState("");
   const [filter, select] = useState("All");
   const rows = monitorRows(
-    snapshot?.feed ?? {},
+    snapshot?.frame.layout ?? {},
     equipment
       .filter((e) => e.kind === "Locomotive")
       .map((e) => ({ id: e.id, name: label(e), out: e.outOfService })),
     consists,
+    snapshot?.frame.decoders,
   );
-  const active = rows.filter((row) => row.reading?.owner);
-  const operators = new Set(active.map((r) => r.reading?.owner));
+  const active = rows.filter((row) => row.active);
+  const benches = rows.flatMap((row) => row.benches);
   const faults = rows.filter((row) => row.fault);
   const visible = (
     filter === "Active" ? active : filter === "Faults" ? faults : rows
@@ -105,7 +75,7 @@ export function LiveOperations({ equipment, consists, connection }: Props) {
     <>
       <PageHeading
         title="Live operations"
-        description="Read-only simulator monitor. Keep the throttle open in a separate visible window."
+        description="Read-only monitor. Layout and bench controls operate independently."
       >
         {snapshot && (
           <span className="text-sm">
@@ -115,17 +85,10 @@ export function LiveOperations({ equipment, consists, connection }: Props) {
         <RefreshButton onClick={refresh} />
       </PageHeading>
       {failed ? (
-        <p role="alert">
-          Refresh failed.{" "}
-          {snapshot
-            ? "Showing the last received readings."
-            : "Waiting for simulator readings."}
-        </p>
+        <p role="alert">Live readings unavailable. Retrying…</p>
       ) : (
         connection !== "Live" && (
-          <p role="status">
-            Live updates interrupted. Checking every five seconds.
-          </p>
+          <p role="status">Live updates interrupted. Checking every second.</p>
         )
       )}
       {!snapshot ? (
@@ -134,9 +97,29 @@ export function LiveOperations({ equipment, consists, connection }: Props) {
         <section className="monitor">
           <div className="monitorCounts">
             {[
-              [active.length, "Active throttles"],
-              [operators.size, "Operators"],
-              [active.filter((r) => r.reading!.speed > 0).length, "Moving"],
+              [
+                active.filter((row) => row.reading?.owner).length,
+                "Layout cabs",
+              ],
+              benches.length
+                ? [
+                    benches.filter((b) => b.reading.owner).length,
+                    "Owned benches",
+                  ]
+                : [
+                    new Set(active.map((r) => r.reading?.owner)).size,
+                    "Operators",
+                  ],
+              [
+                rows.filter(
+                  (row) =>
+                    (row.reading?.speed ?? 0) > 0 ||
+                    row.benches.some(
+                      (b) => b.reading.motion === 2 || !!b.reading.speed,
+                    ),
+                ).length,
+                "Moving",
+              ],
               [faults.length, "Faults"],
             ].map(([count, title]) => (
               <div
@@ -174,13 +157,13 @@ export function LiveOperations({ equipment, consists, connection }: Props) {
                 : query.trim()
                   ? "No matching readings."
                   : filter === "Faults"
-                    ? "No emergency stops or lost links."
+                    ? "No reported faults."
                     : "No throttles in use."}
             </p>
           ) : (
             <>
               <div className="monitorLine monitorHeader" aria-hidden="true">
-                <span>Throttle</span>
+                <span>Layout throttle</span>
                 <span>Operator</span>
                 <span>Speed</span>
                 <span>Direction</span>
@@ -219,7 +202,9 @@ export function LiveOperations({ equipment, consists, connection }: Props) {
                         <span className="monitorIdle">No active throttle</span>
                       )}
                       <span
-                        className={row.fault ? "monitorFault" : "monitorLink"}
+                        className={
+                          row.layoutFault ? "monitorFault" : "monitorLink"
+                        }
                       >
                         {r?.emergency && (
                           <span>
@@ -233,7 +218,7 @@ export function LiveOperations({ equipment, consists, connection }: Props) {
                             Link down
                           </span>
                         )}
-                        {!row.fault &&
+                        {!row.layoutFault &&
                           (r
                             ? "Connected"
                             : row.out
@@ -241,10 +226,29 @@ export function LiveOperations({ equipment, consists, connection }: Props) {
                               : "Not opened")}
                       </span>
                     </div>
+                    {r?.functions?.length ? (
+                      <div className="pb-2 text-sm">
+                        Layout functions · {r.functions.join(", ")}
+                      </div>
+                    ) : null}
                     {row.units.map((u) => (
                       <div className="monitorLine monitorUnit" key={u.id}>
                         <span>{u.name}</span>
                         <Motion value={u} />
+                      </div>
+                    ))}
+                    {row.benches.map((b) => (
+                      <div
+                        key={b.id}
+                        className={
+                          "pb-3 text-sm " +
+                          (decoderFault(b.reading)
+                            ? "monitorFault"
+                            : "text-slate-700")
+                        }
+                      >
+                        <strong>Bench{row.group ? " · " + b.name : ""}</strong>{" "}
+                        · {decoderSummary(b.reading)}
                       </div>
                     ))}
                   </article>
@@ -253,8 +257,8 @@ export function LiveOperations({ equipment, consists, connection }: Props) {
             </>
           )}
           <div className="mt-4 text-sm text-slate-600">
-            Each controlled consist counts once. Faults include latched
-            emergency stops and simulated link loss.
+            Moving and fault counts include each row once. Bench speed is
+            simulated. Missing telemetry appears as a fault.
           </div>
         </section>
       )}

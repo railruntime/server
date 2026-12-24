@@ -126,10 +126,14 @@ Attach one JPEG or PNG per item (5 MiB and 16 megapixels maximum). Select a thum
 
 Open **Operations → Live operations** or bookmark `/#/live-operations`. All signed-in users can monitor simulated throttles. When driving, keep the controlling throttle visible in another window or on another device. A hidden throttle stops renewing its lease. Monitoring never renews a lease.
 
-- **Active** shows throttles held by operators, including those stopped. The totals count each active consist once and each operator username once. Moving counts controlled throttles with nonzero simulated speed.
-- **Faults** shows latched emergency stops and simulated link loss. Reconnect or reset from Throttle. A refresh warning means the browser may be showing older readings.
-- **All** includes idle locomotives. **Not opened** means the server has no simulator reading for that locomotive since startup. Connected refers to the virtual link only.
-- Search by operator, consist or locomotive. A member match shows the entire active consist, including the adjusted speed and direction of each engine.
+Operators and administrators see each bound simulator alongside its roster locomotive. The **Layout** reading comes from the server simulator. **Bench** shows the decoder's reported demand, simulated speed when available, active functions and controller label. Each simulator has its own control session and stop. The readings may arrive at different times. Neither source updates recorded equipment positions.
+
+- **Active** includes rows held by either controller, even at zero speed. The totals distinguish owned layout cabs and owned benches. Moving and fault totals count each row once. A controlled consist groups its members and their benches together.
+- **Faults** includes layout emergency stops and link loss, unavailable bench telemetry, trips, uncertain control and interrupted web supervision. Check the corresponding throttle or local bench. The monitor clears readings on refresh failure.
+- **All** includes idle locomotives. **Not opened** refers only to the layout cab. An unknown bench reading gives no assurance of standstill. Function names require confirmed settings. Unmatched settings show slot numbers.
+- Search by operator, controller label, bench, consist or locomotive. Roster shows the same observations beside each locomotive. Throttle shows the other simulator's activity for the selected equipment.
+
+The read-only feed refreshes every second while visible and on layout changes. Viewer accounts use only the layout feed. Monitoring cannot issue commands or keep a decoder moving.
 
 ## Dispatcher
 

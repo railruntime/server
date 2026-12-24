@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { EngineStatus, type FleetStatus } from "./fleetFrame";
 import { useState, useEffect } from "react";
 import { OctagonAlert } from "lucide-react";
 import { ProfileEditor, type FunctionSetting } from "./functionProfile";
@@ -56,9 +57,11 @@ type Cab = {
 };
 const path = "decoder-cabs";
 export function DecoderCab({
+  fleet,
   equipment,
   headers,
 }: {
+  fleet: FleetStatus;
   equipment: Equipment[];
   headers: Record<string, string>;
 }) {
@@ -133,6 +136,9 @@ export function DecoderCab({
           })}
         </select>
       </label>
+      {cab && (
+        <EngineStatus fleet={fleet} id={cab.equipmentId} source="layout" />
+      )}
       {cab ? (
         <Controls
           key={cab.device + cab.equipmentId + cab.instance}
