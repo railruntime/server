@@ -20,6 +20,9 @@ cleanup() {
   if [[ $mode == native ]]; then
     stop_native
     dropdb --maintenance-db=postgres "$PGDATABASE"
+    if [[ -n ${restored_db:-} ]]; then
+      dropdb --maintenance-db=postgres "$restored_db"
+    fi
   else
     docker compose down --volumes
   fi
@@ -38,6 +41,7 @@ ready() {
   echo 'Server did not become ready' >&2
   return 1
 }
+restored_db=
 mode=${1:-}
 client=()
 case "$mode" in
@@ -69,10 +73,22 @@ if scripts/railroad "${client[@]}" demo; then echo "Duplicate demo accepted" >&2
 node tests/browser/smoke.mjs drive
 if [[ $mode == native ]]; then
   stop_native
+  if [[ ${2:-} == --recover ]]; then
+    scripts/railroad --native backup "$work/archive"
+    scripts/railroad --native restore "$work/archive" "${PGDATABASE}_copy"
+    restored_db=${PGDATABASE}_copy
+    export DATABASE_URL="dbname=$restored_db sslmode=disable"
+  fi
   start_native
 else
   docker compose up -d --force-recreate db server
 fi
 ready
 node tests/browser/smoke.mjs restart
+if [[ -n $restored_db ]]; then
+  check="SELECT count(*) FROM track_layout WHERE name='Inner loop'"
+  [[ $(psql -XAt -d "$restored_db" -c "$check") == 1 ]]
+  [[ $(psql -XAt -d "$PGDATABASE" -c "$check") == 0 ]]
+  echo "Browser edits verified on the restored copy only"
+fi
 echo "Passed $mode installation and restart"

@@ -14,6 +14,7 @@ Review account permissions, database migrations, recovery and simulated control 
 
 - Passed locally on PostgreSQL 19 with Chrome, including the native migration and restart scenario, demo refusal, two-browser operation and mobile roster check. Browser HTTP requests were restricted to the local origin.
 - Passed frontend tests and production build, Go vet, database-backed race tests and backup recovery including geometry, background bytes, inventory and paused clock. Vite emitted nonfatal Lucide React module directive warnings.
+- The [readiness trials](readiness.md) cover loopback-only recovery from a native backup, a moved pickup across restart, shared hub decisions and host firmware tests.
 - The Compose job exercises container replacement on GitHub Actions. Verification on a target home server is pending. A fully disconnected host trial and extended operator session remain manual checks.
 - Simulated readings and recorded locations provide no physical clearance guarantee. The [device boundary](device-boundary.md) is a proposal. No firmware, controller transport or hardware has been validated.
 - Keep the deployment private. The default HTTP listener is local. Use an SSH tunnel for remote access. Backups contain private data. See the [distribution checklist](licensing.md).

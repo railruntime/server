@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Linux only. Use the existing disposable PostgreSQL cluster via a Unix socket.
+set -euo pipefail
+[[ ${RAILRUNTIME_TEST_CLUSTER:-} == yes && ${PGHOST:-} == /* ]] || {
+  echo 'Requires RAILRUNTIME_TEST_CLUSTER=yes and an absolute PGHOST socket directory.' >&2
+  exit 1
+}
+cd "$(dirname "$0")/.."
+export GOPROXY=off GOTOOLCHAIN=local
+exec unshare --user --map-current-user --net --keep-caps bash -euc '
+  ip link set lo up
+  [[ $(ip -o link show | wc -l) == 1 ]]
+  ip -br link
+  scripts/test-install native --recover
+  scripts/test-backup
+  echo "Loopback-only installation, restart and recovery passed"
+'

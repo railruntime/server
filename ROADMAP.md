@@ -11,6 +11,7 @@
 - [x] Schedule [recurring customer contracts](docs/operations.md#customer-contracts), dispatch earlier deadlines first and settle late discounts per car.
 - [x] Track optional [railroad finances](docs/operations.md#railroad-finances) with delivery rates, session expenses and operating profit by economy.
 - [x] Compare completed sessions across history pages by throughput and per-economy costs and profit.
+- [x] Rehearse a changed pickup across restart with two accounts and suspend unreliable capacity estimates.
 - [ ] Trial the mixed local with a crew on a physical layout and review siding capacity and recovery when a planned car moves.
 - [x] Add optional [signal enforcement](docs/operations.md#signal-enforcement) to automatic test trains with configurable approach speed and recovery.
 - [x] Calculate [automatic block and route signals](docs/operations.md#simulated-signals) on the server and explain live aspects in Dispatcher.
@@ -20,7 +21,8 @@
 - [x] Persist [virtual hub wiring](docs/operations.md#saved-wiring-and-recovery) by layout with stable turnout and detector identities. Require review when coverage or leg assignments change.
 - [x] Pair a [local simulator process](docs/operations.md#local-hub-process) and verify separate acknowledgement, point feedback and session loss in Dispatcher.
 - [x] [Exercise two external hubs](docs/alpha.md#hub-failure-rehearsal) through delayed acknowledgement, lost reply, isolated timeout and process replacement.
-- [ ] Compare the standalone hub trace against Dispatcher across a process boundary. Review enrollment, hardware replacement and independent point feedback before connecting hardware.
+- [x] Compare seven [route decisions](docs/readiness.md#1-compare-turnout-decisions) against the standalone hub in a separate process.
+- [ ] Review enrollment, hardware replacement and independent point feedback before connecting hardware.
 
 - [x] Run a complete [workspace](docs/operations.md#operating-workspace) delivery with live crew handoff and compare results with the original multi-page rehearsal.
 
@@ -59,6 +61,7 @@
 Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [implemented feature checklist](docs/checklist.md) covers roster, operations, layout, economy and simulated control.
 
 - [x] Exercise native startup, recovery and two-browser simulated operation on PostgreSQL 19.
+- [x] Verify native installation and recovery on loopback only, including browser edits on the restored copy.
 - [ ] Confirm clean installation and container replacement on a Docker host.
 - [x] Rehearse a [two-operator coal delivery](docs/alpha.md#operating-session-rehearsal) with a claimed load, handoff and two server restarts.
 - [ ] Collect feedback from a longer human operating session. Evaluate longer switching lists, multiple jobs on the same train and the mobile layout while switching.
@@ -77,6 +80,7 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 ## Next integration
 
 - [x] Compare installed diagnostic firmware reports and prepare manual application-only update commands for the two supported chip targets.
+- [x] Run both firmware host simulations at their common protocol pin and exercise 20 desktop handoff cycles.
 - [ ] Verify version reporting, board reset and storage retention on actual development boards before recommending an update procedure.
 
 - [x] Export an ordered roster snapshot for the [offline handheld simulator](docs/bench.md#offline-handheld-fleet). Live multi-peer control remains open.

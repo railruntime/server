@@ -37,6 +37,7 @@ INSERT INTO site(id,name) VALUES ('shop','Workshop');
 INSERT INTO track_layout(site_id,name,origin_x) VALUES ('shop','Test track',14);
 INSERT INTO simulation(economy_id,name) VALUES ('shop','Workshop');
 UPDATE track_layout SET economy_id='shop' WHERE site_id='shop';
+INSERT INTO industry_runtime SELECT 'main',id,120,60 FROM industry WHERE name='Plant';
 UPDATE simulation SET running=true, offline=true, elapsed_minutes=90;
 SQL
 archive=$work/snapshot
@@ -57,6 +58,7 @@ query() { psql -XAt -v ON_ERROR_STOP=1 -d "$1" -c "$2"; }
 [[ $(query "$target" "SELECT nextval('movement_seq_seq')") == 2 ]]
 [[ $(query "$target" "SELECT nextval('freight_id_seq'),stage,ready_at-elapsed_minutes FROM freight JOIN simulation USING(economy_id)") == '3|loading|15' ]]
 [[ $(query "$target" "SELECT sum(quantity60)::int FROM inventory") == 12000 ]]
+[[ $(query "$target" "SELECT enabled_minutes,productive_minutes FROM industry_runtime JOIN industry ON industry.id=industry_id WHERE economy_id='main' AND name='Plant'") == "120|60" ]]
 plan="SELECT site_id,name,economy_id,origin_x,plan_revision,encode(plan_background,'hex'),physical_plan FROM track_layout ORDER BY id"
 [[ $(query "$target" "$plan") == "$(query "$PGDATABASE" "$plan")" ]]
 echo 'Backup round trip passed'

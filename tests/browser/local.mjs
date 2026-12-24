@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 
-export async function runLocal(page, { button, go, read, restart }) {
+export async function runLocal(page, { button, go, read, login, restart }) {
   const click = (name) => button(page, name).click();
   async function open() {
     await go(page, "Workspace");
@@ -77,8 +77,31 @@ export async function runLocal(page, { button, go, read, restart }) {
   await click("Confirm pickup");
   await plan.getByText("1. Pine Ridge").waitFor();
   await button(page, "Work order #" + order.id).waitFor();
+  const before = (await read(page, "freight")).locals[0];
+  const plannedCar = before.tasks.find(t => t.kind === "pickup").carId;
+  async function relocate(name) {
+    const crew = await login("casey");
+    const layout = await read(crew, "layout");
+    const {revision} = layout.positions.find(p => p.equipmentId === plannedCar);
+    const destination = layout.locations.find(l => l.name === name).id;
+    const origin = new URL(crew.url()).origin;
+    const response = await crew.request.post(origin + "/api/movements", {
+      headers: {Origin: origin},
+      data: {equipmentId:plannedCar, destination, revision, note:"Crew verified empty"},
+    });
+    assert.equal(response.status(), 201);
+    await crew.context().close();
+  }
+  await relocate("West Yard");
+  const warning = /303 is recorded at West Yard/;
+  await plan.getByText(warning).waitFor();
   page = await restart();
   await open();
+  await page.getByText(warning).waitFor();
+  assert.deepEqual((await read(page, "freight")).locals[0], before);
+  await relocate("River Bend");
+  await page.getByText(warning).waitFor({state:"detached"});
+  await page.getByText("2 cars on arrival · limit 1 · Over capacity").first().waitFor();
   await click("Work order #" + order.id);
   assert(await button(page, "Start loading").isDisabled());
   await page

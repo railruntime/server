@@ -62,14 +62,28 @@ export function projectStops(
     ),
   );
   const limits = new Map(layout.locations.map((l) => [l.id, l.carLimit]));
+  const coupled = new Set(layout.consists.flatMap((c) => c.members));
+  let reliable = true;
   return tasks.map((t) => {
     for (const parked of locations.values())
       for (const car of train) parked.delete(car);
     const here = locations.get(t.location) ?? new Set<string>();
     locations.set(t.location, here);
     for (const car of train) here.add(car);
-    if (t.kind === "pickup" && t.carId) train.add(t.carId);
+    const invalidPickup =
+      t.kind === "pickup" &&
+      !!t.carId &&
+      (!here.has(t.carId) || coupled.has(t.carId));
+    if (reliable && t.kind === "pickup" && t.carId && !invalidPickup)
+      train.add(t.carId);
     if (t.kind === "setout" && t.carId) train.delete(t.carId);
-    return { count: here.size, limit: limits.get(t.location) ?? 0 };
+    const result = {
+      invalidPickup,
+      reliable,
+      count: here.size,
+      limit: limits.get(t.location) ?? 0,
+    };
+    if (invalidPickup) reliable = false;
+    return result;
   });
 }
