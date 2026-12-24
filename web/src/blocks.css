@@ -64,3 +64,39 @@
   border-left: 4px solid;
   padding-left: 5px;
 }
+.deskSensors {
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.sensorOptions,
+.sensorStatus {
+  grid-column: 1/-1;
+  font-size: 13px;
+}
+.sensorOptions summary {
+  color: #075f61;
+  cursor: pointer;
+}
+.sensorOptions fieldset {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  margin-top: 6px;
+  background: #f1f5f4;
+  border: 0;
+  min-width: 0;
+}
+.sensorOptions label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sensorOptions select {
+  flex: 1 1 132px;
+  min-width: 0;
+  max-width: 100%;
+}
+.blockCard .sensorStatus:not([data-status="reported"]) {
+  color: #90400e;
+}

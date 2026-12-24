@@ -37,7 +37,7 @@ func TestParallelTrains(t *testing.T) {
 			}
 			for _, name := range []string{"North", "South"} {
 				for _, area := range []string{"West", "East"} {
-					apply(&DetectorInput{1, snap.Version, name, area, "clear"}, nil)
+					apply(&DetectorInput{Revision: 1, Version: snap.Version, Block: name, Section: area, State: "clear"}, nil)
 				}
 				apply(nil, &TurnoutInput{Revision: 1, Version: snap.Version, Route: true, Name: name})
 			}
@@ -68,7 +68,7 @@ func TestParallelTrains(t *testing.T) {
 				t.Fatal(snap)
 			}
 			for _, name := range []string{"North", "South"} {
-				if _, err := sim.evaluate(1, d, &DetectorInput{1, snap.Version, name, "West", "clear"}, nil); err == nil {
+				if _, err := sim.evaluate(1, d, &DetectorInput{Revision: 1, Version: snap.Version, Block: name, Section: "West", State: "clear"}, nil); err == nil {
 					t.Fatal("manual override")
 				}
 			}

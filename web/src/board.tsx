@@ -1,7 +1,12 @@
 import { LaunchTrain, RunningTrains } from "./testTrain";
 import { useState, useRef, useLayoutEffect } from "react";
 import { Maximize2, X, Scan, Minus, Plus } from "lucide-react";
-import { colors, useDetection, type TurnoutSimulation } from "./blocks";
+import {
+  colors,
+  SectionReading,
+  useDetection,
+  type TurnoutSimulation,
+} from "./blocks";
 import { PlanScene } from "./planScene";
 import { useNetworkRequest } from "./network";
 import { routeSequence, type Plan } from "./geometry";
@@ -196,6 +201,14 @@ export function BoardMap({
   const feedback = monitor.feedback?.[name];
   const inUse = monitor.trains.some((t) => t.route === owner);
   const active = names.includes(filter) || filter === " " ? filter : "";
+  const selectedBlock = monitor.blocks.find((b) => b.name === active);
+  const controlled = monitor.trains.some((train) =>
+    d?.routes
+      ?.find((r) => r.name === train.route)
+      ?.entries.some(
+        (port) => d.segments[Math.floor(port / 2)].block === active,
+      ),
+  );
 
   return (
     <>
@@ -550,6 +563,33 @@ export function BoardMap({
             ))}
         </div>
       </div>
+      {dispatch && selectedBlock && (
+        <section className="blockCard deskSensors" key={active}>
+          <strong>{active} sensors</strong>
+          <span
+            className="blockState"
+            style={{ borderColor: colors[selectedBlock.state] }}
+          >
+            {selectedBlock.state}
+          </span>
+          {selectedBlock.uncovered > 0 && (
+            <small>{selectedBlock.uncovered} segments without detection</small>
+          )}
+          {Object.keys(selectedBlock.sections).map((area) => (
+            <SectionReading
+              key={area}
+              monitor={monitor}
+              block={active}
+              area={area}
+              controlled={controlled}
+              viewOnly={dispatch === "view"}
+            />
+          ))}
+          {!turnout && monitor.error && (
+            <small role="alert">{monitor.error}</small>
+          )}
+        </section>
+      )}
       {dispatch && d && (
         <RunningTrains
           cabName={cabName}

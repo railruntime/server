@@ -34,7 +34,9 @@ func TestTurnoutFeedback(t *testing.T) {
 					snap = result
 				}
 			}
-			set := func(section, state string) { act(&DetectorInput{1, snap.Version, "Line", section, state}, nil, false) }
+			set := func(section, state string) {
+				act(&DetectorInput{Revision: 1, Version: snap.Version, Block: "Line", Section: section, State: state}, nil, false)
+			}
 			config := func(delay int, fault string, reject bool) {
 				act(nil, &TurnoutInput{Name: "SW", Simulation: &TurnoutSimulation{delay, fault}}, reject)
 			}

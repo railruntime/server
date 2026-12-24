@@ -197,11 +197,8 @@ func (sim *Detectors) commandTrain(d Drawing, in TrainInput, guard RouteStatus, 
 			if in.Cab != nil && !in.Cab.Ready() {
 				return Conflict("Take control and stop in Forward before placing this cab.")
 			}
-			if len(sim.trains) == 0 {
-				sim.trainPlan = d
-			}
 			sim.trains[in.Route] = next
-			sim.crossings(next)
+			sim.crossings(next, now)
 			return nil
 		}
 		return Invalid("Choose a saved route.")
@@ -226,22 +223,16 @@ func (sim *Detectors) commandTrain(d Drawing, in TrainInput, guard RouteStatus, 
 	case "remove":
 		// Removing a train is not evidence of clearance. Keep the lock.
 		for k, v := range sim.readings {
-			if t.blocks[k.block] && v == "occupied" {
-				sim.setReading(d, k, "unknown")
+			s := sim.sensors[k]
+			if t.blocks[k.block] && (v == "occupied" || s != nil && s.Status == "pending") {
+				sim.observeSection(d, k, "unknown", now)
 			}
 		}
-		sim.dropTrain(t.Route)
+		delete(sim.trains, t.Route)
 	default:
 		return Invalid("Choose start, pause, resume or remove.")
 	}
 	return nil
-}
-
-func (sim *Detectors) dropTrain(route string) {
-	delete(sim.trains, route)
-	if len(sim.trains) == 0 {
-		sim.trainPlan = Drawing{}
-	}
 }
 
 func (sim *Detectors) setReading(d Drawing, key sectionKey, state string) {
@@ -253,7 +244,7 @@ func (sim *Detectors) setReading(d Drawing, key sectionKey, state string) {
 		sim.advance(d, key, state, sim.blockReadings(d.Segments))
 	}
 }
-func (sim *Detectors) crossings(t *testTrain) bool {
+func (sim *Detectors) crossings(t *testTrain, now time.Time) bool {
 	changed := false
 	for t.cursor > 0 && t.events[t.cursor-1].at > t.Distance {
 		t.cursor--
@@ -262,17 +253,17 @@ func (sim *Detectors) crossings(t *testTrain) bool {
 		if e.state == "occupied" {
 			inverse = "clear"
 		}
-		sim.setReading(sim.trainPlan, e.key, inverse)
+		sim.observeSection(sim.trainPlan, e.key, inverse, now)
 		changed = true
 	}
 	for t.cursor < len(t.events) && t.events[t.cursor].at <= t.Distance {
 		e := t.events[t.cursor]
 		t.cursor++
-		sim.setReading(sim.trainPlan, e.key, e.state)
+		sim.observeSection(sim.trainPlan, e.key, e.state, now)
 		changed = true
 	}
 	if t.cursor == len(t.events) {
-		sim.dropTrain(t.Route)
+		delete(sim.trains, t.Route)
 	}
 	return changed
 }
@@ -281,7 +272,12 @@ func (sim *Detectors) crossings(t *testTrain) bool {
 func (sim *Detectors) TickTrain(now time.Time) bool {
 	sim.mu.Lock()
 	defer sim.mu.Unlock()
-	notify := sim.finishDueThrows(now)
+	if sim.readings == nil {
+		return false
+	}
+	notify := sim.updateSensors(now) || sim.notifySensors
+	sim.notifySensors = false
+	notify = sim.finishDueThrows(now) || notify
 	for _, t := range sim.trains {
 		if sim.tickOne(t, now) {
 			notify = true
@@ -328,7 +324,7 @@ func (sim *Detectors) tickOne(t *testTrain, now time.Time) bool {
 		t.Distance += step
 	}
 	t.observeReaders(from, step, now, elapsed)
-	changed := sim.crossings(t)
+	changed := sim.crossings(t, now)
 	if sim.trains[t.Route] == nil && t.cab != nil {
 		t.cab.Speed(1)
 	}

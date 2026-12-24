@@ -137,7 +137,56 @@ async function rehearseTurnout(page) {
   await page.locator(".pointControls summary").filter({ hasText: "Instant" }).waitFor();
   await button(page, "Normal").click();
   await readout.getByText("Reported normal").waitFor();
+  await rehearseSensors(page);
   await go(page, "Sessions");
+}
+
+async function rehearseSensors(page) {
+  await page.getByLabel("Simulated block coverage").selectOption("North");
+  const row = page.locator(".deskSensors .sectionReading").filter({
+    has: page.getByLabel("North / Curve simulated reading"),
+  });
+  await row.locator("summary").click();
+  const reading = row.getByLabel("North / Curve simulated reading");
+  const fault = row.getByLabel("North / Curve sensor fault");
+  const expire = row.getByLabel("North / Curve Expire after");
+  const delay = row.getByLabel("North / Curve Report delay");
+  const status = (name) => row.locator('[data-status="' + name + '"]').waitFor();
+  await fault.selectOption("stuck");
+  await status("stuck");
+  assert.equal(await reading.inputValue(), "occupied");
+  await fault.selectOption("intermittent");
+  await status("waiting");
+  await reading.selectOption("clear");
+  await status("reported");
+  await reading.selectOption("occupied");
+  await status("dropped");
+  assert.equal(await reading.inputValue(), "unknown");
+  await fault.selectOption("none");
+  await row.locator(".sensorStatus").waitFor({ state: "hidden" });
+  await delay.selectOption("1000");
+  await status("waiting");
+  await expire.selectOption("5000");
+  await row.getByText(/expires after 5 s/).waitFor();
+  await page.getByLabel("Simulated route").selectOption("North main");
+  for (const name of ["East", "West"]) {
+    await page.getByLabel("North / " + name + " simulated reading").selectOption("clear");
+  }
+  await reading.selectOption("clear");
+  await status("pending");
+  const home = page.locator('.deskMap [data-signal="0"]');
+  const lock = button(page, "Align and lock");
+  assert.ok(await lock.isDisabled());
+  await status("reported");
+  assert.ok(await lock.isEnabled());
+  assert.equal(await home.getAttribute("data-aspect"), "Approach");
+  await status("stale");
+  assert.equal(await home.getAttribute("data-aspect"), "Stop");
+  assert.ok(await lock.isDisabled());
+  await expire.selectOption("0");
+  await status("waiting");
+  await delay.selectOption("0");
+  await row.locator(".sensorStatus").waitFor({ state: "hidden" });
 }
 
 async function main() {

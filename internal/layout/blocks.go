@@ -41,17 +41,19 @@ func (d Drawing) validateBlocks() error {
 
 type sectionKey struct{ block, section string }
 type DetectorInput struct {
-	Revision int64  `json:"revision"`
-	Version  int64  `json:"version"`
-	Block    string `json:"block"`
-	Section  string `json:"section"`
-	State    string `json:"state"`
+	Simulation *SensorSimulation `json:"simulation,omitempty"`
+	Revision   int64             `json:"revision"`
+	Version    int64             `json:"version"`
+	Block      string            `json:"block"`
+	Section    string            `json:"section"`
+	State      string            `json:"state"`
 }
 type BlockReading struct {
-	Name      string            `json:"name"`
-	State     string            `json:"state"`
-	Uncovered int               `json:"uncovered"`
-	Sections  map[string]string `json:"sections"`
+	Sensors   map[string]SensorReport `json:"sensors,omitempty"`
+	Name      string                  `json:"name"`
+	State     string                  `json:"state"`
+	Uncovered int                     `json:"uncovered"`
+	Sections  map[string]string       `json:"sections"`
 }
 type TurnoutInput struct {
 	Simulation *TurnoutSimulation `json:"simulation,omitempty"`
@@ -78,6 +80,10 @@ type Detection struct {
 // Detectors holds simulated indications only. A restart or a new plan
 // invalidates every reading, including previously clear sections.
 type Detectors struct {
+	sensors map[sectionKey]*sensor
+
+	sampleOrder       uint64
+	notifySensors     bool
 	trains            map[string]*testTrain
 	trainPlan         Drawing
 	progress          map[string]ReleaseProgress
@@ -130,6 +136,9 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		sim.revision = revision
 		sim.version = 0
 		sim.readings = map[sectionKey]string{}
+		sim.sensors = map[sectionKey]*sensor{}
+		sim.trainPlan = drawing
+		sim.notifySensors = false
 		sim.positions = map[string]string{}
 		sim.feedback = map[string]TurnoutFeedback{}
 		sim.pendingThrows = map[string]time.Time{}
@@ -137,11 +146,16 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		sim.locked = map[string]bool{}
 		sim.progress = map[string]ReleaseProgress{}
 		sim.trains = map[string]*testTrain{}
-		sim.trainPlan = Drawing{}
 		for _, t := range drawing.Turnouts {
 			sim.positions[t.Name] = t.Position
 			sim.feedback[t.Name] = TurnoutFeedback{TurnoutSimulation: TurnoutSimulation{Fault: "none"}, last: t.Position}
 		}
+	}
+	now := time.Now()
+	// A request can arrive between timer ticks. Never authorize against
+	// expired evidence, and still notify other browsers on the next tick.
+	if sim.updateSensors(now) {
+		sim.notifySensors = true
 	}
 	if move != nil {
 		if move.Revision != revision || move.Version != sim.version {
@@ -152,7 +166,7 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		}
 		guards, switches := sim.interlocking(drawing, routes, sim.blockReadings(segments))
 		if move.Train != nil {
-			if err := sim.commandTrain(drawing, *move.Train, guards[move.Train.Route], time.Now()); err != nil {
+			if err := sim.commandTrain(drawing, *move.Train, guards[move.Train.Route], now); err != nil {
 				return Detection{}, err
 			}
 		} else if move.Route {
@@ -174,7 +188,6 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 				delete(sim.locked, move.Name)
 				delete(sim.progress, move.Name)
 			} else {
-				now := time.Now()
 				for name, target := range settings {
 					sim.throw(name, target, now)
 				}
@@ -208,7 +221,7 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 				if sim.positions[move.Name] == "unknown" {
 					return Detection{}, Conflict("Wait for turnout feedback.")
 				}
-				sim.throw(move.Name, move.Position, time.Now())
+				sim.throw(move.Name, move.Position, now)
 			}
 		}
 		sim.version++
@@ -217,11 +230,11 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		if in.Revision != revision || in.Version != sim.version {
 			return Detection{}, stale
 		}
-		if in.State != "unknown" && in.State != "occupied" && in.State != "clear" {
+		if in.Simulation == nil && in.State != "unknown" && in.State != "occupied" && in.State != "clear" {
 			return Detection{}, Invalid("Choose unknown, occupied or clear.")
 		}
 		for _, t := range sim.trains {
-			if t.blocks[in.Block] {
+			if in.Simulation == nil && t.blocks[in.Block] {
 				return Detection{}, Conflict("The train on " + t.Route + " controls readings on this block.")
 			}
 		}
@@ -236,7 +249,16 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 			return Detection{}, Invalid("Select a saved detection section.")
 		}
 		key := sectionKey{in.Block, in.Section}
-		sim.setReading(drawing, key, in.State)
+		if in.Simulation != nil {
+			if in.State != "" {
+				return Detection{}, Invalid("Set sensor options separately from a reading.")
+			}
+			if err := sim.configureSensor(drawing, key, *in.Simulation); err != nil {
+				return Detection{}, err
+			}
+		} else {
+			sim.observeSection(drawing, key, in.State, now)
+		}
 		sim.version++
 	}
 	result := Detection{Feedback: maps.Clone(sim.feedback), Routes: routes, Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: sim.blockReadings(segments)}
@@ -269,6 +291,15 @@ func (sim *Detectors) blockReadings(segments []Segment) []BlockReading {
 		} else {
 			if v := sim.readings[sectionKey{s.Block, s.Section}]; v != "" {
 				state = v
+			}
+			if sensor := sim.sensors[sectionKey{s.Block, s.Section}]; sensor != nil {
+				if block.Sensors == nil {
+					block.Sensors = map[string]SensorReport{}
+				}
+				block.Sensors[s.Section] = sensor.SensorReport
+				if sensor.Status == "pending" {
+					state = "unknown"
+				}
 			}
 			block.Sections[s.Section] = state
 		}

@@ -252,6 +252,19 @@ Use separate three-way joints for complex ladders. Removing a turnout leaves a d
 
 These simulated readings grant no movement authority. Verify actual occupancy and clearance on the railroad.
 
+### Occupancy sensor rehearsal
+
+Select a block from the **Dispatcher** map filter and open **Sensor** below the map for the section you want to change. The same controls appear in **Track layout → Blocks**. Operators and admins share the settings for the saved layout. Saving a new plan revision or restarting the server restores instant reporting with no expiry or fault.
+
+On Pine Ridge & River, choose **North**, then **Curve**. Set **Report delay** to **1 s** and **Expire after** to **5 s**. Set East and West clear, select **North main**, then send a clear input for Curve. With no other conflicts, alignment becomes available after one second. Four seconds later the indication expires, North home returns to Stop and the route is blocked. Use **Resend clear** to start another observation.
+
+- **Report delay** leaves the indication unknown until delivery. A newer input replaces any pending report. An explicit unknown cancels a pending clear immediately.
+- **Expire after** measures real time from input, including delay. A delay as long as the expiry prevents delivery. The economy clock has no effect. Simulated trains report section crossings without periodic heartbeats, so a stationary train can lose its indication.
+- **Drop every second report** passes the first known input, drops the next and repeats. Dropped reports produce unknown. Resending counts as another input.
+- **Stuck occupied** forces occupancy until reconfigured. It overrides delay and expiry. Removing the fault requires a fresh reading before the section can clear.
+
+Changing settings discards previous evidence. While a train controls a block, operators can inject sensor faults but cannot manually supply readings. Keep the input separate from the indication used for signals and interlocking. The simulator runs an existing train through a sensor failure. Loss of evidence prevents automatic release for that lock cycle. After the train exits or is removed, verify all sections clear and release manually. RFID sightings never clear a section.
+
 ### Named routes
 
 1. In **Track layout → Turnouts**, set the positions you want to trace. Select the first segment and choose **Trace A → B** or **Trace B → A**. The path must cross at least one configured turnout.

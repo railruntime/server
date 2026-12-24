@@ -1144,20 +1144,24 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/DetectionResponse'}
     put:
-      summary: Set a simulated section reading as an operator or admin
+      summary: Report a section input or configure its simulated detector as an operator or admin
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [revision, version, block, section, state]
+              required: [revision, version, block, section]
+              oneOf:
+                - required: [state]
+                - required: [simulation]
               properties:
                 revision: {type: integer, format: int64}
                 version: {type: integer, format: int64}
                 block: {type: string, maxLength: 48}
                 section: {type: string, maxLength: 48}
                 state: {$ref: '#/components/schemas/DetectorState'}
+                simulation: {$ref: '#/components/schemas/SensorSimulation'}
       responses:
         '200':
           description: Simulated readings for the saved plan
@@ -2211,6 +2215,14 @@ components:
     DetectorState:
       type: string
       enum: [unknown, clear, occupied]
+    SensorSimulation:
+      type: object
+      description: Replacing settings invalidates pending and previous readings. Expiry starts at the observation and includes delay. Zero disables the corresponding timer.
+      required: [fault]
+      properties:
+        fault: {type: string, enum: [none, intermittent, stuck]}
+        delayMs: {type: integer, minimum: 0, maximum: 30000, default: 0}
+        expireMs: {type: integer, minimum: 0, maximum: 300000, default: 0}
     DetectionResponse:
       type: object
       required: [revision, version, blocks, positions, feedback, routes, interlocking, lockedTurnouts, trains]
@@ -2288,7 +2300,19 @@ components:
               uncovered: {type: integer, minimum: 0, description: Number of segments without a section}
               sections:
                 type: object
+                description: Effective section indications used by route checks
                 additionalProperties: {$ref: '#/components/schemas/DetectorState'}
+              sensors:
+                type: object
+                description: Configured sensors keyed by section. Absent entries use immediate reports with no expiry.
+                additionalProperties:
+                  allOf:
+                    - {$ref: '#/components/schemas/SensorSimulation'}
+                    - type: object
+                      required: [input, status, delayMs, expireMs]
+                      properties:
+                        input: {$ref: '#/components/schemas/DetectorState'}
+                        status: {type: string, enum: [waiting, pending, reported, stale, dropped, stuck]}
     PhysicalPlan:
       type: object
       required: [revision, drawing, image]
