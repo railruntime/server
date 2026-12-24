@@ -16,6 +16,18 @@ paths:
       responses:
         '200': {description: Registry and recent sightings for administrators and operators}
         '403': {description: Viewer access denied}
+  /api/rfid/sightings:
+    get:
+      summary: Review simulated sightings by equipment identity
+      description: Without parameters returns the latest sighting for each matched roster item keyed by equipment UUID. With equipmentId returns up to 50 sightings in descending observation time, receipt time and passage ID order.
+      parameters:
+        - {in: query, name: equipmentId, schema: {type: string, format: uuid}}
+        - {in: query, name: before, description: Exclusive passage cursor for this equipment, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Latest sightings or a page of observations}
+        '400': {description: Invalid equipment or cursor format}
+        '403': {description: Viewer access denied}
+        '404': {description: Unknown equipment or cursor outside this history}
   /api/rfid/checkpoints:
     post:
       summary: Register a simulated checkpoint as an administrator
@@ -1466,6 +1478,10 @@ paths:
                 destination:
                   type: string
                   description: Location UUID or empty string for Unknown
+                rfidPassageId:
+                  type: string
+                  format: uuid
+                  description: Optional operator-confirmed sighting. Requires the latest unambiguous match at this destination after the most recent recorded movement.
                 revision:
                   type: integer
                   format: int64

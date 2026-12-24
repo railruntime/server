@@ -76,10 +76,28 @@ python3 -B simulate.py --reader reader-1 --checkpoint west-yard --repeat 2 00A1 
 
 Repeated reads count once per equipment ID or unknown tag. An unknown tag might belong to an unobserved member. Check the train before making changes. No comparison writes to the roster, consist, movement log or passage.
 
+## Review equipment sightings
+
+In **Roster**, open the RFID entry beside a locomotive or car’s recorded location. **RFID discrepancies** filters the roster to items with differing recorded and observed locations or conflicting observations. It includes earlier sightings superseded by manual moves so you can inspect why the records differ.
+
+The timeline follows the equipment UUID saved at import. It survives tag replacement and includes the original label, checkpoint, tag, repeated read count, reader, operator and any simulated route. Unknown reads remain in passage history. Assigning their tags later cannot identify them retroactively.
+
+The latest sighting is selected by observation time, then receipt time and passage ID. Times are displayed in the browser’s local time zone. Use **Older sightings** for additional pages of 50. Refresh to include late arrivals.
+
+1. Review the recorded location alongside the simulated evidence. Verify the item's actual location independently.
+2. If the destination is correct, check the verification box and choose **Record verified move**. A new latest passage requires fresh verification.
+3. Inspect **Movements** for the operator, destination and reference to the simulated passage. Recording a move leaves all sightings intact.
+
+The shortcut is unavailable for a consist member, removed destination, matching location, simultaneous observations at different locations or a sighting at or before a recorded movement. The server rechecks the latest evidence and current equipment revision when recording. Use the usual **Movements** or **Consists** workflow for independent corrections.
+
+**Demo rehearsal** — Tag PRR 301 at Pine Ridge and simulate a read at West Yard. Inspect the discrepancy before moving anything. In a disposable demo, manually verify the new position and record it. The recorded and observed locations should now agree. A later manual move takes precedence over this earlier observation.
+
 ## API
 
 Use the normal session cookie and JSON. Viewers have no RFID access. Administration requires the administrator role. Operators may review and import.
 
+- `GET /api/rfid/sightings` returns latest sightings by equipment UUID. Add `equipmentId` for one timeline and `before` with the last passage UUID for its next page.
+- `POST /api/movements` accepts an optional `rfidPassageId` with the operator's verified destination, equipment ID and current revision. A stale or conflicting reference returns 409.
 - `GET /api/rfid` returns current tags by equipment ID, checkpoints and recent passages.
 - `POST /api/rfid/checkpoints` accepts `id`, `reader` and `locationId`.
 - `PUT /api/rfid/tags` accepts `equipmentId`, `previous` and `tag`. Use the empty string for an unassigned value. Stale or duplicate assignments return 409.

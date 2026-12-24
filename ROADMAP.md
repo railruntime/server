@@ -15,6 +15,7 @@
 - [x] Show incoming virtual reader passages, receipt delays and pause controls on the RFID page.
 - [x] Anchor RFID markers to the selected layout’s rails and inspect recent simulated reads without changing block occupancy.
 - [x] Generate RFID windows from simulated cab and test train crossings in either direction, independently of detection and route release.
+- [x] Show equipment sighting history, flag discrepancies and recheck RFID evidence before recording operator-verified moves.
 - [ ] Evaluate storage wear, clock trust and retention before physical device trials.
 
 - [x] Share read-only locomotive state across Roster, Live operations and Throttle while preserving independent layout and decoder control.

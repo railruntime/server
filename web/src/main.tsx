@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { useSightings, SightingButton, Sightings } from "./sightings";
 import { RFID } from "./rfid";
 import { HistoryButton, LocomotiveHistory } from "./locomotiveHistory";
 import { EngineStatus, useFleetFrame } from "./fleetFrame";
@@ -290,6 +291,19 @@ function App() {
   const editing = editor === "new" ? undefined : editor;
   const [workFilter, setWorkFilter] = useState<WorkFilter>("all");
   const [readiness, showReadiness] = useState(false);
+  const sightings = useSightings(
+    page === "Roster" &&
+      !!data?.railroad &&
+      !!identity &&
+      identity.role !== "viewer",
+  );
+  const [sightingID, openSightings] = useState("");
+  const [differences, filterSightings] = useState(false);
+  const sightingItem = data?.equipment.find((e) => e.id === sightingID);
+  useEffect(() => {
+    openSightings("");
+    filterSightings(false);
+  }, [page, identity?.username]);
   const [historyID, showHistory] = useState("");
   const historyItem = data?.equipment.find(
     (e) => e.id === historyID && e.kind === "Locomotive",
@@ -420,6 +434,11 @@ function App() {
   const rows =
     data?.equipment.filter(
       (e) =>
+        (!differences ||
+          (!!sightings.latest?.[e.id] &&
+            (sightings.latest[e.id].conflicting ||
+              sightings.latest[e.id].recordedId !==
+                sightings.latest[e.id].locationId))) &&
         (!filterKind || e.kind === filterKind) &&
         (!serviceFilter ||
           (serviceFilter === "due" ? due(e) : e.outOfService)) &&
@@ -835,6 +854,21 @@ function App() {
                 showLayout={() => navigate("Track layout")}
               />
             )}
+            {page === "Roster" &&
+              sightingItem &&
+              layout &&
+              identity &&
+              identity.role !== "viewer" && (
+                <Sightings
+                  key={sightingItem.id}
+                  item={sightingItem}
+                  layout={layout}
+                  feed={sightings}
+                  close={() => openSightings("")}
+                  refresh={refreshLayout}
+                  stale={stale || !!layoutError}
+                />
+              )}
             {historyItem && identity && identity.role !== "viewer" && (
               <LocomotiveHistory
                 key={historyItem.id}
@@ -915,6 +949,14 @@ function App() {
                 />
               )}
               <section className="list" hidden={readiness}>
+                {sightings.failed && (
+                  <p role="alert">
+                    RFID summaries unavailable.{" "}
+                    <Button onClick={() => void sightings.refresh()}>
+                      Retry
+                    </Button>
+                  </p>
+                )}
                 <div className="tools rosterTools">
                   <div
                     aria-live="polite"
@@ -956,9 +998,19 @@ function App() {
                       onChange={(e) => setSearch(e.target.value)}
                     />
                   </label>
-                  {(filterKind || serviceFilter || search) && (
+                  {(differences ||
+                    Object.keys(sightings.latest ?? {}).length > 0) && (
+                    <Button
+                      aria-pressed={differences}
+                      onClick={() => filterSightings(!differences)}
+                    >
+                      RFID discrepancies
+                    </Button>
+                  )}
+                  {(filterKind || serviceFilter || search || differences) && (
                     <Button
                       onClick={() => {
+                        filterSightings(false);
                         setSearch("");
                         setFilterKind("");
                         setServiceFilter("");
@@ -1044,6 +1096,12 @@ function App() {
                                   <MapPin size={14} />
                                   {places.get(e.id) ?? "Unknown"}
                                 </button>
+                                <SightingButton
+                                  item={e}
+                                  latest={sightings.latest?.[e.id]}
+                                  disabled={!layout || saving || !!editor}
+                                  open={() => openSightings(e.id)}
+                                />
                                 {membership.has(e.id) && (
                                   <button
                                     className="position"

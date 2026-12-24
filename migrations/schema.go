@@ -106,4 +106,7 @@ var rfid string
 //go:embed 034_layout_passages.sql
 var layoutPassages string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates + drivingTemplates + pairing + sites + economies + transfers + accounting + recipes + calibration + commissioning + locomotiveHistory + journal + rfid + layoutPassages
+//go:embed 035_equipment_sightings.sql
+var equipmentSightings string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates + drivingTemplates + pairing + sites + economies + transfers + accounting + recipes + calibration + commissioning + locomotiveHistory + journal + rfid + layoutPassages + equipmentSightings

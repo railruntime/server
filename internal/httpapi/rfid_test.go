@@ -177,4 +177,64 @@ func TestRFID(t *testing.T) {
 	if err := db.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM movement)+count(*) FROM equipment WHERE location_id IS NOT NULL").Scan(&count); err != nil || count != 0 {
 		t.Fatal(count, err)
 	}
+	// A replaced tag must never move old observations to its new owner.
+	const sightings = "rfid/sightings"
+	call(viewer, "GET", sightings, "", 403)
+	call(op, "GET", sightings+"?equipmentId=bad", "", 400)
+	history := func(id string) string { return call(op, "GET", sightings+"?equipmentId="+id, "", 200).Body.String() }
+	if strings.Contains(history(b), `"tag":"00A1"`) || !strings.Contains(history(a), `"reads":2`) {
+		t.Fatal(history(a), history(b))
+	}
+	car := create("equipment", `{"kind":"Hopper","roadNumber":"13"}`)
+	assign(car, "", "FFFF", 200)
+	if strings.TrimSpace(history(car)) != "[]" {
+		t.Fatal(history(car))
+	}
+	east := create("locations", `{"name":"East","kind":"Yard","x":5,"y":6}`)
+	call(admin, "POST", "rfid/checkpoints", fmt.Sprintf(`{"id":"east","reader":"test","locationId":%q}`, east), 201)
+	time.Sleep(8 * time.Millisecond)
+	observe := func(n int, checkpoint string, at time.Time) string {
+		id := fmt.Sprintf("3f8d9e55-100a-489c-88da-%012d", n)
+		post(fmt.Sprintf(`{"format":"railruntime.rfid.sim.v1","reader":"test","checkpoint":%q,"passageId":%q,"observedAt":%q,"reads":["FFFF","FFFF"]}`, checkpoint, id, at.UTC().Format("2006-01-02T15:04:05.000Z")), 201)
+		return id
+	}
+	move := func(id, destination string, revision int, status int) {
+		t.Helper()
+		call(op, "POST", "movements", fmt.Sprintf(`{"equipmentId":%q,"destination":%q,"revision":%d,"rfidPassageId":%q}`, car, destination, revision, id), status)
+	}
+	now := time.Now()
+	latest := observe(1, "east", now.Add(-2*time.Millisecond))
+	prior := observe(2, "west", now.Add(-4*time.Millisecond))
+	type summary struct {
+		PassageID               string
+		Conflicting, Superseded bool
+	}
+	current := func() summary {
+		return parse[map[string]summary](t, call(op, "GET", sightings, "", 200).Body.Bytes())[car]
+	}
+	if current().PassageID != latest {
+		t.Fatal(current())
+	}
+	earlier := call(op, "GET", sightings+"?equipmentId="+car+"&before="+latest, "", 200).Body.String()
+	if !strings.Contains(earlier, prior) || strings.Contains(earlier, latest) {
+		t.Fatal(earlier)
+	}
+	move(prior, place, 0, 409)
+	move(latest, place, 0, 409)
+	observe(3, "west", now.Add(-2*time.Millisecond))
+	if !current().Conflicting {
+		t.Fatal(current())
+	}
+	move(current().PassageID, place, 0, 409)
+	last := observe(4, "east", now)
+	move(last, east, 0, 201)
+	if !current().Superseded {
+		t.Fatal(current())
+	}
+	move(last, east, 0, 409)
+	if !strings.Contains(call(op, "GET", "movements", "", 200).Body.String(), last) {
+		t.Fatal("missing sighting reference")
+	}
+	call(op, "POST", "movements", fmt.Sprintf(`{"equipmentId":%q,"destination":%q,"revision":1}`, car, place), 201)
+	move(last, east, 2, 409)
 }

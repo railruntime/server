@@ -33,11 +33,13 @@ type rfidPassage struct {
 
 func (server *Server) rfidRequest(s roster.Store, w http.ResponseWriter, r *http.Request, role string) {
 	ctx := r.Context()
-	if role != "admin" && (role != "operator" || (r.URL.Path != "/api/rfid" && r.URL.Path != "/api/rfid/passages")) {
+	if role != "admin" && (role != "operator" || (r.URL.Path != "/api/rfid" && r.URL.Path != "/api/rfid/passages" && r.URL.Path != "/api/rfid/sightings")) {
 		send(w, 403, "Insufficient RFID permissions.")
 		return
 	}
 	switch r.Method + " " + r.URL.Path {
+	case "GET /api/rfid/sightings":
+		listSightings(s, w, r)
 	case "GET /api/rfid":
 		var data json.RawMessage
 		err := s.DB.QueryRow(ctx, `SELECT jsonb_build_object(
