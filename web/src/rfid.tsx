@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { useEffect, useState } from "react";
+import { label, locationName, type Layout } from "./layoutModel";
+import type { Equipment } from "./main";
+import { request } from "./request";
+import { Button, PageHeading, RefreshButton } from "./ui";
+
+type Passage = {
+  report: {
+    passageId: string;
+    observedAt: string;
+    reader: string;
+    checkpoint: string;
+    reads: string[];
+  };
+  matches: Record<string, { equipmentId: string; label: string }>;
+  place: string;
+  receivedAt: string;
+  actor: string;
+};
+type Registry = {
+  tags: Record<string, string>;
+  checkpoints: { id: string; reader: string; locationId: string | null }[];
+  passages: Passage[];
+};
+
+function Sighting({ entry, layout }: { entry: Passage; layout: Layout }) {
+  const { report, matches } = entry;
+  const counts = new Map<string, number>();
+  for (const tag of report.reads) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  return (
+    <details className="border-t border-slate-200 py-3 wrap-anywhere">
+      <summary className="cursor-pointer">
+        <strong>{entry.place}</strong> · {report.checkpoint} ·{" "}
+        {new Date(report.observedAt).toLocaleString()}
+        <div className="text-sm">
+          {report.reads.length} reads · {counts.size} distinct ·{" "}
+          {counts.size - Object.keys(matches).length} unknown
+        </div>
+      </summary>
+      <ul className="divide-y divide-slate-200">
+        {Array.from(counts, ([tag, n]) => {
+          const match = matches[tag];
+          const location =
+            match &&
+            layout.positions.find((p) => p.equipmentId === match.equipmentId)
+              ?.locationId;
+          return (
+            <li key={tag} className="py-2">
+              <code>{tag}</code> × {n} ·{" "}
+              <strong>{match?.label ?? "Unknown tag"}</strong>
+              {match && (
+                <div className="text-sm">
+                  Current roster location ·{" "}
+                  {location ? locationName(layout, location) : "Unrecorded"}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-sm">
+        Reader {report.reader} · Imported by {entry.actor} on{" "}
+        {new Date(entry.receivedAt).toLocaleString()}
+      </p>
+      <p className="text-sm">
+        Read order · {report.reads.join(" → ") || "No reads"}
+      </p>
+    </details>
+  );
+}
+
+export function RFID({
+  equipment,
+  layout,
+  admin,
+}: {
+  equipment: Equipment[];
+  layout: Layout;
+  admin: boolean;
+}) {
+  const [data, setData] = useState<Registry>();
+  const [id, select] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, status] = useState("");
+  const [error, fail] = useState("");
+  async function refresh(action?: () => Promise<string>) {
+    setBusy(true);
+    fail("");
+    status("");
+    try {
+      if (action) status(await action());
+      setData(await request<Registry>("rfid"));
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void refresh();
+  }, []);
+  const previous = data?.tags[id] ?? "";
+  return (
+    <>
+      <PageHeading
+        title="RFID checkpoints"
+        description="Simulated sightings only. Reads can be missed or repeated. They never move equipment or confirm track clearance."
+      >
+        <RefreshButton disabled={busy} onClick={() => void refresh()} />
+      </PageHeading>
+      {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      {data && (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(16rem,2fr)_minmax(0,3fr)]">
+          <div className="grid min-w-0 gap-4">
+            <section>
+              <h2>Checkpoints</h2>
+              {data.checkpoints.map((c) => (
+                <p className="wrap-anywhere" key={c.id}>
+                  <strong>{c.id}</strong> · {c.reader} ·{" "}
+                  {c.locationId
+                    ? locationName(layout, c.locationId)
+                    : "Location removed"}
+                </p>
+              ))}
+              {!data.checkpoints.length && <p>No checkpoints registered.</p>}
+              {admin &&
+                (layout.locations.length ? (
+                  <form
+                    className="mt-3 grid gap-3"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const body = Object.fromEntries(
+                        new FormData(e.currentTarget),
+                      );
+                      void refresh(() =>
+                        request<string>("rfid/checkpoints", body),
+                      );
+                    }}
+                  >
+                    <label>
+                      Checkpoint ID
+                      <input
+                        required
+                        name="id"
+                        pattern="[a-z0-9][a-z0-9\-]{0,47}"
+                        placeholder="west-yard"
+                      />
+                    </label>
+                    <label>
+                      Reader ID
+                      <input
+                        required
+                        name="reader"
+                        pattern="[a-z0-9][a-z0-9\-]{0,47}"
+                        placeholder="reader-1"
+                      />
+                    </label>
+                    <label>
+                      Location
+                      <select required name="locationId" defaultValue="">
+                        <option value="">Choose location</option>
+                        {layout.locations.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {
+                              layout.layouts.find((n) => n.id === l.layoutId)
+                                ?.name
+                            }{" "}
+                            · {l.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <Button type="submit" disabled={busy}>
+                      Register checkpoint
+                    </Button>
+                  </form>
+                ) : (
+                  <p>Add a location in Track layout first.</p>
+                ))}
+            </section>
+            {admin && (
+              <section>
+                <h2>Equipment tags</h2>
+                <form
+                  className="grid gap-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const tag = String(
+                      new FormData(e.currentTarget).get("tag"),
+                    ).toUpperCase();
+                    void refresh(() =>
+                      request<string>(
+                        "rfid/tags",
+                        { equipmentId: id, previous, tag },
+                        "PUT",
+                      ),
+                    );
+                  }}
+                >
+                  <label>
+                    Equipment
+                    <select
+                      required
+                      value={id}
+                      onChange={(e) => select(e.target.value)}
+                    >
+                      <option value="">Choose equipment</option>
+                      {equipment.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {label(e)} {data.tags[e.id]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {previous && (
+                    <p className="wrap-anywhere">Assigned · {previous}</p>
+                  )}
+                  <label>
+                    New tag (hex pairs)
+                    <input
+                      key={id + previous}
+                      name="tag"
+                      required
+                      pattern="([a-fA-F0-9]{2}){1,32}"
+                      placeholder="00A1"
+                    />
+                  </label>
+                  <Button type="submit" disabled={busy || !id}>
+                    {previous ? "Replace tag" : "Assign tag"}
+                  </Button>
+                  {previous && (
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        void refresh(() =>
+                          request<string>(
+                            "rfid/tags",
+                            { equipmentId: id, previous, tag: "" },
+                            "PUT",
+                          ),
+                        )
+                      }
+                    >
+                      Remove tag
+                    </Button>
+                  )}
+                </form>
+              </section>
+            )}
+          </div>
+          <section className="min-w-0">
+            <h2>Simulated passages</h2>
+            <p>
+              Register the checkpoint and tags before generating a JSON file
+              with the RFID simulator.
+            </p>
+            <label className="my-4 block">
+              Import passage
+              <input
+                className="w-full min-w-0"
+                type="file"
+                accept=".json,application/json"
+                disabled={busy}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file)
+                    void refresh(async () => {
+                      if (file.size > 16384)
+                        throw Error("File exceeds 16 KiB.");
+                      const payload = JSON.parse(await file.text());
+                      if (
+                        !payload ||
+                        typeof payload !== "object" ||
+                        Array.isArray(payload)
+                      )
+                        throw Error("Expected a JSON object.");
+                      return request<string>("rfid/passages", payload);
+                    });
+                }}
+              />
+            </label>
+            <h3>Last 50 imports</h3>
+            {!data.passages.length && <p>No simulated passages yet.</p>}
+            {data.passages.map((entry) => (
+              <Sighting
+                key={entry.report.passageId}
+                entry={entry}
+                layout={layout}
+              />
+            ))}
+          </section>
+        </div>
+      )}
+    </>
+  );
+}

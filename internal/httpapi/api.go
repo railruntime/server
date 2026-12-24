@@ -61,6 +61,8 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 		limit = 7 << 20
 	}
 	switch v.(type) {
+	case *rfidPassage:
+		limit = 16 << 10
 	case *commissionReport:
 		limit = 64 << 10
 	case *presetFile:

@@ -100,4 +100,7 @@ var locomotiveHistory string
 //go:embed 032_bench_journal.sql
 var journal string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates + drivingTemplates + pairing + sites + economies + transfers + accounting + recipes + calibration + commissioning + locomotiveHistory + journal
+//go:embed 033_rfid.sql
+var rfid string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates + drivingTemplates + pairing + sites + economies + transfers + accounting + recipes + calibration + commissioning + locomotiveHistory + journal + rfid

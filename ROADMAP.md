@@ -10,6 +10,7 @@
 
 - [x] Combine per-locomotive control, simulator, movement, maintenance and commissioning history.
 - [x] Reconcile bounded host journal pages across outages and separate stale settings, assignments and clock conflicts.
+- [x] Register checkpoints, replace roster tags and review [simulated RFID passages](docs/rfid.md) independently of movements.
 - [ ] Evaluate storage wear, clock trust and retention before physical device trials.
 
 - [x] Share read-only locomotive state across Roster, Live operations and Throttle while preserving independent layout and decoder control.
@@ -71,4 +72,4 @@ Administrator pairing records the identity and optional name of each authenticat
 
 - [ ] Revisit optional economic events after operating sessions reveal which disruptions would be useful. Candidates include temporary factory shutdowns, demand surges, seasonal production changes and transfer delays.
 
-Use operating feedback to prioritize additional dispatch features. Revisit RFID as a source of checkpoint observations after locomotive communication is understood. Keep dates and ordering flexible across the [ecosystem roadmap](https://github.com/railruntime/architecture/blob/main/ROADMAP.md).
+Use operating feedback to prioritize additional dispatch features. Measure physical reader reliability before considering live checkpoint ingestion. Keep dates and ordering flexible across the [ecosystem roadmap](https://github.com/railruntime/architecture/blob/main/ROADMAP.md).

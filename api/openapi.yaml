@@ -10,6 +10,72 @@ info:
 security:
   - operator: []
 paths:
+  /api/rfid:
+    get:
+      summary: Review RFID assignments, checkpoints and the latest 50 simulated passages
+      responses:
+        '200': {description: Registry and recent sightings for administrators and operators}
+        '403': {description: Viewer access denied}
+  /api/rfid/checkpoints:
+    post:
+      summary: Register a simulated checkpoint as an administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, reader, locationId]
+              properties:
+                id: {type: string}
+                reader: {type: string}
+                locationId: {type: string, format: uuid}
+      responses:
+        '201': {description: Registered}
+        '409': {description: Unknown location or duplicate checkpoint}
+  /api/rfid/tags:
+    put:
+      summary: Assign or remove a tag as an administrator using empty strings for no tag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [equipmentId, previous, tag]
+              properties:
+                equipmentId: {type: string, format: uuid}
+                previous: {type: string}
+                tag: {type: string}
+      responses:
+        '200': {description: Saved}
+        '409': {description: Stale assignment or tag already in use}
+  /api/rfid/passages:
+    post:
+      summary: Import a simulated checkpoint window as an administrator or operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [format, passageId, observedAt, reader, checkpoint, reads]
+              properties:
+                format: {type: string, enum: [railruntime.rfid.sim.v1]}
+                passageId: {type: string, format: uuid}
+                observedAt: {type: string, format: date-time}
+                reader: {type: string}
+                checkpoint: {type: string}
+                reads:
+                  type: array
+                  maxItems: 128
+                  items: {type: string, pattern: '^([0-9A-F]{2}){1,32}$'}
+      responses:
+        '201': {description: Recorded}
+        '200': {description: Identical replay}
+        '400': {description: Invalid passage or unregistered checkpoint and reader pair}
+        '409': {description: Conflicting passage ID}
   /api/performance-presets:
     get:
       summary: List built-in layout simulator performance presets

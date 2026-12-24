@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { RFID } from "./rfid";
 import { HistoryButton, LocomotiveHistory } from "./locomotiveHistory";
 import { EngineStatus, useFleetFrame } from "./fleetFrame";
 import { FleetReadiness } from "./fleetReadiness";
@@ -708,6 +709,13 @@ function App() {
               <Sessions identity={identity} equipment={data.equipment} />
             )}
             {page === "Preset library" && <PresetLibrary />}
+            {page === "RFID" && identity && layout && (
+              <RFID
+                equipment={data.equipment}
+                layout={layout}
+                admin={identity.role === "admin"}
+              />
+            )}
             {page === "Devices" && (
               <Devices
                 equipment={data.equipment}
