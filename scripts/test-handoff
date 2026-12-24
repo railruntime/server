@@ -89,6 +89,7 @@ class Run:
             self.fleet.append(dict(name=name, port=client.port, key=key))
             env = {k: os.environ[k] for k in ("PATH", "CXX", "TMPDIR", "HOME") if k in os.environ}
             process = self.spawn(["python3", "-B", "../protocol/reference/bench/app.py",
+                                  "--journal", str(Path(binary).parent / (name + ".sqlite")),
                                   "--web-control", "--no-browser", "--port", str(client.port)],
                                  dict(env, RAILRUNTIME_BENCH_KEY=key))
             client.ready(process, "state")
@@ -403,7 +404,18 @@ class Run:
         self.watchdog(2)
         self.start()
         require(any(e["message"] == "Watchdog stop" for e in history()), "lost history on restart")
+        def recovered():
+            return [e for e in history() if e["source"] == "Journal" and
+                    "Watchdog stops · 2 since boot" in e["message"]]
+        self.wait("journal after server restart", recovered, bool)
+        require(any(e["source"] == "Journal" and "Motion ended" in e["message"] for e in history()),
+                "missing motion interval")
+        stop(self.process)
+        self.start()
         self.observed(owner="none", offered="none")
+        time.sleep(1.2)
+        require(len(recovered()) == 1, "duplicate replay after restart")
+        print("Offline watchdog and motion history reconciled once across two restarts", flush=True)
         self.server.call("api/decoder-cabs", previous, expected=409)
         self.web("drive", 400, expected=409)
         self.actual(self.a, "none", 0)

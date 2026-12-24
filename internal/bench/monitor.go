@@ -39,6 +39,7 @@ type Counters struct {
 	Dropped      uint32  `json:"dropped"`
 }
 type Observation struct {
+	Journal     string   `json:"journal,omitempty"`
 	Control     *Control `json:"control,omitempty"`
 	Instance    string   `json:"instance"`
 	Ready       bool     `json:"ready"`
@@ -266,6 +267,7 @@ func (m *Monitor) Status(now time.Time) Status {
 }
 
 func (m *Monitor) Run(ctx context.Context, db *pgxpool.Pool) {
+	go m.reconcile(ctx, db)
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	for {

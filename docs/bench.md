@@ -55,6 +55,14 @@ Expand **Test suite** to compare the simulator executable and tested configurati
 
 Reports are unsigned operator records. Fingerprints help identify differences between runs. They do not establish authorship or verify which executable actually ran. A failed claim can be recorded without subsequent checks. Exact repeat imports are rejected. The server stores the report separately from maintenance and physical verification. It never applies the imported settings. Deleting a locomotive retains its archived reports in PostgreSQL but removes its roster view.
 
+## Offline history
+
+Add `--journal /private/path/yard.sqlite` to a keyed `--web-control` host launcher. Use a distinct file per simulator and keep it with its original key. Bind and confirm the locomotive settings before disconnecting the server. Run the handheld, then restart the server and open **Roster → History → Journal**. The simulator can report its controller type, settings installation, faults and completed motion intervals. An interrupted interval stays incomplete. No personal identity or automatic service adjustment is inferred.
+
+The host keeps 4096 events. PostgreSQL commits each authenticated page and its device and stream cursor together. A replay after interruption skips committed sequences. **Devices** includes recent journal entries alongside live observations. A gap means earlier entries rolled off. Events before this assignment, from an unmatched profile or with an invalid or future timestamp stay in device history only. Check the clocks and binding before interpreting conflicts. Replayed events never update live telemetry, restore control or overwrite a profile.
+
+The server retains the last 100 journal entries received per device and keeps its cursor after unpairing. The locomotive timeline retains up to 500 control and decoder events including journal rows and shows the newest 100 entries across sources. Live observations and device reports can independently describe the same incident.
+
 ## Web decoder consists
 
 Use this mode only with host simulators. The server coordinates independent grants over the existing signed bench interface. Commands can reach different units at different times or reach only part of the group.

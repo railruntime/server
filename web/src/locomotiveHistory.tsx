@@ -101,6 +101,7 @@ export function LocomotiveHistory({
               "Layout",
               "Gateway",
               "Decoder",
+              "Journal",
               "Movement",
               "Service",
               "Commissioning",

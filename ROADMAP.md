@@ -5,7 +5,8 @@
 - [x] Show advisory bench readiness across Roster, Live operations and Throttle. Include maintenance, current commissioning evidence, confirmed settings and active faults.
 
 - [x] Combine per-locomotive control, simulator, movement, maintenance and commissioning history.
-- [ ] Review retention and offline event reconciliation before physical device trials.
+- [x] Reconcile bounded host journal pages across outages and separate stale settings, assignments and clock conflicts.
+- [ ] Evaluate storage wear, clock trust and retention before physical device trials.
 
 - [x] Share read-only locomotive state across Roster, Live operations and Throttle while preserving independent layout and decoder control.
 

@@ -32,8 +32,11 @@ func (server *Server) devices(s roster.Store, r *http.Request) ([]deviceView, er
 	}
 	rows, err := s.DB.Query(r.Context(), `
  SELECT p.paired_at,coalesce(p.label,''),coalesce(b.equipment_id::text,''),coalesce((
- SELECT json_agg(recent ORDER BY recent.id DESC) FROM (
- SELECT id, observed AS "at", message FROM bench_event WHERE device=d.device ORDER BY id DESC LIMIT 20
+ SELECT json_agg(recent ORDER BY recent.at DESC,recent.id DESC) FROM (
+ (SELECT id, observed AS "at", message FROM bench_event WHERE device=d.device ORDER BY id DESC LIMIT 20)
+ UNION ALL
+ (SELECT id, observed AS "at", message FROM bench_journal WHERE device=d.device ORDER BY id DESC LIMIT 20)
+ ORDER BY "at" DESC,id DESC LIMIT 20
  ) recent),'[]')
  FROM unnest($1::text[]) WITH ORDINALITY AS d(device,position)
  LEFT JOIN bench_pairing p USING(device) LEFT JOIN bench_binding b ON b.device=d.device ORDER BY d.position`, server.Devices.IDs())
