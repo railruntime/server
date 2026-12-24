@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { label, locationName, type Layout } from "./layoutModel";
 import type { Equipment } from "./main";
-import { comparePassage, type TagMatch } from "./rfidReview";
+import {
+  comparePassage,
+  membershipIndex,
+  suggestConsist,
+  suggestionText,
+  type Suggestion,
+  type TagMatch,
+} from "./rfidReview";
 import { useChanges } from "./live";
 import { request } from "./request";
 import { Button, PageHeading, RefreshButton } from "./ui";
@@ -27,17 +34,25 @@ export type Registry = {
   passages: Passage[];
 };
 
+const version = (c: Layout["consists"][number]) => c.id + "/" + c.revision;
+
 function ConsistReview({
+  suggestion,
   entry,
   layout,
   names,
 }: {
+  suggestion: Suggestion;
   entry: Passage;
   layout: Layout;
   names: Map<string, string>;
 }) {
-  const [selection, select] = useState("");
-  const version = (c: Layout["consists"][number]) => c.id + "/" + c.revision;
+  const { suggested, candidates } = suggestion;
+  // Freeze the comparison on open. Live updates must never switch a review.
+  const [selection, select] = useState(() =>
+    suggested ? version(suggested.consist) : "",
+  );
+  const counts = new Map(candidates.map((c) => [c.consist.id, c.count]));
   const consist = layout.consists.find((c) => version(c) === selection);
   const review =
     consist &&
@@ -45,6 +60,18 @@ function ConsistReview({
   const name = (id: string) => names.get(id) ?? id;
   return (
     <div className="my-3 grid min-w-0 gap-2 rounded-md bg-slate-50 p-3">
+      {candidates.length > 1 && (
+        <p className="text-sm">
+          This passage includes members of multiple current consists. Compare
+          the matching counts below.
+        </p>
+      )}
+      {suggested?.count === 1 && (
+        <p className="text-sm">
+          Only one member matched. Check the remaining equipment before
+          identifying the train.
+        </p>
+      )}
       {layout.consists.length ? (
         <label>
           Compare with current consist
@@ -56,13 +83,19 @@ function ConsistReview({
             <option value="">Choose a consist</option>
             {layout.consists.map((c) => (
               <option key={c.id} value={version(c)}>
-                {c.name} ({c.members.length})
+                {c.name} · {counts.get(c.id) ?? 0} of {c.members.length}{" "}
+                observed
               </option>
             ))}
           </select>
         </label>
       ) : (
         <p>Add a consist on the Consists page to compare equipment.</p>
+      )}
+      {suggested && selection !== version(suggested.consist) && (
+        <Button onClick={() => select(version(suggested.consist))}>
+          Compare with {suggested.consist.name}
+        </Button>
       )}
       {selection && !consist && (
         <p role="status">
@@ -103,16 +136,19 @@ function ConsistReview({
 }
 
 function Sighting({
+  membership,
   entry,
   layout,
   names,
 }: {
+  membership: ReturnType<typeof membershipIndex>;
   entry: Passage;
   layout: Layout;
   names: Map<string, string>;
 }) {
   const [open, setOpen] = useState(false);
   const { report, matches } = entry;
+  const suggestion = suggestConsist(membership, report.reads, matches);
   const delay = Math.floor(
     (Date.parse(entry.receivedAt) - Date.parse(report.observedAt)) / 1000,
   );
@@ -137,8 +173,20 @@ function Sighting({
           {report.reads.length} reads · {counts.size} distinct ·{" "}
           {counts.size - Object.keys(matches).length} unknown
         </div>
+        {!!layout.consists.length && (
+          <div className="mt-1 text-sm font-semibold">
+            {suggestionText(suggestion)}
+          </div>
+        )}
       </summary>
-      {open && <ConsistReview entry={entry} layout={layout} names={names} />}
+      {open && (
+        <ConsistReview
+          suggestion={suggestion}
+          entry={entry}
+          layout={layout}
+          names={names}
+        />
+      )}
       <ul className="divide-y divide-slate-200">
         {Array.from(counts, ([tag, n]) => {
           const match = matches[tag];
@@ -221,6 +269,10 @@ export function RFID({
   useEffect(() => {
     void refresh();
   }, []);
+  const membership = useMemo(
+    () => membershipIndex(layout.consists),
+    [layout.consists],
+  );
   const names = new Map(equipment.map((e) => [e.id, label(e)]));
   const previous = data?.tags[id] ?? "";
   return (
@@ -429,11 +481,12 @@ export function RFID({
             <p className="text-sm">
               {paused
                 ? "Automatic updates paused. Readers can still report passages."
-                : "Newest receipts first. Expand a passage to compare a consist."}
+                : "Suggestions use distinct equipment in current consists. Expand a passage to review or choose another consist."}
             </p>
             {!data.passages.length && <p>No simulated passages yet.</p>}
             {data.passages.map((entry) => (
               <Sighting
+                membership={membership}
                 key={entry.report.passageId}
                 entry={entry}
                 names={names}

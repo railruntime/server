@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ScanLine } from "lucide-react";
 import { checkpointPoint, placeCheckpoint, type Segment } from "./geometry";
 import { locationName, type Layout } from "./layoutModel";
+import { membershipIndex, suggestConsist, suggestionText } from "./rfidReview";
 import type { Registry } from "./rfid";
 import { request } from "./request";
 import { useChanges } from "./live";
@@ -89,6 +90,10 @@ export function CheckpointPanel({
   const current = registered.find((c) => c.id === id);
   const index = segments.findIndex((s) =>
     Object.hasOwn(s.checkpoints ?? {}, id),
+  );
+  const membership = useMemo(
+    () => membershipIndex(layout.consists),
+    [layout.consists],
   );
   const recent =
     data?.passages.filter((e) => e.report.checkpoint === id).slice(0, 5) ?? [];
@@ -195,6 +200,13 @@ export function CheckpointPanel({
                 {report.reads.length} reads · {new Set(report.reads).size}{" "}
                 distinct
               </div>
+              {!!layout.consists.length && (
+                <div className="font-semibold">
+                  {suggestionText(
+                    suggestConsist(membership, report.reads, matches),
+                  )}
+                </div>
+              )}
               {[...new Set(report.reads)].map((tag) => (
                 <div key={tag}>
                   {matches[tag]?.label ?? "Unknown tag"} · <code>{tag}</code>

@@ -59,9 +59,22 @@ Use a disposable database for continuous runs. Stop the reader with Ctrl+C. Its 
 
 ## Compare a passage with a consist
 
-Expand a passage under **Last 50 imports** and choose **Compare with current consist**. This read-only comparison uses the selected consist’s current members, including locomotives, and the equipment IDs saved with the passage. It does not reconstruct historical membership. If a refreshed layout changes the selected revision, choose the consist again. Closing the passage clears the selection.
+Open **Railroad → RFID** and expand a passage under **Last 50 passages**. Suggestions also appear in the recent sightings for a selected checkpoint in **Track layout**.
 
-For a demo, assign `00A1` to PRR 81 and `CC03` to hopper PRR 301. Leave `FFFF` unknown. Generate a fresh file and compare it with the original Twin Peaks consist.
+The comparison uses saved equipment IDs against **current** consist membership, including locomotives. Historical membership is not reconstructed. Each distinct identified unit counts once, even if the reader reports it repeatedly. Unknown tags and equipment outside a consist contribute no votes.
+
+| Evidence | Review behavior |
+| --- | --- |
+| One consist has the most matches | Its comparison opens automatically. The count shows how many of its expected units were observed. |
+| Just one member matches | The suggestion is labeled tentative, even for a one-unit consist. |
+| Several consists tie for the lead | The tied names appear together. Select a consist manually. |
+| Empty window or no matching members | No suggestion. You can still compare with any current consist. |
+
+A lead measures the number of shared identities. It is not a probability or proof of coupling. Two matches out of five outrank one out of one. Check the unobserved members, unexpected units and unknown tags before drawing conclusions.
+
+Use **Compare with current consist** to override a suggestion. Live updates leave an open comparison on the selected revision. If that revision changes or the consist is disbanded, choose again. Closing and reopening the passage starts a fresh review. Suggestions and comparisons never record movements, change membership or select a cab.
+
+For a demo, assign `00A1` to PRR 81 and `CC03` to hopper PRR 301. Leave `FFFF` unknown. Generate a fresh file and expand it. With the original demo roster, expect a tentative Twin Peaks suggestion.
 
 ```sh
 python3 -B simulate.py --reader reader-1 --checkpoint west-yard --repeat 2 00A1 CC03 FFFF > review.json
