@@ -61,9 +61,9 @@ func (s *Server) throttleRequest(db roster.Store, w http.ResponseWriter, r *http
 			eligible = len(members) > 0
 			settings.Members = members
 		} else {
-			err := db.DB.QueryRow(r.Context(), `SELECT throttle_profile, throttle_performance FROM equipment WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service`, id).Scan(&settings.Profile, &settings.Performance)
+			err := db.DB.QueryRow(r.Context(), `SELECT throttle_profile, throttle_performance, speed_calibration FROM equipment WHERE id::text=$1 AND kind='Locomotive' AND NOT out_of_service`, id).Scan(&settings.Profile, &settings.Performance, &settings.Calibration)
 			eligible = err == nil
-			if (err != nil && !errors.Is(err, pgx.ErrNoRows)) || (settings.Profile != nil && settings.Profile.Validate() != nil) || (settings.Performance != nil && settings.Performance.Validate() != nil) {
+			if (settings.Calibration != nil && !settings.Calibration.Valid()) || (err != nil && !errors.Is(err, pgx.ErrNoRows)) || (settings.Profile != nil && settings.Profile.Validate() != nil) || (settings.Performance != nil && settings.Performance.Validate() != nil) {
 				send(w, 503, "Cannot load locomotive profile")
 				return
 			}

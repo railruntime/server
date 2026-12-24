@@ -44,13 +44,14 @@ func (c *cab) aim(target int, now time.Time) {
 	if target == c.Target {
 		return
 	}
-	if (c.Target > c.Speed && target > c.Speed) || (c.Target < c.Speed && target < c.Speed) {
+	old, goal := c.speedGoal(c.Target), c.speedGoal(target)
+	if (old > c.Speed && goal > c.Speed) || (old < c.Speed && goal < c.Speed) {
 		c.Target = target
 		return
 	}
 	c.Target = target
 	if !c.Performance.Momentum {
-		c.Speed = target
+		c.Speed = goal
 	}
 	c.startSpeed = c.Speed
 	c.started = now
@@ -59,15 +60,16 @@ func (c *cab) aim(target int, now time.Time) {
 // Derive whole percentage points from elapsed time, independent of poll frequency.
 // Motion frames order snapshots without making the driver's next command stale.
 func (c *cab) advance(now time.Time) {
-	if c.Speed == c.Target || now.Before(c.started) {
+	goal := c.speedGoal(c.Target)
+	if c.Speed == goal || now.Before(c.started) {
 		return
 	}
 	elapsed := now.Sub(c.started)
 	previous := c.Speed
-	if c.Target > c.startSpeed {
-		c.Speed = min(c.Target, c.startSpeed+int(elapsed*time.Duration(c.Performance.Acceleration)/time.Second))
+	if goal > c.startSpeed {
+		c.Speed = min(goal, c.startSpeed+int(elapsed*time.Duration(c.Performance.Acceleration)/time.Second))
 	} else {
-		c.Speed = max(c.Target, c.startSpeed-int(elapsed*time.Duration(c.Performance.Braking)/time.Second))
+		c.Speed = max(goal, c.startSpeed-int(elapsed*time.Duration(c.Performance.Braking)/time.Second))
 	}
 	if previous != c.Speed {
 		c.Frame++

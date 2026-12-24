@@ -23,6 +23,7 @@ func (c Controller) active(now time.Time) bool {
 }
 
 type Settings struct {
+	Calibration *Calibration
 	Members     []Member
 	Profile     Profile
 	Performance *Performance
@@ -37,6 +38,7 @@ type Command struct {
 	Label       string                           `json:"label,omitempty"`
 }
 type State struct {
+	SpeedGoal   int                `json:"speedGoal"`
 	Pending     bool               `json:"pending,omitempty"`
 	Requested   bool               `json:"requested,omitempty"`
 	Requester   string             `json:"requester,omitempty"`
@@ -62,6 +64,7 @@ type State struct {
 	Label       string             `json:"label"`
 }
 type cab struct {
+	calibration     *Calibration
 	handoffRevision uint64
 	pending         *handoff
 	lastCandidate   Controller
@@ -195,11 +198,14 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 	case cmd != nil:
 		err = s.execute(c, actor, *cmd, now)
 		if err == nil && cmd.Action == "take" {
+			// Freeze calibration for the lease, including any handoff.
+			c.calibration = initial.Calibration
 			s.attach(c)
 		}
 
 	}
 	state := c.State
+	state.SpeedGoal = c.speedGoal(c.Target)
 	state.Mine = c.Owner != "" && actor == c.driver
 	c.describeRequest(&state, actor)
 	return snapshot(state), c.Revision != before || c.Frame != frame, err

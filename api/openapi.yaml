@@ -187,7 +187,7 @@ paths:
       summary: List bound in-service simulators for operators and administrators
       responses:
         '200':
-          description: Array of device, equipmentId, name, instance, mine, trip, nullable control and sample. A null control disables commands. The optional sample.functions integer reports the eight output bits. The saved profileId and control.profileId match when the decoder confirms installation.
+          description: Array of device, equipmentId, name, instance, mine, trip, nullable control and sample. A null control disables commands. The optional sample.functions integer reports the eight output bits. The saved profileId and control.profileId match when the decoder confirms installation of the profile, performance and optional calibration. control.motionProfile indicates support. control.speed is signed simulated speed in tenths of a percent.
         '403':
           description: Operator required
     put:
@@ -1861,7 +1861,8 @@ components:
       type: object
       required: [revision, owner, mine, connected, emergency, speed, reverse, light, bell, whistle, aux, label, profile, active, target, frame, performance]
       properties:
-        target: {type: integer, minimum: 0, maximum: 100, description: Requested speed limited by performance.maximum}
+        target: {type: integer, minimum: 0, maximum: 100, description: Requested demand limited by performance.maximum}
+        speedGoal: {type: integer, minimum: 0, maximum: 100, description: Calibrated target speed before momentum}
         frame: {type: integer, description: Orders speed changes within a command revision}
         blocked: {type: string, description: Reason control cannot be taken}
         units:

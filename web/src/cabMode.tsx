@@ -38,9 +38,9 @@ function Instrument({
       ? "E-stop"
       : !state.connected
         ? "Link down"
-        : target > speed
+        : state.speedGoal > speed
           ? "Accelerating"
-          : target < speed
+          : state.speedGoal < speed
             ? "Braking"
             : state.reverse
               ? "Reverse"
@@ -105,7 +105,9 @@ function Instrument({
         </output>
       </div>
       <div className="dialLegend">
-        <span>▼ Target {target}%</span>
+        <span>
+          ▼ Demand {target}% · Goal {state.speedGoal}%
+        </span>
         <span>Limit {maximum}%</span>
       </div>
       {momentum && (

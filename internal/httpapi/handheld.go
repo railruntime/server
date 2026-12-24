@@ -4,20 +4,18 @@ package httpapi
 import (
 	"net/http"
 
+	"github.com/railruntime/server/internal/bench"
 	"github.com/railruntime/server/internal/roster"
-	"github.com/railruntime/server/internal/throttle"
 )
 
 type fleetEntry struct {
-	Calibration *speedCalibration     `json:"calibration,omitempty"`
-	Reversed    bool                  `json:"reversed,omitempty"`
-	Trim        int                   `json:"trim,omitempty"`
-	ID          string                `json:"id"`
-	Mark        string                `json:"reportingMark"`
-	Number      string                `json:"roadNumber"`
-	Class       string                `json:"classification"`
-	Profile     throttle.Profile      `json:"profile"`
-	Performance *throttle.Performance `json:"performance"`
+	bench.Configuration
+	Reversed bool   `json:"reversed,omitempty"`
+	Trim     int    `json:"trim,omitempty"`
+	ID       string `json:"id"`
+	Mark     string `json:"reportingMark"`
+	Number   string `json:"roadNumber"`
+	Class    string `json:"classification"`
 }
 
 // Read all slots from one snapshot without opening a cab or copying live state.
@@ -54,14 +52,7 @@ func handheldFleet(store roster.Store, w http.ResponseWriter, r *http.Request) {
 			send(w, 409, "Check consist order and locomotive availability.")
 			return
 		}
-		if e.Profile == nil {
-			e.Profile = throttle.DefaultProfile()
-		}
-		if e.Performance == nil {
-			p := throttle.DefaultPerformance()
-			e.Performance = &p
-		}
-		if (e.Calibration != nil && !e.Calibration.valid()) || e.Profile.Validate() != nil || e.Performance.Validate() != nil {
+		if !e.Normalize() {
 			send(w, 409, "Check the saved locomotive settings.")
 			return
 		}

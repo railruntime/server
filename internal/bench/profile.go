@@ -12,51 +12,60 @@ import (
 	"github.com/railruntime/server/internal/throttle"
 )
 
-// Include the roster identity even when two locomotives have identical slots.
-func ProfileID(id string, p throttle.Profile) string {
-	data, _ := json.Marshal(p)
+// Configuration is shared by roster snapshots and connected host simulators.
+type Configuration struct {
+	Profile     throttle.Profile      `json:"profile"`
+	Performance *throttle.Performance `json:"performance"`
+	Calibration *throttle.Calibration `json:"calibration,omitempty"`
+}
+
+func (c *Configuration) SetDefaults() {
+	if c.Profile == nil {
+		c.Profile = throttle.DefaultProfile()
+	}
+	if c.Performance == nil {
+		p := throttle.DefaultPerformance()
+		c.Performance = &p
+	}
+}
+func (c *Configuration) Normalize() bool {
+	c.SetDefaults()
+	return c.Profile.Validate() == nil && c.Performance.Validate() == nil && (c.Calibration == nil || c.Calibration.Valid())
+}
+
+// Include the roster identity even when two locomotives share settings.
+func (c Configuration) ID(id string) string {
+	data, _ := json.Marshal(c)
 	hash := sha256.Sum256(append([]byte(id+":"), data...))
 	return hex.EncodeToString(hash[:])
 }
 
 func (m *Monitor) syncProfile(ctx context.Context, db *pgxpool.Pool, o *Observation) {
 	var id string
-	var p throttle.Profile
-	err := db.QueryRow(ctx, `SELECT e.id::text,e.throttle_profile FROM equipment e
- JOIN bench_binding b ON b.equipment_id=e.id WHERE b.device=$1 AND e.kind='Locomotive'`, m.device).Scan(&id, &p)
+	var cfg Configuration
+	err := db.QueryRow(ctx, `SELECT e.id::text,e.throttle_profile,e.throttle_performance,e.speed_calibration FROM equipment e
+ JOIN bench_binding b ON b.equipment_id=e.id WHERE b.device=$1 AND e.kind='Locomotive'`, m.device).Scan(&id, &cfg.Profile, &cfg.Performance, &cfg.Calibration)
 	if err == pgx.ErrNoRows {
 		if *o.Control.ProfileID == "" {
 			return
 		}
 		// Clear any previous roster mapping once a device is explicitly unbound.
-		p = throttle.DefaultProfile()
-		for i := range p {
-			p[i].Enabled = true
+		cfg.Profile = throttle.DefaultProfile()
+		for i := range cfg.Profile {
+			cfg.Profile[i].Enabled = true
 		}
 	} else if err != nil {
 		return
 	}
-	if p == nil {
-		p = throttle.DefaultProfile()
-	}
-	if p.Validate() != nil {
+	if !cfg.Normalize() || !o.Control.MotionProfile || !o.Control.OutputEffects || !o.Control.OutputMapping {
 		return
 	}
-	// Older launchers ignore unknown fields and could acknowledge the wrong routes.
-	for i, f := range p {
-		if !o.Control.OutputMapping && f.Channel(i) != i+1 {
-			return
-		}
-		if !o.Control.OutputEffects && (f.Behavior != "" || f.Brightness != 0 || f.IntervalMs != 0 || f.Partner != 0) {
-			return
-		}
-	}
-	key := ProfileID(id, p)
+	key := cfg.ID(id)
 	if *o.Control.ProfileID == key {
 		return
 	}
 	// A later signed observation confirms installation. A race with a command
 	// or disconnect leaves the revision unmatched and is retried on the next poll.
 	_ = m.post(ctx, map[string]any{"actor": key, "command": "profile", "profileId": key,
-		"profile": p, "revision": o.Control.Revision, "instance": o.Instance})
+		"settings": cfg, "revision": o.Control.Revision, "instance": o.Instance})
 }

@@ -7,28 +7,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/railruntime/server/internal/roster"
+	"github.com/railruntime/server/internal/throttle"
 )
 
-type speedCalibration struct {
-	Curve   []int `json:"curve"`
-	Minimum int   `json:"minimum"`
-	Forward int   `json:"forward"`
-	Reverse int   `json:"reverse"`
-}
-
-func (c speedCalibration) valid() bool {
-	if len(c.Curve) != 4 || c.Minimum < 0 || c.Minimum > 25 || c.Forward < -20 || c.Forward > 20 || c.Reverse < -20 || c.Reverse > 20 {
-		return false
-	}
-	last := 1
-	for _, v := range c.Curve {
-		if v < last || v > 100 {
-			return false
-		}
-		last = v
-	}
-	return true
-}
+type speedCalibration = throttle.Calibration
 
 type matchingUnit struct {
 	ID          string           `json:"id"`
@@ -69,7 +51,7 @@ func calibrationRoutes(mux *http.ServeMux, store roster.Store) {
 		if !decode(w, r, &input) {
 			return
 		}
-		if !input.Calibration.valid() {
+		if !input.Calibration.Valid() {
 			send(w, 400, "Use four nondecreasing curve values from 1 to 100, minimum 0–25 and direction adjustments −20 to +20.")
 			return
 		}

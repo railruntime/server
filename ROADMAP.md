@@ -2,6 +2,9 @@
 
 ## Current focus
 
+- [x] Share single-locomotive limits, momentum and speed curves across layout cabs and host benches. Require confirmation before web motion.
+- [ ] Reconcile the layout simulator’s aggregate consist dynamics with the bench’s per-unit curves and braking.
+
 - [x] Summarize simulated commissioning across the fleet with status filters and direct access to reports.
 - [x] Store simulated commissioning reports and compare settings per locomotive.
 - [ ] Define separate physical verification records after isolated board tests.

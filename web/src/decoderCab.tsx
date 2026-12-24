@@ -13,11 +13,20 @@ type Cab = {
   name: string;
   instance: string;
   profile: FunctionSetting[] | null;
+  performance: {
+    maximum: number;
+    acceleration: number;
+    braking: number;
+    momentum: boolean;
+  };
+  calibration?: object;
   profileId: string;
   mine: boolean;
   trip: boolean;
   control: null | {
     revision: number;
+    motionProfile?: boolean;
+    speed?: number;
     profileId?: string;
     outputMapping?: boolean;
     outputEffects?: boolean;
@@ -154,7 +163,11 @@ function Controls({
     }, 2000);
     return () => clearTimeout(timer);
   }, [pending, c?.revision]);
-  const synced = !!cab.profile && c?.profileId === cab.profileId;
+  const synced =
+    !!cab.profile && !!c?.motionProfile && c.profileId === cab.profileId;
+  const limit = cab.performance.maximum;
+  useEffect(() => setTarget(0), [cab.profileId]);
+  const braking = !!c?.speed && c.demand === 0;
   const mask = synced ? cab.sample?.functions : undefined;
   async function saveProfile(profile: FunctionSetting[]) {
     if (!c) return false;
@@ -270,26 +283,45 @@ function Controls({
             </div>
           </div>
           <label>
-            Target demand · {target}%
+            Demand {target}% · Limit {limit}% · Simulated speed{" "}
+            {c.speed == null ? "—" : c.speed / 10 + "%"}
+            <span className="block text-sm">
+              {cab.performance.momentum
+                ? "Accel " +
+                  cab.performance.acceleration +
+                  "%/s · Brake " +
+                  cab.performance.braking +
+                  "%/s"
+                : "Direct response"}
+              {cab.calibration ? " · Calibrated" : ""}
+            </span>
             <input
               type="range"
-              min="-100"
-              max="100"
+              min={-limit}
+              max={limit}
               value={target}
-              disabled={!active || waiting}
+              disabled={!active || waiting || !synced}
               onChange={(e) => setTarget(Number(e.target.value))}
             />
           </label>
           <div className="my-4 flex flex-wrap gap-2">
             <Button
-              disabled={waiting || c.offered !== "web"}
+              disabled={waiting || !synced || c.offered !== "web"}
               onClick={() => void send("claim")}
             >
               Claim decoder
             </Button>
             <Button
               variant="primary"
-              disabled={!active || waiting || target * c.demand < 0}
+              disabled={
+                !active ||
+                waiting ||
+                target * c.demand < 0 ||
+                (target !== 0 &&
+                  (!synced ||
+                    Math.abs(target) > limit ||
+                    (c.speed ?? 0) * target < 0))
+              }
               onClick={() => void send("drive")}
             >
               Apply {target}%
@@ -298,16 +330,18 @@ function Controls({
               Zero target
             </Button>
             <Button
-              disabled={!active || waiting}
+              disabled={!active || waiting || !synced}
               onClick={() => void send("keep")}
             >
               Keep alive
             </Button>
             <Button
-              disabled={!active || waiting || c.demand !== 0}
+              disabled={
+                !active || waiting || !synced || c.demand !== 0 || c.speed !== 0
+              }
               onClick={() => void send("handoff")}
             >
-              Pass to handheld
+              {braking ? "Braking…" : "Pass to handheld"}
             </Button>
           </div>
           <h3>Locomotive functions</h3>
@@ -351,7 +385,8 @@ function Controls({
             })}
           </div>
           <p className="meta">
-            {c.profileId == null ||
+            {!c.motionProfile ||
+            c.profileId == null ||
             (!c.outputEffects &&
               cab.profile?.some(
                 (f) => f.behavior || f.intervalMs || f.brightness || f.partner,
@@ -360,7 +395,7 @@ function Controls({
               cab.profile?.some((f, i) => f.output && f.output !== i + 1))
               ? "Update the simulator for profile support."
               : !synced
-                ? "Waiting for profile sync. Stop the decoder and clear any fault."
+                ? "Waiting for settings. Use Local stop at the bench and clear any fault."
                 : mask == null
                   ? "Function state unknown"
                   : "Profile synchronized · Levels are snapshots and may miss flashes"}

@@ -17,6 +17,8 @@ import (
 
 // Control is present only when a signed host simulation opts into web commands.
 type Control struct {
+	MotionProfile bool    `json:"motionProfile,omitempty"`
+	Speed         *int    `json:"speed,omitempty"`
 	OutputEffects bool    `json:"outputEffects,omitempty"`
 	OutputMapping bool    `json:"outputMapping,omitempty"`
 	ProfileID     *string `json:"profileId,omitempty"`

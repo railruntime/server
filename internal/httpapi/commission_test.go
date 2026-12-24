@@ -87,7 +87,12 @@ func TestCommissionHistory(t *testing.T) {
 		t.Fatal("history pagination")
 	}
 
-	r.Checks[1].Passed = &fail
+	for i := range r.Checks {
+		if r.Checks[i].Stage == "Functions" {
+			r.Checks[i].Passed = &fail
+			break
+		}
+	}
 	r.Timestamp = r.Timestamp.Add(-time.Hour)
 	check(t, h, path, body(), 201)
 	expect("changed")

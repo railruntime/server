@@ -13,16 +13,16 @@ import (
 )
 
 type decoderView struct {
-	Profile     throttle.Profile `json:"profile"`
-	ProfileID   string           `json:"profileId"`
-	Device      string           `json:"device"`
-	EquipmentID string           `json:"equipmentId"`
-	Name        string           `json:"name"`
-	Instance    string           `json:"instance"`
-	Control     *bench.Control   `json:"control"`
-	Mine        bool             `json:"mine"`
-	Sample      *bench.Sample    `json:"sample"`
-	Trip        bool             `json:"trip"`
+	bench.Configuration
+	ProfileID   string         `json:"profileId"`
+	Device      string         `json:"device"`
+	EquipmentID string         `json:"equipmentId"`
+	Name        string         `json:"name"`
+	Instance    string         `json:"instance"`
+	Control     *bench.Control `json:"control"`
+	Mine        bool           `json:"mine"`
+	Sample      *bench.Sample  `json:"sample"`
+	Trip        bool           `json:"trip"`
 }
 
 func actorID(session, tab, device, equipment string) string {
@@ -43,7 +43,7 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 			send(w, 200, views)
 			return
 		}
-		rows, err := store.DB.Query(ctx, `SELECT b.device,b.equipment_id::text,e.throttle_profile,p.label FROM bench_binding b JOIN bench_pairing p USING(device) JOIN equipment e ON e.id=b.equipment_id WHERE b.device=ANY($1::text[]) AND e.kind='Locomotive' AND NOT e.out_of_service`, s.Devices.IDs())
+		rows, err := store.DB.Query(ctx, `SELECT b.device,b.equipment_id::text,e.throttle_profile,e.throttle_performance,e.speed_calibration,p.label FROM bench_binding b JOIN bench_pairing p USING(device) JOIN equipment e ON e.id=b.equipment_id WHERE b.device=ANY($1::text[]) AND e.kind='Locomotive' AND NOT e.out_of_service`, s.Devices.IDs())
 		if err != nil {
 			result(w, 200, nil, err)
 			return
@@ -51,20 +51,18 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 		defer rows.Close()
 		labels := map[string]string{}
 		bindings := map[string]string{}
-		profiles := map[string]throttle.Profile{}
+		profiles := map[string]bench.Configuration{}
 		for rows.Next() {
 			var d, id, label string
-			var profile throttle.Profile
-			if err := rows.Scan(&d, &id, &profile, &label); err != nil {
+			var cfg bench.Configuration
+			if err := rows.Scan(&d, &id, &cfg.Profile, &cfg.Performance, &cfg.Calibration, &label); err != nil {
 				result(w, 200, nil, err)
 				return
 			}
-			if profile == nil {
-				profile = throttle.DefaultProfile()
+			if !cfg.Normalize() {
+				continue
 			}
-			if profile.Validate() == nil {
-				profiles[id] = profile
-			}
+			profiles[id] = cfg
 			bindings[d] = id
 			labels[d] = label
 		}
@@ -74,7 +72,7 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 			if id == "" {
 				continue
 			}
-			v := decoderView{Profile: profiles[id], ProfileID: bench.ProfileID(id, profiles[id]), Name: d.Name, Device: status.Device, EquipmentID: id}
+			v := decoderView{Configuration: profiles[id], ProfileID: profiles[id].ID(id), Name: d.Name, Device: status.Device, EquipmentID: id}
 			if labels[status.Device] != "" {
 				v.Name = labels[status.Device]
 			}
@@ -115,21 +113,30 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 		}
 		defer tx.Rollback(ctx)
 		var id string
-		var profile throttle.Profile
-		err = tx.QueryRow(ctx, `SELECT e.id::text,e.throttle_profile FROM equipment e JOIN bench_binding b ON b.equipment_id=e.id
- WHERE b.device=$1 AND e.id::text=$2 AND e.kind='Locomotive' AND (NOT e.out_of_service OR $3) FOR SHARE`, req.Device, req.EquipmentID, req.Action == "stop").Scan(&id, &profile)
+		var cfg bench.Configuration
+		err = tx.QueryRow(ctx, `SELECT e.id::text,e.throttle_profile,e.throttle_performance,e.speed_calibration FROM equipment e JOIN bench_binding b ON b.equipment_id=e.id
+ WHERE b.device=$1 AND e.id::text=$2 AND e.kind='Locomotive' AND (NOT e.out_of_service OR $3) FOR SHARE`, req.Device, req.EquipmentID, req.Action == "stop").Scan(&id, &cfg.Profile, &cfg.Performance, &cfg.Calibration)
 		if err != nil {
 			send(w, 409, "Binding unavailable. Check the decoder console.")
 			return
 		}
-		if req.Action == "function" {
-			if profile == nil {
-				profile = throttle.DefaultProfile()
-			}
+		if req.Action == "claim" || req.Action == "keep" || req.Action == "function" || req.Action == "handoff" || (req.Action == "drive" && req.Demand != nil && *req.Demand != 0) {
 			o := d.Monitor.Status(time.Now()).Reading
-			if profile.Validate() != nil || req.Slot == nil || *req.Slot < 0 || *req.Slot >= len(profile) || !profile[*req.Slot].Enabled ||
-				o == nil || o.Control == nil || o.Control.ProfileID == nil || *o.Control.ProfileID != bench.ProfileID(id, profile) {
-				send(w, 409, "Function disabled or profile not yet synchronized.")
+			if !cfg.Normalize() || o == nil || o.Control == nil || !o.Control.MotionProfile || o.Control.ProfileID == nil || *o.Control.ProfileID != cfg.ID(id) {
+				send(w, 409, "Stop the decoder and wait for locomotive settings to sync.")
+				return
+			}
+			if req.Action == "function" && (req.Slot == nil || *req.Slot < 0 || *req.Slot >= len(cfg.Profile) || !cfg.Profile[*req.Slot].Enabled) {
+				send(w, 409, "Function disabled.")
+				return
+			}
+			limit := cfg.Performance.Maximum * 10
+			if req.Action == "drive" && (*req.Demand < -limit || *req.Demand > limit) {
+				send(w, 409, "Demand exceeds locomotive limit.")
+				return
+			}
+			if req.Action == "handoff" && (o.Control.Speed == nil || *o.Control.Speed != 0) {
+				send(w, 409, "Wait for the decoder to stop.")
 				return
 			}
 		}
@@ -176,12 +183,10 @@ func (s *Server) saveDecoderProfile(store roster.Store, w http.ResponseWriter, r
 		}
 		defer tx.Rollback(ctx)
 		var settings throttle.Settings
-		err = tx.QueryRow(ctx, `SELECT e.throttle_profile,e.throttle_performance FROM equipment e JOIN bench_binding b ON b.equipment_id=e.id
- WHERE b.device=$1 AND e.id::text=$2 AND e.kind='Locomotive' AND NOT e.out_of_service FOR UPDATE`, in.Device, in.EquipmentID).Scan(&settings.Profile, &settings.Performance)
-		if settings.Profile == nil {
-			settings.Profile = throttle.DefaultProfile()
-		}
-		if err != nil || settings.Profile.Validate() != nil || bench.ProfileID(in.EquipmentID, settings.Profile) != in.ProfileID {
+		err = tx.QueryRow(ctx, `SELECT e.throttle_profile,e.throttle_performance,e.speed_calibration FROM equipment e JOIN bench_binding b ON b.equipment_id=e.id
+ WHERE b.device=$1 AND e.id::text=$2 AND e.kind='Locomotive' AND NOT e.out_of_service FOR UPDATE`, in.Device, in.EquipmentID).Scan(&settings.Profile, &settings.Performance, &settings.Calibration)
+		cfg := bench.Configuration{Profile: settings.Profile, Performance: settings.Performance, Calibration: settings.Calibration}
+		if err != nil || !cfg.Normalize() || cfg.ID(in.EquipmentID) != in.ProfileID {
 			send(w, 409, "Binding or profile changed. Reload before saving.")
 			return
 		}

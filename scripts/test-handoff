@@ -97,8 +97,11 @@ class Run:
         api = self.server.call
         api("api/railroad", {"name": "Handoff lab"}, expected=201)
         for number in ("101", "202"):
-            api("api/equipment", {"kind": "Locomotive", "roadNumber": number}, expected=201)
+            api("api/equipment", {"kind": "Locomotive", "roadNumber": number, "performancePreset": "switcher"}, expected=201)
         locos = api("api/roster")["equipment"]
+        api("api/speed-calibration/" + locos[0]["id"], {
+            "revision": 1, "calibration": {"curve": [18, 50, 75, 100], "minimum": 6,
+                                          "forward": 0, "reverse": -10}}, "PUT")
         devices = self.wait("two online benches", lambda: api("api/devices"),
                             lambda rows: len(rows) == 2 and all(d["online"] for d in rows))
         for d, loco in zip(devices, locos):
@@ -191,6 +194,16 @@ class Run:
         self.guard = True
         self.a.local("decoder web")
         self.claim()
+        self.web("drive", 401, expected=409)
+        self.drive(250)
+        self.observed(speed=180)
+        self.drive(0)
+        self.observed(speed=0)
+        self.drive(-250)
+        self.observed(speed=-162)
+        self.drive(0)
+        self.observed(speed=0)
+        print("Web limit, calibrated speeds and braking passed", flush=True)
         for i in range(cycles):
             target = 300 if i % 2 == 0 else -300
             self.drive(target)
@@ -198,6 +211,7 @@ class Run:
             self.web("drive", 0, expected=409, tab=secrets.token_hex(16))
             self.actual(self.a, "web", target)
             self.drive(0)
+            self.observed(speed=0)
             self.web("handoff")
             self.observed(owner="none", offered="handheld")
             self.a.local("cab claim")
@@ -206,12 +220,31 @@ class Run:
             self.web("drive", target, expected=409)
             self.a.local(f"cab drive {-target}")
             self.actual(self.a, "handheld", -target)
+            self.observed(speed=-220 if target > 0 else 244)
             self.a.local("cab drive 0")
             self.actual(self.a, "handheld", 0)
+            self.observed(speed=0)
             self.a.local("cab handoff")
             self.claim()
             print(f"Round trip {i+1}/{cycles} passed", flush=True)
 
+        # A new calibration cannot silently replace the one currently driving.
+        before = self.cab()
+        self.drive(100)
+        self.server.call("api/speed-calibration/" + before["equipmentId"], {
+            "revision": 2, "calibration": {"curve": [25, 50, 75, 100], "minimum": 0,
+                                          "forward": 0, "reverse": 0}}, "PUT")
+        self.web("drive", 150, expected=409)
+        self.web("keep", expected=409)
+        self.drive(0)
+        self.observed(speed=0)
+        self.web("stop")
+        self.wait("new profile confirmed", self.cab,
+                  lambda d: d["profileId"] != before["profileId"] and
+                  d["control"] and d["control"]["profileId"] == d["profileId"])
+        self.a.local("decoder web")
+        self.claim()
+        print("Settings mismatch, zero, stop and re-sync passed", flush=True)
         self.a.local("link replies")
         self.wait("reply loss", lambda: self.a.call("state"), lambda s: s["link"] == "replies")
         self.web("handoff")

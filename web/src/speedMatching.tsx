@@ -196,7 +196,8 @@ export function SpeedMatching({
     <section className="matching">
       <h2>Speed matching</h2>
       <p>
-        Preview steady speeds in the handheld simulator. No commands are sent.
+        Preview simulated steady speeds. Layout cabs round to whole percentages.
+        No commands are sent.
       </p>
       <div className="matchPick">
         <label>

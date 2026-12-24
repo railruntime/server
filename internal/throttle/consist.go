@@ -127,6 +127,7 @@ func (c *cab) memberView(u *cab, id string) State {
 		}
 		projected := m.project(c.State)
 		v.Speed, v.Target, v.Reverse = projected.Speed, projected.Target, projected.Reverse
+		v.SpeedGoal = projected.Target
 		v.Owner = c.Owner
 		v.Emergency = c.Emergency
 		v.Revision += c.Revision

@@ -54,6 +54,7 @@ export type ThrottleState = {
   }[];
   performance: Performance;
   frame: number;
+  speedGoal: number;
   target: number;
   revision: number;
   owner: string;
@@ -532,8 +533,8 @@ function Cab({
                       {state.speed}%
                     </output>
                     <div className="text-mist text-sm tabular-nums mt-2">
-                      Target {state.target}% · Limit {state.performance.maximum}
-                      %
+                      Demand {state.target}% · Goal {state.speedGoal}% · Limit{" "}
+                      {state.performance.maximum}%
                     </div>
                     {state.performance.momentum && (
                       <div className="text-signal text-sm">

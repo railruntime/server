@@ -48,7 +48,7 @@ func (r commissionReport) valid(id string) bool {
 	l := r.Locomotive
 	if r.Format != "railruntime.simulated-commissioning.v1" || !r.Simulated || r.Timestamp.IsZero() || r.Slot == nil || *r.Slot < 0 || *r.Slot > 3 ||
 		l.ID != id || strings.TrimSpace(l.Name) == "" || len(l.Name) > 200 || len(l.Model) > 320 || l.Trim < -20 || l.Trim > 20 ||
-		l.Profile.Validate() != nil || l.Performance.Validate() != nil || (l.Calibration != nil && !l.Calibration.valid()) {
+		l.Profile.Validate() != nil || l.Performance.Validate() != nil || (l.Calibration != nil && !l.Calibration.Valid()) {
 		return false
 	}
 	counts := map[string]int{}
@@ -154,13 +154,7 @@ func commissionRoutes(mux *http.ServeMux, s roster.Store) {
 
 func reportChanges(e fleetEntry, report commissionReport) []string {
 	changed := []string{}
-	if e.Profile == nil {
-		e.Profile = throttle.DefaultProfile()
-	}
-	if e.Performance == nil {
-		p := throttle.DefaultPerformance()
-		e.Performance = &p
-	}
+	e.SetDefaults()
 	l := report.Locomotive
 	if !reflect.DeepEqual(l.Profile, e.Profile) {
 		changed = append(changed, "functions")

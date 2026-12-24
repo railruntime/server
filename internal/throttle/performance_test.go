@@ -113,3 +113,56 @@ func TestPresetResponse(t *testing.T) {
 		}
 	}
 }
+
+func TestCalibratedLayoutLease(t *testing.T) {
+	var sim Simulator
+	actor := Controller{User: "a", Tab: "b", Expiry: time.Now().Add(time.Hour)}
+	k := &Calibration{Curve: []int{18, 50, 75, 100}, Minimum: 6, Reverse: -10}
+	p := Performance{Maximum: 40, Acceleration: 10, Braking: 20}
+	settings := Settings{Calibration: k, Performance: &p}
+	var state State
+	run := func(action string, demand, want int) {
+		t.Helper()
+		next, _, err := sim.Apply("1", actor, &Command{Revision: state.Revision, Action: action, Speed: &demand}, true, settings)
+		if err != nil || next.Speed != want || next.SpeedGoal != want || next.Target != demand {
+			t.Fatal(action, next, err)
+		}
+		state = next
+	}
+	run("take", 0, 0)
+	run("speed", 1, 6)
+	run("speed", 25, 18)
+	run("speed", 40, 37)
+	run("stop", 0, 0)
+	run("reverse", 0, 0)
+	settings.Calibration = nil
+	run("speed", 25, 16)
+	run("stop", 0, 0)
+	run("release", 0, 0)
+	run("take", 0, 0)
+	run("speed", 25, 25)
+}
+
+func TestCalibrationBeforeMomentum(t *testing.T) {
+	c := cab{calibration: &Calibration{Curve: []int{18, 50, 75, 100}, Minimum: 6, Forward: 20}, State: State{Performance: Performance{Maximum: 50, Acceleration: 10, Braking: 20, Momentum: true}}}
+	now := time.Now()
+	c.aim(50, now)
+	c.advance(now.Add(6 * time.Second))
+	if c.Speed != 50 {
+		t.Fatal(c.Speed)
+	}
+	c.aim(25, now.Add(6*time.Second))
+	c.advance(now.Add(7 * time.Second))
+	if c.Speed != 30 {
+		t.Fatal(c.Speed)
+	}
+	c.advance(now.Add(8 * time.Second))
+	if c.Speed != 22 {
+		t.Fatal(c.Speed)
+	}
+	c.stop()
+	c.advance(now.Add(9 * time.Second))
+	if c.Speed != 0 {
+		t.Fatal(c.Speed)
+	}
+}
