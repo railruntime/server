@@ -33,8 +33,8 @@ UPDATE track_layout SET plan_revision=1,physical_plan=$plan$
     {"name":"Plant spur","entries":[6,8,14],"releaseMode":"overlap"}
   ],
   "signals":[
-    {"name":"North home","at":{"x":28,"y":58},"block":"North","next":"South","turnout":"Summit","position":"normal"},
-    {"name":"South home","at":{"x":116,"y":14},"block":"South","next":"North","turnout":"Junction","position":"normal"}
+    {"name":"North home","at":{"x":28,"y":58},"block":"North","next":"South","nextSignal":"South home","turnout":"Summit","position":"normal"},
+    {"name":"South home","at":{"x":116,"y":14},"block":"South","next":"North","nextSignal":"North home","route":"South main","turnout":"Junction","position":"normal"}
   ],
   "pins":{
     "00000000-0000-4000-8000-000000000001":{"x":100,"y":27},

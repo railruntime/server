@@ -15,7 +15,7 @@ func parallelPlan() Drawing {
 			Segment{A: j, B: Point{20, y}, Block: name, Section: "East"},
 			Segment{A: j, B: Point{18, y + 5}})
 		p := 6 * i
-		d.Turnouts = append(d.Turnouts, Turnout{name, p + 1, p + 2, p + 4, "normal"})
+		d.Turnouts = append(d.Turnouts, Turnout{Name: name, Common: p + 1, Through: p + 2, Branch: p + 4, Position: "normal"})
 		d.Routes = append(d.Routes, Route{Name: name, Entries: []int{p, p + 2}, ReleaseMode: "overlap"})
 	}
 	return d
@@ -37,7 +37,7 @@ func TestParallelTrains(t *testing.T) {
 			}
 			for _, name := range []string{"North", "South"} {
 				for _, area := range []string{"West", "East"} {
-					apply(&DetectorInput{1, snap.Version, name, area, "clear"}, nil)
+					apply(&DetectorInput{Revision: 1, Version: snap.Version, Block: name, Section: area, State: "clear"}, nil)
 				}
 				apply(nil, &TurnoutInput{Revision: 1, Version: snap.Version, Route: true, Name: name})
 			}
@@ -68,7 +68,7 @@ func TestParallelTrains(t *testing.T) {
 				t.Fatal(snap)
 			}
 			for _, name := range []string{"North", "South"} {
-				if _, err := sim.evaluate(1, d, &DetectorInput{1, snap.Version, name, "West", "clear"}, nil); err == nil {
+				if _, err := sim.evaluate(1, d, &DetectorInput{Revision: 1, Version: snap.Version, Block: name, Section: "West", State: "clear"}, nil); err == nil {
 					t.Fatal("manual override")
 				}
 			}

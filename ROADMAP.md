@@ -2,6 +2,16 @@
 
 ## Current focus
 
+- [x] Add optional [signal enforcement](docs/operations.md#signal-enforcement) to automatic test trains with configurable approach speed and recovery.
+- [x] Calculate [automatic block and route signals](docs/operations.md#simulated-signals) on the server and explain live aspects in Dispatcher.
+- [x] Rehearse [delayed throws, stuck points and sensor loss](docs/operations.md#turnout-feedback) in Dispatcher with separate requested and reported positions.
+- [x] Exercise [delayed, intermittent, stuck and expired occupancy reports](docs/operations.md#occupancy-sensor-rehearsal) from operator inputs and simulated trains.
+- [x] Assign [virtual hubs](docs/operations.md#virtual-layout-hubs) per layout and rehearse heartbeat loss, restart, report replay and manual route recovery.
+- [x] Persist [virtual hub wiring](docs/operations.md#saved-wiring-and-recovery) by layout with stable turnout and detector identities. Require review when coverage or leg assignments change.
+- [x] Pair a [local simulator process](docs/operations.md#local-hub-process) and verify separate acknowledgement, point feedback and session loss in Dispatcher.
+- [x] [Exercise two external hubs](docs/alpha.md#hub-failure-rehearsal) through delayed acknowledgement, lost reply, isolated timeout and process replacement.
+- [ ] Compare the standalone hub trace against Dispatcher across a process boundary. Review enrollment, hardware replacement and independent point feedback before connecting hardware.
+
 - [x] Run a complete [workspace](docs/operations.md#operating-workspace) delivery with live crew handoff and compare results with the original multi-page rehearsal.
 
 - [x] Open the assigned consist from Freight and follow live switching steps in its layout cab.

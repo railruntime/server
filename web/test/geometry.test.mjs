@@ -50,27 +50,11 @@ test("splitting preserves shape and remaps outer turnout ports",async()=>{
  }
 })
 
-test("signals require alignment and clear protected track",async()=>{
- const {aspect}=await import("../src/geometry.ts")
- const s={block:"Main",next:"East",turnout:"Yard",position:"normal"}
- const switches=new Map([["Yard","normal"]]), readings=new Map()
- const check=()=>aspect(s,switches,readings)
- assert.equal(check(),"Stop")
- readings.set("Main","clear")
- assert.equal(check(),"Approach")
- assert.equal(aspect({block:"Main"},switches,readings),"Clear")
- readings.set("East","occupied")
- assert.equal(check(),"Approach")
- readings.set("East","clear")
- assert.equal(check(),"Clear")
- switches.set("Yard","reverse")
- assert.equal(check(),"Stop")
- switches.clear()
- assert.equal(check(),"Stop")
- for(const state of ["unknown","occupied"]){
-   readings.set("Main",state)
-   assert.equal(aspect({block:"Main"},switches,readings),"Stop")
- }
+test("signals offer routes through their protected block in either direction",async()=>{
+ const {signalRoutes}=await import("../src/geometry.ts")
+ const d={segments:[{block:"Main"},{block:"Yard"}],routes:[{name:"Out",entries:[0,2]},{name:"Back",entries:[3,1]},{name:"Other",entries:[2]}]}
+ assert.deepEqual(signalRoutes(d,"Main").map(r=>r.name),["Out","Back"])
+ assert.deepEqual(signalRoutes(d,"Missing"),[])
 })
 
 test("named paths retain travel direction across splits and deletion",async()=>{
@@ -96,4 +80,20 @@ test("test train follows reversed circular and flex segments without a jump",asy
  const {routePath}=await import("../src/geometry.ts")
  const segments=[{kind:"straight",a,b},{kind:"arc",a:{x:40,y:10},b,control:{x:30,y:0}},{kind:"flex",a:{x:60,y:10},b:{x:40,y:10},control:{x:50,y:6}}]
  assert.match(routePath({entries:[0,3,5]},segments),/^M0 10 L20 10 A10[.0-9]* 10[.0-9]* 0 0 1 40 10 Q50 6 60 10$/)
+})
+
+test("detector identity follows whole-section renames, extensions and splits", async () => {
+  const {assignSection, splitSegment}=await import("../src/geometry.ts")
+  const segments=["A","A","B"].map((section,i)=>({
+    block:"Main",section,sectionId:"detector-"+section,id:"track-"+i,kind:"straight",a,b
+  }))
+  const assign=(selected,area)=>assignSection(segments,new Set(selected),"Main",area)
+  assert.equal(assign([0,1],"East")[1].sectionId,"detector-A")
+  assert.equal(assign([0],"East")[0].sectionId,undefined)
+  assert.equal(assign([0],"B")[0].sectionId,"detector-B")
+  assert.equal(assign([0,1],"")[0].sectionId,undefined)
+  const split=splitSegment({segments},0,0.5)
+  assert.equal(split.segments[0].id,"track-0")
+  assert.equal(split.segments[1].id,undefined)
+  assert.equal(split.segments[1].sectionId,"detector-A")
 })

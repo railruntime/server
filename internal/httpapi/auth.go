@@ -75,6 +75,10 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			send(w, 200, "Signed in")
 			return
 		}
+		if r.URL.Path == "/api/hub-peer" && r.Method == http.MethodPost {
+			server.hubPeer(w, r)
+			return
+		}
 		// Handheld refresh is read-only and never creates a browser session.
 		if r.URL.Path == "/api/handheld-fleet" && r.Method == http.MethodGet && server.HandheldKey != "" &&
 			subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+server.HandheldKey)) == 1 {
@@ -150,7 +154,7 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			return
 		}
 		if r.Method != "GET" && r.Method != "HEAD" && login.identity.Role != "admin" {
-			if login.identity.Role != "operator" || r.URL.Path == "/api/railroad" || strings.HasPrefix(r.URL.Path, "/api/economies") || strings.HasPrefix(r.URL.Path, "/api/sites") || strings.HasPrefix(r.URL.Path, "/api/layouts") {
+			if login.identity.Role != "operator" || r.URL.Path == "/api/layout/hub" || r.URL.Path == "/api/railroad" || strings.HasPrefix(r.URL.Path, "/api/economies") || strings.HasPrefix(r.URL.Path, "/api/sites") || strings.HasPrefix(r.URL.Path, "/api/layouts") {
 				send(w, 403, "Permission denied.")
 				return
 			}

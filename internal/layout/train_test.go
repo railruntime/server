@@ -52,7 +52,7 @@ func TestTestTrain(t *testing.T) {
 				t.Fatal("unlocked")
 			}
 			for _, section := range []string{"West", "East"} {
-				apply(&DetectorInput{1, snap.Version, "Main", section, "clear"}, nil)
+				apply(&DetectorInput{Revision: 1, Version: snap.Version, Block: "Main", Section: section, State: "clear"}, nil)
 			}
 			apply(nil, &TurnoutInput{Route: true, Name: "Main", Revision: 1, Version: snap.Version})
 			apply(nil, cmd("start"))
@@ -60,7 +60,7 @@ func TestTestTrain(t *testing.T) {
 			if snap.Trains[0].Total != 20 || snap.Blocks[0].State != "occupied" {
 				t.Fatal(snap)
 			}
-			if _, err := sim.evaluate(1, plan, &DetectorInput{1, snap.Version, "Main", "West", "clear"}, nil); err == nil {
+			if _, err := sim.evaluate(1, plan, &DetectorInput{Revision: 1, Version: snap.Version, Block: "Main", Section: "West", State: "clear"}, nil); err == nil {
 				t.Fatal("manual override")
 			}
 			if _, err := sim.evaluate(1, plan, nil, cmd("start")); err == nil {
@@ -113,7 +113,7 @@ func TestCabBacksThroughDetectors(t *testing.T) {
 		Routes:   []Route{{Name: "Main", Entries: []int{0, 2}, ReleaseMode: "overlap"}}}
 	var sim Detectors
 	for i, k := range []string{"West", "East"} {
-		if _, err := sim.evaluate(1, d, &DetectorInput{1, int64(i), "Main", k, "clear"}, nil); err != nil {
+		if _, err := sim.evaluate(1, d, &DetectorInput{Revision: 1, Version: int64(i), Block: "Main", Section: k, State: "clear"}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

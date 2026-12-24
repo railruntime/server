@@ -5,6 +5,7 @@ import "strings"
 // Ports are local to a plan revision. Segment i has ports 2*i (A) and
 // 2*i+1 (B). Crossing paths and operational pins never create ports.
 type Turnout struct {
+	ID       string `json:"id,omitempty"`
 	Name     string `json:"name"`
 	Common   int    `json:"common"`
 	Through  int    `json:"through"`

@@ -37,7 +37,9 @@ func TestAutomaticRelease(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			set := func(section, state string) { apply(&DetectorInput{1, snap.Version, "Main", section, state}, nil) }
+			set := func(section, state string) {
+				apply(&DetectorInput{Revision: 1, Version: snap.Version, Block: "Main", Section: section, State: state}, nil)
+			}
 			lock := func(release bool) {
 				apply(nil, &TurnoutInput{Route: true, Name: "Line", Revision: 1, Version: snap.Version, Release: release})
 			}

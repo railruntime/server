@@ -18,7 +18,7 @@ func TestTopology(t *testing.T) {
 	}
 	check(0, "junction", 0)
 	check(6, "end", 3)
-	normal := Turnout{"West", 1, 2, 5, "normal"}
+	normal := Turnout{Name: "West", Common: 1, Through: 2, Branch: 5, Position: "normal"}
 	plan.Turnouts = []Turnout{normal}
 	check(0, "end", 0, 1)
 	check(3, "end", 1, 0)
@@ -27,7 +27,7 @@ func TestTopology(t *testing.T) {
 	check(0, "end", 0, 2)
 	check(4, "end", 2, 0)
 	check(3, "blocked", 1)
-	for _, invalid := range []Turnout{{"West", 1, 2, 6, "normal"}, {"West", 1, 1, 2, "normal"}, {"West", 1, 2, 5, "unknown"}, {"West", -1, 2, 5, "normal"}} {
+	for _, invalid := range []Turnout{{Name: "West", Common: 1, Through: 2, Branch: 6, Position: "normal"}, {Name: "West", Common: 1, Through: 1, Branch: 2, Position: "normal"}, {Name: "West", Common: 1, Through: 2, Branch: 5, Position: "unknown"}, {Name: "West", Common: -1, Through: 2, Branch: 5, Position: "normal"}} {
 		plan.Turnouts = []Turnout{invalid}
 		if plan.validate() == nil {
 			t.Fatal(invalid)

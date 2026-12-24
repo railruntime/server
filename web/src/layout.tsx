@@ -285,7 +285,13 @@ function Editor({
         drawing: { ...d, pins },
         revision: saved.revision,
       };
-      next.revision = await request<number>("layout/plan", next, "PUT");
+      const result = await request<Pick<Plan, "revision" | "drawing">>(
+        "layout/plan?includeDrawing=true",
+        next,
+        "PUT",
+      );
+      next.revision = result.revision;
+      next.drawing = result.drawing;
       store(next);
       set(next);
     } catch (e) {
@@ -618,7 +624,7 @@ function Editor({
             {!!d.signals?.length && (
               <strong>
                 {" "}
-                · Simulated signals {tab === "Blocks" ? "" : "(plan positions)"}
+                · Simulated signals {dirty ? "" : "(live readings)"}
                 {dirty
                   ? " · Draft shows Stop"
                   : monitor.warning
@@ -656,7 +662,7 @@ function Editor({
               }
               trains={tab === "Blocks" ? monitor.trains : undefined}
               signalMode={tool === "signals"}
-              signalReadings={monitor.readings}
+              signalReadings={monitor.signals}
               selected={selected}
               blockLayer={
                 tab === "Blocks" ? { readings: monitor.readings } : undefined
@@ -848,7 +854,18 @@ function Editor({
               drawing={d}
               focus={focus}
               select={focusJoint}
-              update={(turnouts) => patch({ turnouts })}
+              update={(turnouts) => {
+                const renamed = new Map(
+                  turnouts.filter((t) => t.id).map((t) => [t.id, t.name]),
+                );
+                const signals = d.signals?.map((signal) => {
+                  const t = d.turnouts?.find((t) => t.name === signal.turnout);
+                  return t?.id && renamed.has(t.id)
+                    ? { ...signal, turnout: renamed.get(t.id) }
+                    : signal;
+                });
+                patch({ turnouts, signals });
+              }}
             />
           )}
           {tab === "Plan" && (
@@ -974,7 +991,22 @@ function Editor({
                   </Button>
                 </div>
               )}
-              <SavedRoutes drawing={d} update={(routes) => patch({ routes })} />
+              <SavedRoutes
+                drawing={d}
+                update={(routes) => {
+                  const previous = d.routes ?? [];
+                  const renamed = routes.length === previous.length
+                    ? routes.findIndex((r, i) => r.name !== previous[i].name)
+                    : -1;
+                  if (renamed < 0) return patch({ routes });
+                  const signals = d.signals?.map((s) =>
+                    s.route === previous[renamed].name
+                      ? { ...s, route: routes[renamed].name }
+                      : s,
+                  );
+                  patch({ routes, signals });
+                }}
+              />
               <Dimensions
                 key={[d.width, d.height, d.grid].join()}
                 d={d}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Run against a disposable PostgreSQL cluster with a freshly built web bundle.
+import { rehearsePeer } from "./hub-peer.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
@@ -111,6 +112,209 @@ async function advance(page, job, minutes) {
   assert.equal((await response).status(), 200);
   await go(page, "Freight");
 }
+async function rehearseTurnout(page) {
+  await go(page, "Dispatcher");
+  await page.getByLabel("Simulated turnout").selectOption("Summit");
+  await page.locator(".pointControls summary").click();
+  const fault = page.getByLabel("Turnout fault");
+  const travel = page.getByLabel("Throw delay");
+  const readout = page.locator(".pointReadout");
+  await fault.selectOption("stuck");
+  await readout.filter({ hasText: "Stuck" }).waitFor();
+  await button(page, "Reverse").click();
+  await readout.getByText("Requested reverse").waitFor();
+  await readout.getByText("Reported normal").waitFor();
+  await fault.selectOption("offline");
+  await readout.getByText("Reported unknown").waitFor();
+  assert.ok(await button(page, "Reverse").isDisabled());
+  await fault.selectOption("none");
+  await readout.getByText("Reported normal").waitFor();
+  await travel.selectOption("1000");
+  await page.locator(".pointControls summary").filter({ hasText: "1 s" }).waitFor();
+  await button(page, "Reverse").click();
+  await readout.filter({ hasText: "Moving" }).waitFor();
+  await readout.getByText("Reported reverse").waitFor();
+  await travel.selectOption("0");
+  await page.locator(".pointControls summary").filter({ hasText: "Instant" }).waitFor();
+  await button(page, "Normal").click();
+  await readout.getByText("Reported normal").waitFor();
+  await rehearseSensors(page);
+  await rehearseSignals(page);
+  await rehearseHubs(page);
+  await go(page, "Sessions");
+}
+
+async function rehearseSensors(page) {
+  await page.getByLabel("Simulated block coverage").selectOption("North");
+  const row = page.locator(".deskSensors .sectionReading").filter({
+    has: page.getByLabel("North / Curve simulated reading"),
+  });
+  await row.locator("summary").click();
+  const reading = row.getByLabel("North / Curve simulated reading");
+  const fault = row.getByLabel("North / Curve sensor fault");
+  const expire = row.getByLabel("North / Curve Expire after");
+  const delay = row.getByLabel("North / Curve Report delay");
+  const status = (name) => row.locator('[data-status="' + name + '"]').waitFor();
+  await fault.selectOption("stuck");
+  await status("stuck");
+  assert.equal(await reading.inputValue(), "occupied");
+  await fault.selectOption("intermittent");
+  await status("waiting");
+  await reading.selectOption("clear");
+  await status("reported");
+  await reading.selectOption("occupied");
+  await status("dropped");
+  assert.equal(await reading.inputValue(), "unknown");
+  await fault.selectOption("none");
+  await row.locator(".sensorStatus").waitFor({ state: "hidden" });
+  await delay.selectOption("1000");
+  await status("waiting");
+  await expire.selectOption("5000");
+  await row.getByText(/expires after 5 s/).waitFor();
+  await page.getByLabel("Simulated route").selectOption("North main");
+  for (const name of ["East", "West"]) {
+    await page.getByLabel("North / " + name + " simulated reading").selectOption("clear");
+  }
+  await reading.selectOption("clear");
+  await status("pending");
+  const home = page.locator('.deskMap [data-signal="0"]');
+  const lock = button(page, "Align and lock");
+  assert.ok(await lock.isDisabled());
+  await status("reported");
+  assert.ok(await lock.isEnabled());
+  assert.equal(await home.getAttribute("data-aspect"), "Approach");
+  await status("stale");
+  assert.equal(await home.getAttribute("data-aspect"), "Stop");
+  assert.ok(await lock.isDisabled());
+  await expire.selectOption("0");
+  await status("waiting");
+  await delay.selectOption("0");
+  await row.locator(".sensorStatus").waitFor({ state: "hidden" });
+}
+
+async function rehearseSignals(page) {
+  const block = page.getByLabel("Simulated block coverage");
+  await block.selectOption("North");
+  await page.getByLabel("North / Curve simulated reading").selectOption("clear");
+  await block.selectOption("South");
+  for (const section of ["Curve", "East", "West"]) {
+    await page.getByLabel("South / " + section + " simulated reading").selectOption("clear");
+  }
+  const aspect = (i, state) =>
+    page.locator(`.deskMap [data-signal="${i}"][data-aspect="${state}"]`).waitFor();
+  const panel = page.locator(".deskMap details").filter({
+    has: page.locator("summary").filter({ hasText: /^Signals/ }),
+  });
+  await panel.locator("summary").click();
+  await panel.getByText("South main is not locked.").waitFor();
+  await panel.getByText("South home at Stop.").waitFor();
+  await aspect(0, "Approach");
+  await aspect(1, "Stop");
+  await page.getByLabel("Simulated route").selectOption("South main");
+  await button(page, "Align and lock").click();
+  await aspect(0, "Clear");
+  await aspect(1, "Clear");
+  await button(page, "Release route").click();
+  await aspect(0, "Approach");
+  await aspect(1, "Stop");
+  await panel.locator("summary").click();
+  const route = page.getByLabel("Simulated route");
+  await route.selectOption("North main");
+  await button(page, "Align and lock").click();
+  await page.getByLabel("Speed (in/s)", {exact:true}).fill("48");
+  await page.getByLabel("Signal enforcement", {exact:true}).selectOption("enforce");
+  const limit = page.getByLabel("Approach (in/s)");
+  await limit.fill("49");
+  assert.ok(await button(page, "Run test train").isDisabled());
+  await limit.fill("3");
+  await button(page, "Run test train").click();
+  const train = page.getByRole("group", {name:"Train on North main"});
+  await train.getByText(/Approach · North home/).waitFor();
+  await train.getByText(/3 in\/s/).waitFor();
+  await button(train, "Pause").click();
+  await train.getByText("Signal enforcement paused").waitFor();
+  await route.selectOption("South main");
+  await button(page, "Align and lock").click();
+  await button(train, "Resume").click();
+  await train.getByText(/48 in\/s/).waitFor();
+  await train.waitFor({state:"detached"});
+  await button(page, "Release route").click();
+  console.log("Linked signals, enforced approach, pause and recovery passed");
+}
+
+async function rehearseHubs(page) {
+  await go(page, "Devices");
+  await button(page, "Layout hubs").click();
+  await page.getByLabel("Hub name").fill("Mine tower");
+  await button(page, "Add hub").click();
+  await page.getByRole("heading", { name: "Mine tower" }).waitFor();
+  await page.getByLabel("Assignment", {exact:true}).selectOption({label:"Output · Summit"});
+  await button(page, "Assign").click();
+  await page.getByText("CH 1 · Output · Summit", {exact:true}).waitFor();
+  await page.getByLabel("Assignment", {exact:true}).selectOption({label:"Input · North / Curve"});
+  await button(page, "Assign").click();
+  await page.getByText("CH 2 · Input · North / Curve", {exact:true}).waitFor();
+  await button(page, "Restart hub").click();
+  await button(page, "Reconnect").click();
+  await page.getByText(/Session 2 ·/).waitFor();
+  await button(page, "Replay normal").click();
+  await page.getByText("1 rejected · Previous session").waitFor();
+  await button(page, "Pause heartbeat").click();
+  await button(page, "Reconnect").waitFor();
+  await go(page, "Dispatcher");
+  await page.getByLabel("Simulated turnout").selectOption("Summit");
+  await page.getByText("Mine tower · CH 1 · timeout").waitFor();
+  await page.locator(".pointReadout").getByText("Reported unknown").waitFor();
+  await page.getByLabel("Simulated block coverage").selectOption("North");
+  assert.ok(await page.getByLabel("North / Curve simulated reading").isDisabled());
+  await go(page, "Devices");
+  await button(page, "Layout hubs").click();
+  await button(page, "Reconnect").click();
+  await page.getByText(/Session 3 ·/).waitFor();
+  const before = (await read(page, "layout/detection")).hubs[0];
+  await go(page, "Track layout");
+  await button(page, "Signals").click();
+  const selected = page.getByLabel("Selected signal");
+  await selected.selectOption({label: "South home"});
+  assert.equal(await page.getByLabel("Required route").inputValue(), "South main");
+  await page.getByLabel("Signal name").fill("South entry");
+  await selected.selectOption({label: "North home"});
+  assert.equal(await page.getByLabel("Following signal").inputValue(), "South entry");
+  await button(page, "Turnouts").click();
+  const name = page.getByLabel("Turnout name");
+  assert.equal(await name.inputValue(), "Summit");
+  await name.fill("Summit east");
+  await button(page, "Apply turnout").click();
+  const saved = page.waitForResponse(r=>r.request().method()==="PUT" && r.url().includes("/api/layout/plan"));
+  await button(page, "Save plan").click();
+  assert.equal((await saved).status(), 200);
+  await page.getByText(/segments · Saved/).waitFor();
+  await go(page, "Devices");
+  await button(page, "Layout hubs").click();
+  await page.getByText("CH 1 · Output · Summit east", {exact:true}).waitFor();
+  const restored = (await read(page, "layout/detection")).hubs[0];
+  assert.equal(restored.id,before.id);
+  assert.equal(restored.status,"restored");
+  assert.deepEqual(restored.channels.map(c=>c.targetId),before.channels.map(c=>c.targetId));
+  assert.ok(restored.channels.every(c=>!c.review && !c.sequence && !c.saved));
+  await button(page, "Pair local process").click();
+  const code = await page.getByLabel("One-use pairing code").inputValue();
+  assert.ok(code.length > 32);
+  assert.ok(!("pairingCode" in await read(page,"layout/detection")));
+  const withPeer = process.argv.includes("--hub-peer");
+  if (withPeer) {
+    await rehearsePeer(page, origin, code, restored.id, { read, go, button });
+  } else {
+    await button(page, "Cancel pairing").click();
+  }
+  await button(page, "Reconnect").click();
+  await page.getByText(withPeer ? /Session 3 ·/ : /Session 1 ·/).waitFor();
+  await button(page, "Unassign").first().click();
+  await button(page, "Unassign").first().click();
+  await button(page, "Remove hub").click();
+  await page.getByRole("heading", {name:"Connect a simulated layout"}).waitFor();
+}
+
 async function main() {
   run("go", "build", "-buildvcs=false", "-o", binary, "./cmd/railruntime");
   run("createdb", "--maintenance-db=postgres", "--template=template0", db);
@@ -138,6 +342,7 @@ async function main() {
     chromiumSandbox: !process.env.CI,
   });
   let dispatcher = await login("admin");
+  if (!workspace) await rehearseTurnout(dispatcher);
   const account = await dispatcher.request.post(origin + "/api/accounts", {
     headers: { Origin: origin },
     data: { username: "casey", role: "operator", password },

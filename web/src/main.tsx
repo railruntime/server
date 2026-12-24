@@ -262,6 +262,7 @@ function App() {
     setNetwork(id);
   }
   const showSites = [
+    "Devices",
     "Overview",
     "Track layout",
     "Dispatcher",
@@ -738,6 +739,7 @@ function App() {
             )}
             {page === "Devices" && (
               <Devices
+                layoutId={networkId}
                 equipment={data.equipment}
                 consists={layout?.consists ?? []}
               />

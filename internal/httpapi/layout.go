@@ -77,6 +77,17 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, server *Server) {
 		v, err := s.Detect(r.Context(), detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Name: input.Name, Route: true, Release: input.Release})
 		result(w, 200, v, err)
 	})
+	scoped("PUT /api/layout/hub", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
+		var input layout.HubCommand
+		if !decode(w, r, &input) {
+			return
+		}
+		v, err := s.Detect(r.Context(), detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Hub: &input})
+		if v.PairingCode != "" {
+			v.PairingCode = peerToken(s.LayoutID, input.ID, v.PairingCode)
+		}
+		result(w, 200, v, err)
+	})
 	scoped("PUT /api/layout/turnout", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {
 		var input layout.TurnoutInput
 		if !decode(w, r, &input) {
@@ -102,7 +113,11 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, server *Server) {
 		if !decode(w, r, &p) {
 			return
 		}
-		v, err := s.SavePlan(r.Context(), p, detectors)
+		v, err := s.SavePlan(r.Context(), &p, detectors)
+		if err == nil && r.URL.Query().Get("includeDrawing") == "true" {
+			result(w, 200, map[string]any{"revision": v, "drawing": p.Drawing}, nil)
+			return
+		}
 		result(w, 200, v, err)
 	})
 	m.HandleFunc("GET /api/layout", func(w http.ResponseWriter, r *http.Request) {

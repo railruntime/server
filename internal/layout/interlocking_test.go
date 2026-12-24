@@ -12,7 +12,7 @@ func TestInterlockingResources(t *testing.T) {
 		{Name: "unassigned", Entries: []int{6}},
 		{Name: "shared points", Entries: []int{4}},
 	}}
-	sim := Detectors{locked: map[string]bool{"A": true}}
+	sim := Detectors{positions: map[string]string{"SW": "normal"}, locked: map[string]bool{"A": true}}
 	settings := map[string]map[string]string{"A": {"SW": "normal"}, "shared points": {"SW": "normal"}}
 	status, _ := sim.interlocking(d, settings, []BlockReading{{Name: "Main", State: "clear"}, {Name: "Yard", State: "clear"}})
 	for _, r := range d.Routes {

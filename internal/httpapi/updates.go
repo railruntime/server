@@ -98,7 +98,7 @@ func (s *Server) mutation(app http.Handler, w http.ResponseWriter, r *http.Reque
 	switch {
 	case r.URL.Path == "/api/layout/trace":
 		return // A read-only preview of an unsaved drawing.
-	case r.URL.Path == "/api/layout/train" || r.URL.Path == "/api/layout/detection" || r.URL.Path == "/api/layout/turnout" || r.URL.Path == "/api/layout/route":
+	case r.URL.Path == "/api/layout/hub" || r.URL.Path == "/api/layout/train" || r.URL.Path == "/api/layout/detection" || r.URL.Path == "/api/layout/turnout" || r.URL.Path == "/api/layout/route":
 		s.publish("detection")
 	case r.URL.Path == "/api/layout/plan":
 		s.publish("plan")

@@ -314,3 +314,29 @@ body:has(.deskExpanded) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.pointReadout,
+.pointControls fieldset {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.pointReadout {
+  font-variant-numeric: tabular-nums;
+  color: #185d55;
+}
+.pointReadout[data-warning="true"] {
+  color: #94410e;
+}
+.pointControls summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.pointControls[open] {
+  flex-basis: 100%;
+}
+.pointControls fieldset {
+  padding: 8px 0;
+  border: 0;
+  min-width: 0;
+}

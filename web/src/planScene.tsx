@@ -9,6 +9,7 @@ import {
   geometry,
   junctions,
   type Plan,
+  type SignalReading,
   type NamedRoute,
 } from "./geometry";
 
@@ -41,7 +42,7 @@ export function PlanScene({
   trains?: TrainState[];
   route?: NamedRoute;
   aligned?: boolean;
-  livePositions?: Record<string, "normal" | "reverse"> | null;
+  livePositions?: Record<string, "normal" | "reverse" | "unknown"> | null;
   chooseTurnout?: (name: string) => void;
   activeTurnout?: string;
   layout: Layout;
@@ -52,7 +53,7 @@ export function PlanScene({
   selected?: number;
   blockLayer?: Layer;
   signalMode?: boolean;
-  signalReadings: ReadonlyMap<string, string>;
+  signalReadings: ReadonlyMap<string, SignalReading>;
   selection?: number[];
   focus?: number;
   trace?: number[];
@@ -61,18 +62,14 @@ export function PlanScene({
   pins?: Record<string, string>;
   editing?: boolean;
 }) {
-  const d = useMemo(
-    () =>
-      livePositions
-        ? {
-            ...plan.drawing,
-            turnouts: plan.drawing.turnouts?.map((t) => ({
-              ...t,
-              position: livePositions[t.name],
-            })),
-          }
-        : plan.drawing,
-    [plan.drawing, livePositions],
+  const d = plan.drawing;
+  const positions = new Map(
+    d.turnouts?.map((t) => [
+      t.name,
+      livePositions === undefined
+        ? t.position
+        : (livePositions?.[t.name] ?? "unknown"),
+    ]),
   );
   const pattern = useId();
   const unit = siteUnit ?? Math.max(d.width / 960, d.height / 650);
@@ -84,9 +81,10 @@ export function PlanScene({
   const joints = useMemo(() => junctions(d), [d]);
   const routes = new Set<number>();
   for (const t of d.turnouts ?? []) {
-    if (livePositions === null) break;
+    const position = positions.get(t.name);
+    if (position !== "normal" && position !== "reverse") continue;
     routes.add(t.common);
-    routes.add(t.position === "normal" ? t.through : t.branch);
+    routes.add(position === "normal" ? t.through : t.branch);
   }
   const group =
     focus === undefined ? undefined : (joints[focus] ?? joints[0])?.group;
@@ -251,9 +249,9 @@ export function PlanScene({
       {joints.map(({ at, turnout, group: legs }, i) => {
         const interactive = !!(turnout && chooseTurnout);
         const indicator =
-          !turnout || livePositions === null
+          !turnout || positions.get(turnout.name) === "unknown"
             ? "?"
-            : turnout.position === "normal"
+            : positions.get(turnout.name) === "normal"
               ? "N"
               : "R";
         const name = turnout
@@ -301,7 +299,7 @@ export function PlanScene({
                   ? 14
                   : 9
               }
-              fill={turnout && livePositions !== null ? "#066959" : "#9f4d10"}
+              fill={indicator !== "?" ? "#066959" : "#9f4d10"}
               stroke="#fff"
               strokeWidth={2}
             />

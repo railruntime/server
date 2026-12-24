@@ -6,11 +6,21 @@ Run a model railroad from a browser on your local network. Catalog equipment, dr
 
 With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-from-the-web-throttle) between a browser and a simulated handheld.
 
+Try [signal enforcement](docs/operations.md#signal-enforcement) on a test train to rehearse restricted speed, stops and clearance recovery.
+
+Configure [automatic block signals](docs/operations.md#simulated-signals) and inspect the reason for each aspect in Dispatcher.
+
+Connect a [local hub process](docs/operations.md#local-hub-process) to simulate point feedback and section readings from another terminal. Run the [hub failure rehearsal](docs/alpha.md#hub-failure-rehearsal) to check two hubs during a connection loss.
+
 See [Live operations](docs/operations.md#live-operations) to compare layout cabs and bound decoder benches by roster locomotive.
 
 Open **History** on a locomotive in Roster or Live operations to review [control changes, decoder reports and recorded movements](docs/operations.md#locomotive-history).
 
 Check [Fleet readiness](docs/bench.md#fleet-readiness) in Roster to compare service restrictions, commissioning evidence and current simulator conditions.
+
+Set up [virtual layout hubs](docs/operations.md#virtual-layout-hubs) in Devices to rehearse outages and recovery. [Saved wiring](docs/operations.md#saved-wiring-and-recovery) survives plan edits and server restarts. Review and reconnect the hubs before operation.
+
+Try [occupancy sensor faults](docs/operations.md#occupancy-sensor-rehearsal) and [turnout delays](docs/operations.md#turnout-feedback) in Dispatcher with the Pine Ridge & River demo.
 
 ## Start locally
 

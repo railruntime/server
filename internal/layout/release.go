@@ -57,7 +57,10 @@ func (sim *Detectors) advance(d Drawing, key sectionKey, state string, blocks []
 		if !relevant {
 			continue
 		}
+		alignment, _ := sim.alignment(sim.routeSettings[r.Name], true)
 		switch {
+		case alignment != "":
+			p.Fault = alignment
 		case state == "unknown":
 			p.Fault = "Detector reading lost."
 		case state == "occupied":
@@ -82,6 +85,9 @@ func (sim *Detectors) advance(d Drawing, key sectionKey, state string, blocks []
 						p.Fault = "Route blocks are not clear."
 						break
 					}
+				}
+				if train := sim.trains[r.Name]; train != nil && train.cursor < len(train.events) {
+					p.Fault = "A train is still on the route."
 				}
 				if p.Fault == "" {
 					delete(sim.locked, r.Name)

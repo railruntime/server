@@ -8,7 +8,7 @@ func TestSimulatedDetection(t *testing.T) {
 	var v int64
 	set := func(block, section, state, expected string) {
 		t.Helper()
-		d, err := sim.evaluate(3, Drawing{Segments: segments}, &DetectorInput{3, v, block, section, state}, nil)
+		d, err := sim.evaluate(3, Drawing{Segments: segments}, &DetectorInput{Revision: 3, Version: v, Block: block, Section: section, State: state}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -22,7 +22,7 @@ func TestSimulatedDetection(t *testing.T) {
 	set("Main", "West", "clear", "clear")
 	set("Yard", "West", "occupied", "occupied")
 	set("Yard", "East", "unknown", "occupied")
-	for _, in := range []DetectorInput{{3, 0, "Yard", "West", "clear"}, {2, v, "Yard", "West", "clear"}, {3, v, "Main", "", "clear"}, {3, v, "Yard", "West", "bad"}} {
+	for _, in := range []DetectorInput{{Revision: 3, Version: 0, Block: "Yard", Section: "West", State: "clear"}, {Revision: 2, Version: v, Block: "Yard", Section: "West", State: "clear"}, {Revision: 3, Version: v, Block: "Main", Section: "", State: "clear"}, {Revision: 3, Version: v, Block: "Yard", Section: "West", State: "bad"}} {
 		if _, err := sim.evaluate(3, Drawing{Segments: segments}, &in, nil); err == nil {
 			t.Fatal(in)
 		}
