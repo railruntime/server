@@ -15,6 +15,9 @@ import (
 )
 
 type decoderView struct {
+	GroupID      string `json:"groupId,omitempty"`
+	GroupMine    bool   `json:"groupMine,omitempty"`
+	GroupTarget  int32  `json:"groupTarget,omitempty"`
 	link         string
 	storageError bool
 	OutOfService bool   `json:"outOfService"`
@@ -63,6 +66,16 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 	}
 	var req bench.Request
 	if !decode(w, r, &req) {
+		return
+	}
+	if g := s.groupFor(req.Device); g != nil {
+		for _, u := range g.units {
+			if req.Action == "stop" && u.device == req.Device && u.instance == req.Instance && u.id == req.EquipmentID && s.stopGroup(g, activity.Actor(ctx), "Consist emergency stop requested") {
+				send(w, 202, "Group stop forwarded")
+				return
+			}
+		}
+		send(w, 409, "Check group control. Use Local stop if uncertain.")
 		return
 	}
 	for _, d := range s.Devices {
@@ -123,6 +136,10 @@ func (s *Server) saveDecoderProfile(store roster.Store, w http.ResponseWriter, r
 		Profile                                  throttle.Profile
 	}
 	if !decode(w, r, &in) {
+		return
+	}
+	if s.groupFor(in.Device) != nil {
+		send(w, 409, "End group control before changing settings.")
 		return
 	}
 	if err := in.Profile.Validate(); err != nil {
@@ -229,6 +246,11 @@ func (s *Server) decoderViews(ctx context.Context, store roster.Store, session, 
 				c.Actor, c.Requester, c.Reserved = "", "", ""
 				v.Control = &c
 			}
+		}
+		if g := s.groupFor(status.Device); g != nil {
+			v.GroupID = g.id
+			v.GroupMine = g.owner == actorID(session, tab, "consist", g.id)
+			v.GroupTarget = g.target.Load()
 		}
 		views = append(views, v)
 	}

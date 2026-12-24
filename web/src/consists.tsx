@@ -5,12 +5,15 @@ import type { Equipment } from "./main";
 import { label, locationName, type Layout, type Consist } from "./layout";
 import { request } from "./request";
 
+import { GroupStatus, powered } from "./consistBench";
+import { ReadinessLabel, type FleetStatus } from "./fleetFrame";
 type Props = {
+  fleet: FleetStatus;
   layout: Layout;
   equipment: Equipment[];
   refresh: () => Promise<void>;
 };
-export function Consists({ layout, equipment, refresh }: Props) {
+export function Consists({ fleet, layout, equipment, refresh }: Props) {
   const [draft, setDraft] = useState<Consist>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -312,9 +315,15 @@ export function Consists({ layout, equipment, refresh }: Props) {
                   {train.members.length}{" "}
                   {train.members.length === 1 ? "member" : "members"}
                 </div>
+                <GroupStatus units={powered(train, equipment)} fleet={fleet} />
                 <ol className="lineup">
                   {train.members.map((id) => (
-                    <li key={id}>{describe(id)}</li>
+                    <li key={id}>
+                      {describe(id)}
+                      {items.get(id)?.kind === "Locomotive" && (
+                        <ReadinessLabel fleet={fleet} id={id} details />
+                      )}
+                    </li>
                   ))}
                 </ol>
                 {layout.locations.length ? (

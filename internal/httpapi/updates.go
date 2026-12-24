@@ -18,6 +18,7 @@ import (
 // A slow browser can have at most one pending message. A broader refresh
 // covers every change when two different topics arrive before the next read.
 type Server struct {
+	groups       sync.Map // saved consist ID -> *decoderGroup
 	historyDrops atomic.Uint64
 	history      chan historyEvent
 	HandheldKey  string

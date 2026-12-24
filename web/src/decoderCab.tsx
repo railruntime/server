@@ -5,10 +5,15 @@ import { OctagonAlert } from "lucide-react";
 import { ProfileEditor, type FunctionSetting } from "./functionProfile";
 import { request } from "./request";
 import { Button } from "./ui";
-import { label } from "./layoutModel";
+import { label, type Consist } from "./layoutModel";
 import type { Equipment } from "./main";
 
-type Cab = {
+import { ConsistBench, powered } from "./consistBench";
+
+export type Cab = {
+  groupId?: string;
+  groupMine?: boolean;
+  groupTarget?: number;
   device: string;
   equipmentId: string;
   name: string;
@@ -57,10 +62,12 @@ type Cab = {
 };
 const path = "decoder-cabs";
 export function DecoderCab({
+  consists,
   fleet,
   equipment,
   headers,
 }: {
+  consists: Consist[];
   fleet: FleetStatus;
   equipment: Equipment[];
   headers: Record<string, string>;
@@ -68,6 +75,21 @@ export function DecoderCab({
   const [list, setList] = useState<Cab[]>();
   const [selected, select] = useState("");
   const [failed, fail] = useState(false);
+  const [stopMessage, showStop] = useState("");
+  async function blindStop() {
+    try {
+      await request(
+        "decoder-consists",
+        { id: selected.slice("consist:".length), action: "stop" },
+        "POST",
+        headers,
+        AbortSignal.timeout(1500),
+      );
+      showStop("Stop forwarded. Verify each unit at its bench.");
+    } catch {
+      showStop("Stop unconfirmed. Use Local stop on every bench.");
+    }
+  }
   useEffect(() => {
     let active = true;
     let timer: number;
@@ -82,6 +104,7 @@ export function DecoderCab({
         );
         if (!active) return;
         setList(next);
+        showStop("");
         fail(false);
       } catch {
         if (!active) return;
@@ -100,6 +123,14 @@ export function DecoderCab({
     return (
       <section role="alert">
         Decoder status unknown. Use Local stop at the bench.
+        {selected.startsWith("consist:") && (
+          <div>
+            <Button variant="danger" onClick={() => void blindStop()}>
+              Emergency stop all
+            </Button>
+            {stopMessage}
+          </div>
+        )}
       </section>
     );
   if (!list) return <section>Checking connections…</section>;
@@ -109,6 +140,10 @@ export function DecoderCab({
         Ask an administrator to bind an in-service locomotive in Devices.
       </section>
     );
+  const groups = consists
+    .map((train) => ({ train, units: powered(train, equipment) }))
+    .filter(({ units }) => units.length >= 2 && units.length <= 4);
+  const group = groups.find((g) => "consist:" + g.train.id === selected);
   const cab =
     list.find((d) => d.device === selected) ??
     (!selected ? list[0] : undefined);
@@ -117,14 +152,19 @@ export function DecoderCab({
       <label>
         Simulated decoder
         <select
-          value={cab?.device ?? ""}
+          value={group ? selected : (cab?.device ?? "")}
           onChange={(e) => select(e.target.value)}
         >
-          {!cab && (
+          {!cab && !group && (
             <option value="" disabled>
               Choose a decoder
             </option>
           )}
+          {groups.map(({ train }) => (
+            <option key={train.id} value={"consist:" + train.id}>
+              Consist · {train.name}
+            </option>
+          ))}
           {list.map((d) => {
             const loco = equipment.find((e) => e.id === d.equipmentId);
             return (
@@ -139,7 +179,16 @@ export function DecoderCab({
       {cab && (
         <EngineStatus fleet={fleet} id={cab.equipmentId} source="layout" />
       )}
-      {cab ? (
+      {group ? (
+        <ConsistBench
+          key={group.train.id + ":" + group.train.revision}
+          train={group.train}
+          units={group.units}
+          cabs={list}
+          headers={headers}
+          fleet={fleet}
+        />
+      ) : cab ? (
         <Controls
           key={cab.device + cab.equipmentId + cab.instance}
           cab={cab}
@@ -215,6 +264,21 @@ function Controls({
     }
   }
   async function send(action: string, output?: { slot: number; on: boolean }) {
+    if (action === "stop" && cab.groupId) {
+      try {
+        await request(
+          "decoder-consists",
+          { id: cab.groupId, action: "stop" },
+          "POST",
+          headers,
+          AbortSignal.timeout(1500),
+        );
+        report("Stop forwarded. Verify each unit at its bench.");
+      } catch {
+        report("Stop unconfirmed. Use Local stop on every bench.");
+      }
+      return;
+    }
     if (!c) return;
     setBusy(true);
     report("");
@@ -272,14 +336,20 @@ function Controls({
         <h2 role="status">{status}</h2>
         <Button
           variant="danger"
-          disabled={!c}
+          disabled={!c && !cab.groupId}
           onClick={() => void send("stop")}
         >
-          <OctagonAlert size={18} /> Emergency stop
+          <OctagonAlert size={18} />{" "}
+          {cab.groupId ? "Emergency stop all" : "Emergency stop"}
         </Button>
       </div>
       {error && <p role="alert">{error}</p>}
-      {cab.outOfService || c?.recovery ? (
+      {cab.groupId ? (
+        <p>
+          Part of an active decoder group. Choose the consist above. Emergency
+          stop applies to all its units.
+        </p>
+      ) : cab.outOfService || c?.recovery ? (
         <p role="alert">
           {cab.outOfService
             ? "Out of service. Emergency stop remains available while connected."

@@ -177,6 +177,56 @@ paths:
           description: Template removed
         '409': {description: Reserved or duplicate name or a stale template revision}
         default: {$ref: '#/components/responses/Error'}
+  /api/decoder-consists:
+    post:
+      summary: Coordinate a saved consist across simulated decoder benches
+      description: |
+        Operators and administrators may stop an active group with just id and action.
+        Other actions require the saved revision and all powered members in saved order.
+        Use fresh instance and control revision values from decoder-cabs.
+        Only the claiming tab may drive, keep or change a shared toggle.
+        Drive requires demand in signed tenths of a percent. Function requires slot and on.
+      parameters:
+        - in: header
+          name: X-RailRuntime-Controller
+          required: true
+          schema: {type: string, minLength: 16, maxLength: 64}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, action]
+              properties:
+                id: {type: string, format: uuid}
+                action: {type: string, enum: [claim, drive, keep, function, stop]}
+                revision: {type: integer}
+                demand: {type: integer, minimum: -1000, maximum: 1000}
+                slot: {type: integer, minimum: 0, maximum: 7}
+                'on': {type: boolean}
+                members:
+                  type: array
+                  minItems: 2
+                  maxItems: 4
+                  items:
+                    type: object
+                    required: [equipmentId, instance, revision]
+                    properties:
+                      equipmentId: {type: string, format: uuid}
+                      instance: {type: string}
+                      revision: {type: integer}
+      responses:
+        '200':
+          description: Confirmed by all units
+        '202':
+          description: Stop forwarded. Verify every unit locally.
+        '400':
+          description: Invalid request or controller ID
+        '403':
+          description: Operator required
+        '409':
+          description: Rejected or unconfirmed. Partial delivery is possible. Check every bench.
   /api/decoder-cabs:
     parameters:
       - in: header
@@ -187,7 +237,7 @@ paths:
       summary: List bound simulators for operators and administrators
       responses:
         '200':
-          description: Array of device, equipmentId, name, instance, mine, trip, nullable control and sample. A null control disables commands. outOfService or control.recovery limits actions to stop. controller, ownerLabel, requestedBy and reservedFor are display labels. mine, requested and invited are relative to the current tab. control.peerControl advertises targeted transfers with decoderId, handheldId and gatewayId. The optional sample.functions integer reports the eight output bits. The saved profileId and control.profileId match when the decoder confirms installation of the profile, performance and optional calibration. control.motionProfile indicates support. control.speed is signed simulated speed in tenths of a percent.
+          description: Array of device, equipmentId, name, instance, mine, trip, nullable control and sample. Grouped units report groupId, groupMine and nonzero groupTarget in signed tenths of a percent. A member stop requests a group stop. A null control disables commands. outOfService or control.recovery limits actions to stop. controller, ownerLabel, requestedBy and reservedFor are display labels. mine, requested and invited are relative to the current tab. control.peerControl advertises targeted transfers with decoderId, handheldId and gatewayId. The optional sample.functions integer reports the eight output bits. The saved profileId and control.profileId match when the decoder confirms installation of the profile, performance and optional calibration. control.motionProfile indicates support. control.speed is signed simulated speed in tenths of a percent.
         '403':
           description: Operator required
     put:

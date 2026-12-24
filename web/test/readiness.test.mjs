@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assess } from "../src/readiness.ts";
+import { assess, consistReadiness } from "../src/readiness.ts";
 
 const unit = { status: "passed", profileId: "A", outOfService: false };
 const idle = {
@@ -112,4 +112,28 @@ test("active owners and reserved offers never appear available", () => {
     status({}, { owner: "Handheld", trip: true }).status,
     "attention",
   );
+});
+
+test("a group needs every powered unit, including a missing or faulted rear unit", () => {
+  const statuses = new Map([
+    ["a", { status: "ready" }],
+    ["b", { status: "ready" }],
+  ]);
+  const group = (...ids) => consistReadiness(ids, statuses);
+  assert.deepEqual(group("a", "b"), {
+    ready: 2,
+    supported: true,
+    status: "ready",
+  });
+  assert.equal(group("a").supported, false);
+  assert.equal(group("a", "b", "c", "d", "e").supported, false);
+  assert.equal(group("a", "b", "c").status, "unknown");
+  statuses.set("c", { status: "unbound" });
+  assert.equal(group("a", "b", "c").status, "unbound");
+  statuses.set("d", { status: "attention" });
+  assert.deepEqual(group("a", "b", "c", "d"), {
+    ready: 2,
+    status: "attention",
+    supported: true,
+  });
 });

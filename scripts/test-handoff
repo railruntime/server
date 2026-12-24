@@ -191,7 +191,77 @@ class Run:
                   lambda s: s["diagnostics"]["decoder"]["watchdog"] == count and
                   s["decoder"]["inhibited"] and s["decoder"]["demand"] == 0, timeout=14)
 
+    def group_test(self):
+        api = self.server.call
+
+        def cabs():
+            return api("api/decoder-cabs")
+
+        engines = [d["equipmentId"] for d in cabs()]
+        car = api("api/equipment", {"kind": "Hopper", "roadNumber": "303"}, expected=201)
+        formation = {"name": "Yard pair", "members": [engines[0], car["id"], engines[1]],
+                     "drive": {engines[1]: {"trim": 10, "reversed": True}}}
+        group = api("api/consists", formation, expected=201)
+
+        def send(action, expected=200, tab=None, **fields):
+            members = [dict(equipmentId=d["equipmentId"], instance=d["instance"],
+                            revision=d["control"]["revision"]) for d in cabs()]
+            return api("api/decoder-consists", dict(id=group["id"], revision=group["revision"],
+                       action=action, members=members, **fields), expected=expected, tab=tab)
+
+        def offer():
+            self.a.local("decoder web")
+            self.b.local("decoder web")
+            self.wait("both offered", cabs, lambda rows: all(
+                d["control"]["offered"] == "web" and d["sample"] for d in rows))
+            send("claim")
+
+        other = secrets.token_hex(16)
+        self.a.local("decoder web")
+        self.observed(offered="web")
+        send("claim", 409)
+        self.actual(self.a, "none", 0)
+        offer()
+        send("drive", 409, tab=other, demand=100)
+        self.web("drive", 100, expected=409)
+        send("drive", 409, demand=400)
+        send("drive", demand=200)
+        self.actual(self.a, "web", 200)
+        self.actual(self.b, "web", -220)
+        send("drive", 409, demand=-150)
+        send("function", 409, slot=2, on=True)  # momentary whistle
+        send("function", slot=0, on=True)
+        require(all(d["sample"]["functions"] == 1 for d in cabs()), "function mismatch")
+        send("keep")
+        send("drive", demand=0)
+        self.wait("group standstill", cabs, lambda rows: all(d["control"]["speed"] == 0 for d in rows))
+        send("drive", demand=-100)
+        self.actual(self.a, "web", -100)
+        self.actual(self.b, "web", 110)
+        send("stop", 202, tab=other)
+        self.actual(self.a, "none", 0)
+        self.actual(self.b, "none", 0)
+
+        offer()
+        send("drive", demand=100)
+        self.b.local("link replies")
+        self.actual(self.a, "none", 0)
+        self.actual(self.b, "none", 0)
+        self.b.local("link on")
+        self.b.local("decoder stop")
+        self.wait("group released", cabs, lambda rows: all(
+            not d.get("groupId") and d["control"]["owner"] == "none" for d in rows))
+
+        offer()
+        send("drive", demand=100)
+        api("api/consists/" + group["id"], dict(formation, revision=group["revision"], drive={}), "PUT")
+        self.actual(self.a, "none", 0)
+        self.actual(self.b, "none", 0)
+        send("keep", 409)
+        print("Group claim, limits, direction, common functions, edit and fault stops passed", flush=True)
+
     def exercise(self, cycles):
+        self.group_test()
         self.b.local("decoder offer")
         self.b.local("cab claim")
         self.actual(self.b, "handheld", 0)

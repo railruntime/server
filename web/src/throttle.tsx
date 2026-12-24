@@ -157,7 +157,12 @@ export function Throttle({
             </div>
           ))}
       {decoder && !viewer ? (
-        <DecoderCab fleet={fleet} equipment={equipment} headers={headers} />
+        <DecoderCab
+          consists={layout?.consists ?? []}
+          fleet={fleet}
+          equipment={equipment}
+          headers={headers}
+        />
       ) : !engine && engines.length > 0 ? (
         <section>
           <p>The selected locomotive or consist is no longer available.</p>

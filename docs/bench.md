@@ -55,6 +55,19 @@ Expand **Test suite** to compare the simulator executable and tested configurati
 
 Reports are unsigned operator records. Fingerprints help identify differences between runs. They do not establish authorship or verify which executable actually ran. A failed claim can be recorded without subsequent checks. Exact repeat imports are rejected. The server stores the report separately from maintenance and physical verification. It never applies the imported settings. Deleting a locomotive retains its archived reports in PostgreSQL but removes its roster view.
 
+## Web decoder consists
+
+Use this mode only with host simulators. The server coordinates independent grants over the existing signed bench interface. Commands can reach different units at different times or reach only part of the group.
+
+1. Save a consist with two to four locomotives. Cars retain their place in the lineup and need no decoder. Review each locomotive in **Consists**. Commissioning and inspection reminders are advisory. Check orientation and trim before driving.
+2. Follow [web throttle setup](#drive-from-the-web-throttle) for each simulator. Each locomotive must be in service, bound to its own bench and reporting fresh telemetry with matching settings. Stop every unit and choose **Offer to browser** on each bench.
+3. In **Throttle → Decoder bench**, select the consist and choose **Claim all** while every offer is open. The claiming tab controls the group. Individual driving and handoff resume only after group control ends and a fresh claim succeeds.
+4. Apply a small target and compare demand and speed on every unit. The server applies trim, rounds to the nearest tenth of a percent and flips the sign for a reversed unit. Every result must fit that locomotive’s limit. Choose **Zero all** and wait for every unit to reach zero before reversing. Use **Keep all alive** every few seconds. Supervision never renews control automatically.
+5. Shared toggles require the same enabled slot and label on every locomotive. Each decoder retains its own output mapping. Brief pulses cannot be reliably confirmed across benches. The separate offline handheld simulator still controls functions on the lead unit.
+6. Choose **Emergency stop all** to end the session. Any operator can request this from the group or a grouped decoder. **Verify every unit directly.** A forwarded stop can be lost. Use **Local stop** at each bench if uncertain.
+
+The server checks for fresh confirmation from every unit after sending a command. Incomplete delivery, lost supervision, a changed binding or settings, and a saved consist revision change trigger a stop request for the whole group. The group disappears after forwarding stops even if delivery is uncertain. Each simulator retains its independent watchdog during server outages. Group ownership lives in memory and does not resume after a restart.
+
 ## Handheld consists
 
 Save a consist with two to four in-service locomotives in **Consists**. Set each locomotive’s orientation and trim, then open **Devices → Handheld → Control mode** and select the saved consist. Check the powered-unit order and download **handheld.json**. Use the same `--roster` command as for individual locomotives.

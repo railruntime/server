@@ -372,7 +372,8 @@ function App() {
   );
   const connection = useConnection(!!data);
   const fleet = useFleetFrame(
-    !!railroad && ["Roster", "Live operations", "Throttle"].includes(page),
+    !!railroad &&
+      ["Roster", "Live operations", "Throttle", "Consists"].includes(page),
     identity?.role === "viewer",
   );
   const rosterRead = useRef(0);
@@ -766,6 +767,7 @@ function App() {
             )}
             {page === "Consists" && layout && (
               <Consists
+                fleet={fleet}
                 equipment={data.equipment}
                 layout={layout}
                 refresh={refreshLayout}

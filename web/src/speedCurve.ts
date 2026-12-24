@@ -21,7 +21,7 @@ export type Mount = { trim: number; reversed: boolean };
 export const straight: Mount = { trim: 0, reversed: false };
 
 // Same tenths of a percent, trim order and rounding as the C++ bench.
-export function groupLimit(unit: MatchUnit, mount: Mount) {
+export function groupLimit(unit: Pick<MatchUnit, "maximum">, mount: Mount) {
   return Math.min(
     1000,
     Math.floor((unit.maximum * 1000 + 49) / (100 + mount.trim)),

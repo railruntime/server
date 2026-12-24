@@ -116,3 +116,25 @@ export function assess(
             : "ready";
   return { status, reasons };
 }
+
+// Aggregate only powered units. The saved order determines the lead.
+export function consistReadiness(
+  ids: string[],
+  assessments: Map<string, Assessment>,
+) {
+  const priorities: Status[] = [
+    "attention",
+    "unknown",
+    "review",
+    "unbound",
+    "active",
+    "ready",
+  ];
+  const members = ids.map((id) => assessments.get(id)?.status ?? "unknown");
+  const status = priorities.find((s) => members.includes(s)) ?? "unknown";
+  return {
+    status,
+    ready: members.filter((s) => s === "ready").length,
+    supported: ids.length >= 2 && ids.length <= 4,
+  };
+}
