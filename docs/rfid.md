@@ -1,0 +1,29 @@
+# Rehearse an RFID passage
+
+This is a local simulation. Use synthetic tags. A file records what a simulated reader saw during one window. Its contents are supplied by the importing user. There is no live reader connection.
+
+1. Sign in as an administrator. Create a roster item and a location in Track layout if needed.
+2. Open **Railroad → RFID**. Register checkpoint `west-yard` with reader `reader-1` at that location. Select the roster item and assign `00A1`. Leave `FFFF` unassigned.
+3. From the sibling [RFID repository](https://github.com/railruntime/rfid), run the following with Python 3 after setup. Use the same clock as the server.
+
+```sh
+python3 -B simulate.py --reader reader-1 --checkpoint west-yard --repeat 2 --miss 2 00A1 B202 FFFF > passage.json
+```
+
+4. As an operator or administrator, choose `passage.json` under **Import passage**. Expand the entry. Expect four reads, two distinct tags and one unknown. The second input was deliberately missed. The roster location displayed alongside a match is current and may differ from the sighting.
+5. Replace `00A1` with `00A2`. Import the original file again. It should say “Already recorded.” Generate another file with the old tag. The new observation should be unknown unless that tag has since been assigned again.
+
+The page shows the latest 50 imports by receipt time. Refresh to see other operators’ imports. PostgreSQL keeps older entries. There is no automatic pruning yet. The observation time selects the assignment interval. The server snapshots the equipment ID and import-time label, location and operator. Deleted equipment with a historical match may appear as removed.
+
+Checkpoint IDs are unique across the railroad. A checkpoint has one fixed reader and location in this iteration. Deleting the location detaches the checkpoint and blocks new imports there. Use a fresh checkpoint ID for a replacement. Tag assignments are one per item, one item per tag at a time. Removing or replacing a tag closes the previous interval.
+
+## API
+
+Use the normal session cookie and JSON. Viewers have no RFID access. Administration requires the administrator role. Operators may review and import.
+
+- `GET /api/rfid` returns current tags by equipment ID, checkpoints and recent passages.
+- `POST /api/rfid/checkpoints` accepts `id`, `reader` and `locationId`.
+- `PUT /api/rfid/tags` accepts `equipmentId`, `previous` and `tag`. Use the empty string for an unassigned value. Stale or duplicate assignments return 409.
+- `POST /api/rfid/passages` accepts the [simulation v1 object](https://github.com/railruntime/protocol/blob/main/RFID.md) up to 16 KiB. A new window returns 201, identical retries return 200 and changed content with the same ID returns 409. Future times, unknown reader pairs and windows before registration are rejected.
+
+No import changes movements, consists, location, freight or control state. Reads cannot establish continuous occupancy, direction or clearance. A missing tag may simply be a missed read.

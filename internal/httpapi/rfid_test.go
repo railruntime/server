@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package httpapi
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/railruntime/server/internal/roster"
+)
+
+func TestRFID(t *testing.T) {
+	db, _ := database(t)()
+	defer db.Close()
+	app := New(roster.Store{DB: db}, http.NotFoundHandler(), "railruntime-test-only")
+	call := func(c *http.Cookie, method, path, body string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, "/api/"+path, strings.NewReader(body))
+		if c != nil {
+			req.AddCookie(c)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, req)
+		if w.Code != status {
+			t.Fatalf("%s %s: got %d want %d %v", method, path, w.Code, status, w.Body)
+		}
+		return w
+	}
+	login := func(body string) *http.Cookie { return call(nil, "POST", "session", body, 200).Result().Cookies()[0] }
+
+	admin := login(`{"password":"railruntime-test-only"}`)
+	call(admin, "POST", "railroad", `{"name":"North Valley"}`, 201)
+	user := func(role string) *http.Cookie {
+		body := fmt.Sprintf(`{"username":"%s-user","password":"a-test-password-only"}`, role)
+		call(admin, "POST", "accounts", strings.TrimSuffix(body, "}")+`,"role":"`+role+`"}`, 201)
+		return login(body)
+	}
+	op, viewer := user("operator"), user("viewer")
+	call(nil, "GET", "rfid", "", 401)
+	call(viewer, "GET", "rfid", "", 403)
+	call(op, "PUT", "rfid/tags", "{}", 403)
+	create := func(path, body string) string {
+		return parse[struct{ ID string }](t, call(admin, "POST", path, body, 201).Body.Bytes()).ID
+	}
+	place := create("locations", `{"name":"West","kind":"Yard","x":1,"y":2}`)
+	a := create("equipment", `{"kind":"Hopper","roadNumber":"11"}`)
+	b := create("equipment", `{"kind":"Hopper","roadNumber":"12"}`)
+	call(admin, "POST", "rfid/checkpoints", fmt.Sprintf(`{"id":"west","reader":"test","locationId":%q}`, place), 201)
+	assign := func(id, previous, next string, status int) {
+		t.Helper()
+		call(admin, "PUT", "rfid/tags", fmt.Sprintf(`{"equipmentId":%q,"previous":%q,"tag":%q}`, id, previous, next), status)
+	}
+	assign(a, "", "00A1", 200)
+	assign(b, "", "BB", 200)
+	assign(b, "BB", "00A1", 409)
+	assign(a, "", "CC", 409)
+	time.Sleep(3 * time.Millisecond)
+	stamp := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	body := fmt.Sprintf(`{"format":"railruntime.rfid.sim.v1","reader":"test","checkpoint":"west","passageId":"3f8d9e55-100a-489c-88da-35b22a9f8701","observedAt":%q,"reads":["00A1","00A1","FFFF"]}`, stamp)
+	post := func(data string, status int) { t.Helper(); call(op, "POST", "rfid/passages", data, status) }
+	post(strings.Replace(body, "test", "bogus", 1), 400)
+	post(strings.Replace(body, stamp, "2999-01-01T00:00:00.000Z", 1), 400)
+	post(strings.Replace(body, "FFFF", "abc", 1), 400)
+	post(body, 201)
+	assign(a, "00A1", "", 200)
+	assign(b, "BB", "00A1", 200)
+	post(body, 200)
+	post(strings.Replace(body, "FFFF", "AAAA", 1), 409)
+	post(strings.Replace(body, "8701", "8702", 1), 201)
+	get := func() string { return call(op, "GET", "rfid", "", 200).Body.String() }
+	data := get()
+	if strings.Count(data, `"equipmentId":"`+a+`"`) != 2 || strings.Count(data, `["00A1","00A1","FFFF"]`) != 2 || strings.Contains(data, `"FFFF":`) {
+		t.Fatal(data)
+	}
+	post(strings.Replace(strings.Replace(body, "8701", "8703", 1), `["00A1","00A1","FFFF"]`, "[]", 1), 201)
+	var count int
+	if err := db.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM movement)+count(*) FROM equipment WHERE location_id IS NOT NULL").Scan(&count); err != nil || count != 0 {
+		t.Fatal(count, err)
+	}
+}
