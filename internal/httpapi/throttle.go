@@ -149,6 +149,10 @@ func (s *Server) placeCab(db roster.Store, w http.ResponseWriter, r *http.Reques
 	if detectors == nil {
 		return
 	}
+	if err := s.bindReaders(r.Context(), store, &in); err != nil {
+		result(w, 200, nil, err)
+		return
+	}
 	// Prevent two simultaneous placements from claiming the same unit on different plans.
 	s.placement.Lock()
 	defer s.placement.Unlock()

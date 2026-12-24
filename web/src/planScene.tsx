@@ -1,3 +1,4 @@
+import { CheckpointMarkers } from "./planRFID";
 import { TrainLayer, type TrainState } from "./testTrain";
 import { SignalLayer } from "./signals";
 import { colors, type Layer } from "./blocks";
@@ -213,6 +214,14 @@ export function PlanScene({
           </g>
         );
       })}
+      {!editing && (
+        <CheckpointMarkers
+          segments={d.segments}
+          interactive={false}
+          scale={unit}
+          active=""
+        />
+      )}
       {trains?.map((train) => (
         <TrainLayer key={train.route} train={train} drawing={d} unit={unit} />
       ))}

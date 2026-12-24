@@ -184,11 +184,12 @@ export function CheckpointPanel({
           {!recent.length && (
             <p>No matching passages in the last 50 receipts.</p>
           )}
-          {recent.map(({ report, matches }) => (
+          {recent.map(({ report, matches, simulatedRoute }) => (
             <div
               key={report.passageId}
               className="border-t border-slate-200 pt-2 text-sm"
             >
+              {simulatedRoute && <div>Layout train · {simulatedRoute}</div>}
               <strong>{new Date(report.observedAt).toLocaleString()}</strong>
               <div>
                 {report.reads.length} reads · {new Set(report.reads).size}{" "}

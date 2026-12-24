@@ -17,13 +17,16 @@ type CabBinding struct {
 
 // Distance, speed and length use drawing inches and wall-clock seconds.
 type TrainInput struct {
-	Cab      *CabBinding `json:"-"`
-	Revision int64       `json:"revision"`
-	Version  int64       `json:"version"`
-	Route    string      `json:"route"`
-	Action   string      `json:"action"`
-	Speed    float64     `json:"speed"`
-	Length   float64     `json:"length"`
+	RFIDConsist  string         `json:"rfidConsist,omitempty"`
+	RFIDRevision int64          `json:"rfidRevision,omitempty"`
+	Observe      ReaderObserver `json:"-"`
+	Cab          *CabBinding    `json:"-"`
+	Revision     int64          `json:"revision"`
+	Version      int64          `json:"version"`
+	Route        string         `json:"route"`
+	Action       string         `json:"action"`
+	Speed        float64        `json:"speed"`
+	Length       float64        `json:"length"`
 }
 type TrainState struct {
 	Cab     string `json:"cab,omitempty"`
@@ -41,7 +44,20 @@ type crossing struct {
 	key   sectionKey
 	state string
 }
+
+// ReaderObserver runs inside the simulation lock. Implementations must only
+// enqueue observations without blocking or changing control state.
+type ReaderObserver func(checkpoint string, at time.Time, reverse bool)
+
+type readerCrossing struct {
+	at         float64
+	checkpoint string
+}
+
 type testTrain struct {
+	readers    []readerCrossing
+	nextReader int
+	observe    ReaderObserver
 	TrainState
 
 	events         []crossing
@@ -53,33 +69,39 @@ type testTrain struct {
 }
 
 // Match the editor's circular arc and 64-step quadratic length calculations.
-func trackLength(s Segment) float64 {
+func trackLength(s Segment) float64 { return lengthTo(s, 1) }
+
+// A flex marker uses a Bézier parameter, not a fraction of arc length.
+func lengthTo(s Segment, fraction float64) float64 {
 	dist := func(a, b Point) float64 { return math.Hypot(a.X-b.X, a.Y-b.Y) }
 	a, b := s.A, s.B
 	chord := dist(a, b)
 	if s.Control == nil {
-		return chord
+		return chord * fraction
 	}
 	c := *s.Control
 	if s.Kind == "arc" {
 		cross := math.Abs((c.X-a.X)*(b.Y-a.Y) - (c.Y-a.Y)*(b.X-a.X))
 		if cross <= 1e-7 {
-			return chord
+			return chord * fraction
 		}
 		radius := dist(a, c) * dist(b, c) * chord / (2 * cross)
 		angle := 2 * math.Asin(math.Min(1, chord/(2*radius)))
 		if (a.X-c.X)*(b.X-c.X)+(a.Y-c.Y)*(b.Y-c.Y) > 0 {
 			angle = 2*math.Pi - angle
 		}
-		return radius * angle
+		return radius * angle * fraction
 	}
 	length, last := 0.0, a
 	for i := 1; i <= 64; i++ {
-		t := float64(i) / 64
+		t := math.Min(fraction, float64(i)/64)
 		u := 1 - t
 		next := Point{u*u*a.X + 2*u*t*c.X + t*t*b.X, u*u*a.Y + 2*u*t*c.Y + t*t*b.Y}
 		length += dist(last, next)
 		last = next
+		if t == fraction {
+			break
+		}
 	}
 	return length
 }
@@ -88,7 +110,7 @@ func newTrain(d Drawing, r Route, in TrainInput, now time.Time) (*testTrain, err
 	if in.Speed < 0.5 || in.Speed > 48 || in.Length < 1 || in.Length > 240 {
 		return nil, Invalid("Use 0.5–48 inches per second and a length of 1–240 inches.")
 	}
-	t := &testTrain{TrainState: TrainState{Route: r.Name, Speed: in.Speed, Length: in.Length}, blocks: map[string]bool{}, last: now, reported: now}
+	t := &testTrain{observe: in.Observe, TrainState: TrainState{Route: r.Name, Speed: in.Speed, Length: in.Length}, blocks: map[string]bool{}, last: now, reported: now}
 	if in.Cab != nil {
 		t.cab = in.Cab
 		t.Cab = in.Cab.ID
@@ -113,9 +135,22 @@ func newTrain(d Drawing, r Route, in TrainInput, now time.Time) (*testTrain, err
 			t.blocks[s.Block] = true
 			prev = key
 		}
-		t.Total += trackLength(s)
+		length := trackLength(s)
+		// Model a single read window as the midpoint passes the reader.
+		for id, fraction := range s.Checkpoints {
+			offset := lengthTo(s, fraction)
+			if port%2 != 0 {
+				offset = length - offset
+			}
+			t.readers = append(t.readers, readerCrossing{t.Total + offset + t.Length/2, id})
+		}
+		t.Total += length
 	}
 	t.events = append(t.events, crossing{t.Total + t.Length, prev, "clear"})
+	sort.Slice(t.readers, func(i, j int) bool {
+		a, b := t.readers[i], t.readers[j]
+		return a.at < b.at || a.at == b.at && a.checkpoint < b.checkpoint
+	})
 	// A single tick may span several boundaries. Enter before clearing on ties.
 	sort.SliceStable(t.events, func(i, j int) bool {
 		a, b := t.events[i], t.events[j]
@@ -275,6 +310,7 @@ func (sim *Detectors) tickOne(t *testTrain, now time.Time) bool {
 	if t.Paused {
 		return motionChanged
 	}
+	from := t.Distance
 	step := elapsed * t.Speed
 	if t.Reverse {
 		if p, ok := sim.progress[t.Route]; ok && t.Distance > 0 && p.Fault == "" {
@@ -291,6 +327,7 @@ func (sim *Detectors) tickOne(t *testTrain, now time.Time) bool {
 	} else {
 		t.Distance += step
 	}
+	t.observeReaders(from, step, now, elapsed)
 	changed := sim.crossings(t)
 	if sim.trains[t.Route] == nil && t.cab != nil {
 		t.cab.Speed(1)
@@ -322,4 +359,24 @@ func (sim *Detectors) UsesCab(id string, units []string) bool {
 		}
 	}
 	return false
+}
+
+// The cursor partitions markers at or behind the midpoint from those ahead.
+// Keep this separate from detection and route release, including on reversal.
+func (t *testTrain) observeReaders(from, step float64, now time.Time, elapsed float64) {
+	if t.observe == nil || from == t.Distance {
+		return
+	}
+	emit := func(r readerCrossing) {
+		remaining := max(0, 1-math.Abs(r.at-from)/step)
+		t.observe(r.checkpoint, now.Add(-time.Duration(remaining*elapsed*float64(time.Second))), t.Reverse)
+	}
+	for t.nextReader > 0 && t.readers[t.nextReader-1].at > t.Distance {
+		t.nextReader--
+		emit(t.readers[t.nextReader])
+	}
+	for t.nextReader < len(t.readers) && t.readers[t.nextReader].at <= t.Distance {
+		emit(t.readers[t.nextReader])
+		t.nextReader++
+	}
 }

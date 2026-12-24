@@ -542,6 +542,7 @@ paths:
     - {$ref: '#/components/parameters/LayoutId'}
     post:
       summary: Place the requesting controller's stopped forward cab on a locked simulated route
+      description: RFID crossings use the authenticated cab's locomotive or full consist membership at placement.
       parameters:
         - {in: query, name: id, required: true, schema: {type: string}, description: Locomotive or consist cab ID}
         - {in: header, name: X-RailRuntime-Controller, required: true, schema: {type: string, minLength: 16, maxLength: 64}}
@@ -1032,6 +1033,7 @@ paths:
     - {$ref: '#/components/parameters/LayoutId'}
     put:
       summary: Operate a test train or remove a stopped cab train on the named route
+      description: Test trains generate simulated RFID windows at marked crossings. Supply both RFID fields at start to snapshot a consist or omit both for an empty window.
       requestBody:
         required: true
         content:
@@ -1044,6 +1046,8 @@ paths:
                 version: {type: integer, format: int64}
                 route: {type: string}
                 action: {type: string, enum: [start, pause, resume, remove]}
+                rfidConsist: {type: string, description: Optional roster consist ID for test observations}
+                rfidRevision: {type: integer, format: int64, description: Expected revision of the selected consist}
                 speed: {type: number, description: Inches per second. Required for start only (0.5 to 48).}
                 length: {type: number, description: Inches. Required for start only (1 to 240).}
       responses:

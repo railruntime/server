@@ -27,6 +27,21 @@ The marker follows changes to the segment. Splitting the track preserves its pos
 
 The plan stores each marker as a checkpoint ID and curve parameter from A (0) to B (1). On flex track this parameter need not equal the fraction of physical length. Markers and sightings do not affect block detection, route locking, movement history or equipment positions.
 
+## Run a train past a reader
+
+The server generates simulated passages directly from train motion. This scenario runs without a Python reader or an open browser tab.
+
+1. On the Pine Ridge & River demo, assign `00A1` to PRR 81 and leave PRR 82 untagged. Register `west-yard` and place its marker on track 2, the straight segment through West Yard. Save the plan.
+2. Set the simulated North block’s Curve, West and East sections to clear in the block simulator. In **Dispatcher**, select **North main** and choose **Align and lock** once the route is available.
+3. Select **Twin Peaks** under **RFID consist**, then **Run test train**. The selection supplies the test’s simulated equipment identities only. Choose **No tags** to rehearse an empty window.
+4. Check the marker in **Track layout** or expand the new **Layout train · North main** entry in **Railroad → RFID**. Compare it with Twin Peaks. Expect one observed unit, PRR 81, and one unobserved unit, PRR 82.
+
+For a throttle rehearsal, place a stopped forward cab on a locked simulated route and drive past a checkpoint. A single cab supplies its locomotive ID. A consist cab supplies the whole roster consist including unpowered cars. The server takes that membership snapshot at placement. It resolves tag assignments at crossing time and attributes the window to the placing operator.
+
+One window represents the train midpoint crossing one marker. Stopping over the reader does not repeat the window. Backing across it produces a new window with reversed tag order. This approximation does not model antenna range, spacing or individual car passage times. Tag order alone cannot establish direction. The separate virtual reader remains available for missed reads, duplicates and outages.
+
+The server writes observations in the background. Its 256-window in-memory queue can lose observations during overload, database failures or shutdown. Queue overflow and write failures appear in the server log. At most the first 128 tagged units in travel order are included per window. These observations do not drive block detection, route release, throttle ownership, roster positions or freight updates.
+
 ## Watch a live rehearsal
 
 Use the [virtual reader](https://github.com/railruntime/rfid#run-a-live-virtual-reader) from the RFID repository after registering the reader and checkpoint. Substitute a local operator username and enter the password when prompted.

@@ -129,11 +129,25 @@ function TrainRow({
 }
 
 export function LaunchTrain({
+  consists,
   monitor,
   route,
   drawing,
   operate,
-}: Omit<Controls, "cabName" | "choose">) {
+}: Omit<Controls, "cabName" | "choose"> & {
+  consists: import("./layoutModel").Consist[];
+}) {
+  const [selection, select] = useState("");
+  const version = (c: (typeof consists)[number]) => c.id + "/" + c.revision;
+  const hasReaders = route?.entries.some(
+    (port) =>
+      Object.keys(drawing.segments[Math.floor(port / 2)]?.checkpoints ?? {})
+        .length,
+  );
+  const consist = hasReaders
+    ? consists.find((c) => version(c) === selection)
+    : undefined;
+  const stale = !!hasReaders && !!selection && !consist;
   const [length, setLength] = useState("12");
   const [speed, setSpeed] = useState("6");
   const status = route && monitor.interlocking?.[route.name];
@@ -179,13 +193,34 @@ export function LaunchTrain({
           onChange={(e) => setSpeed(e.target.value)}
         />
       </label>
+      {hasReaders && (
+        <label>
+          RFID consist
+          <select value={selection} onChange={(e) => select(e.target.value)}>
+            <option value="">No tags</option>
+            {stale && (
+              <option value={selection} disabled>
+                Consist changed · select again
+              </option>
+            )}
+            {consists.map((c) => (
+              <option key={c.id} value={version(c)}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <Button
         disabled={
+          stale ||
           monitor.busy ||
           !!status.reason ||
           !(+length >= 1 && +length <= 240 && +speed >= 0.5 && +speed <= 48)
         }
-        onClick={() => monitor.run(route.name, "start", +length, +speed)}
+        onClick={() =>
+          monitor.run(route.name, "start", +length, +speed, consist)
+        }
       >
         <TrainFront size={16} />
         Run test train

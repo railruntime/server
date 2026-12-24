@@ -68,6 +68,7 @@ func run() error {
 	stopHistory := app.StartHistory(db)
 	defer stopHistory()
 	go app.RunThrottle(worker)
+	go app.RunReader(worker, roster.Store{DB: db})
 	go app.RunTestTrain(worker)
 	go sim.Run(worker, app.SimulationChanged)
 	addr := os.Getenv("LISTEN_ADDR")

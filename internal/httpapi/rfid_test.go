@@ -119,6 +119,60 @@ func TestRFID(t *testing.T) {
 		t.Fatal(data)
 	}
 	post(strings.Replace(strings.Replace(body, "8701", "8703", 1), `["00A1","00A1","FFFF"]`, "[]", 1), 201)
+	// Record a crossing after assignments have changed. The original tag order
+	// and ownership are determined by the crossing time, not the writer time.
+	group := create("consists", fmt.Sprintf(`{"name":"Local","members":[%q,%q]}`, a, b))
+	store := layout.Store{DB: db, LayoutID: "main"}
+	input := layout.TrainInput{Route: "South", RFIDConsist: group, RFIDRevision: 2}
+	if err := app.bindReaders(t.Context(), store, &input); err == nil {
+		t.Fatal("stale consist accepted")
+	}
+	input.RFIDRevision = 1
+	if err := app.bindReaders(t.Context(), store, &input); err != nil {
+		t.Fatal(err)
+	}
+	at, _ := time.Parse(time.RFC3339Nano, stamp)
+	input.Observe("west", at, true)
+	take := func() trainObservation {
+		t.Helper()
+		select {
+		case e := <-app.observations:
+			return e
+		default:
+			t.Fatal("no crossing queued")
+			return trainObservation{}
+		}
+	}
+	event := take()
+	persist := func() {
+		t.Helper()
+		if ok, err := recordObservation(t.Context(), roster.Store{DB: db}, event); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	persist()
+	if saved := get(); !strings.Contains(saved, `"simulatedRoute":"South"`) || !strings.Contains(saved, `["BB","00A1"]`) {
+		t.Fatal(saved)
+	}
+	event.members = nil
+	persist()
+	if strings.Count(get(), `"reads":[]`) != 2 {
+		t.Fatal(get())
+	}
+	input = layout.TrainInput{Cab: &layout.CabBinding{ID: "consist:" + group}, RFIDConsist: group}
+	if app.bindReaders(t.Context(), store, &input) == nil {
+		t.Fatal("cab identity override accepted")
+	}
+	input.RFIDConsist = ""
+	if err := app.bindReaders(t.Context(), store, &input); err != nil {
+		t.Fatal(err)
+	}
+	input.Observe("west", at, false)
+	event = take()
+	persist()
+	if !strings.Contains(get(), `["00A1","BB"]`) {
+		t.Fatal(get())
+	}
 	var count int
 	if err := db.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM movement)+count(*) FROM equipment WHERE location_id IS NOT NULL").Scan(&count); err != nil || count != 0 {
 		t.Fatal(count, err)

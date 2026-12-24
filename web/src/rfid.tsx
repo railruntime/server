@@ -8,6 +8,7 @@ import { request } from "./request";
 import { Button, PageHeading, RefreshButton } from "./ui";
 
 type Passage = {
+  simulatedRoute: string | null;
   report: {
     passageId: string;
     observedAt: string;
@@ -127,6 +128,9 @@ function Sighting({
         {new Date(report.observedAt).toLocaleString()}
         <div className="text-sm">
           {report.reader} ·{" "}
+          {entry.simulatedRoute && (
+            <>Layout train · {entry.simulatedRoute} · </>
+          )}{" "}
           {delay > 0 ? "Received " + delay + " s later" : "Received within 1 s"}
         </div>
         <div className="text-sm">
@@ -157,7 +161,8 @@ function Sighting({
         })}
       </ul>
       <p className="text-sm">
-        Reader {report.reader} · Imported by {entry.actor} on{" "}
+        Reader {report.reader} ·{" "}
+        {entry.simulatedRoute ? "Placed by" : "Imported by"} {entry.actor} on{" "}
         {new Date(entry.receivedAt).toLocaleString()}
       </p>
       <p className="text-sm">
