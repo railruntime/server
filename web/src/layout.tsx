@@ -624,7 +624,7 @@ function Editor({
             {!!d.signals?.length && (
               <strong>
                 {" "}
-                · Simulated signals {tab === "Blocks" ? "" : "(plan positions)"}
+                · Simulated signals {dirty ? "" : "(live readings)"}
                 {dirty
                   ? " · Draft shows Stop"
                   : monitor.warning
@@ -662,7 +662,7 @@ function Editor({
               }
               trains={tab === "Blocks" ? monitor.trains : undefined}
               signalMode={tool === "signals"}
-              signalReadings={monitor.readings}
+              signalReadings={monitor.signals}
               selected={selected}
               blockLayer={
                 tab === "Blocks" ? { readings: monitor.readings } : undefined
@@ -991,7 +991,22 @@ function Editor({
                   </Button>
                 </div>
               )}
-              <SavedRoutes drawing={d} update={(routes) => patch({ routes })} />
+              <SavedRoutes
+                drawing={d}
+                update={(routes) => {
+                  const previous = d.routes ?? [];
+                  const renamed = routes.length === previous.length
+                    ? routes.findIndex((r, i) => r.name !== previous[i].name)
+                    : -1;
+                  if (renamed < 0) return patch({ routes });
+                  const signals = d.signals?.map((s) =>
+                    s.route === previous[renamed].name
+                      ? { ...s, route: routes[renamed].name }
+                      : s,
+                  );
+                  patch({ routes, signals });
+                }}
+              />
               <Dimensions
                 key={[d.width, d.height, d.grid].join()}
                 d={d}

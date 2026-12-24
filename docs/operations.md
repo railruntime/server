@@ -348,15 +348,23 @@ The test train uses wall-clock time, independent of the economy clock, cab throt
 
 ### Simulated signals
 
-In **Track layout → Signals**, tap beside the track to place a signal. Choose its protected block, an optional following block and an optional turnout position. Select **New signal** to place another. Tap an existing signal to edit it, then tap empty space to move it. Save the plan and use **Blocks** to set simulated readings.
+In **Track layout → Signals**, choose **New signal** and tap beside the track. Select its protected block. Save the plan and set readings in **Blocks**. Expand **Signals** below the Dispatcher map for the current aspects and reasons.
 
-| Aspect | Rule |
+- For a two-aspect automatic block signal, leave **Following block** empty.
+- For three aspects, choose a distinct following block. Optionally select a **Following signal** that protects that block. Links are explicit so you can choose the relevant direction at a junction. Only Stop propagates back one signal. Circular links are supported.
+- Choose **Required turnout** and a position to check the actual simulated points. A throw acknowledgement alone leaves the position unknown.
+- Choose **Required route** for a signal that must wait for a lock. The route must traverse the protected block. Its derived turnout settings must agree with any explicit turnout requirement. Review links after deleting routes or signals. Missing references prevent saving.
+
+| Aspect | First applicable rule |
 | --- | --- |
-| Stop | The protected block is occupied or unknown, or the required turnout is misaligned. |
-| Approach | The protected block is clear and the turnout requirement is satisfied, but the configured following block is occupied or unknown. |
-| Clear | The turnout requirement is satisfied and every configured block is clear. |
+| Stop | The protected block is occupied or unknown, or required points are moving, unavailable or misaligned. |
+| Stop | A required route is unlocked, has an interlocking warning or has a release fault. |
+| Approach | Local checks pass. The following block is occupied or unknown, or its linked signal shows Stop. |
+| Clear | All configured checks pass. |
 
-Draft plans show Stop. Signals remain visible on Overview and Dispatcher when block colors are hidden. These simplified rules do not enforce routes or control trains.
+Try a fresh Pine Ridge & River demo. Set all three sections in each of North and South clear and leave Summit and Junction normal. South home stays at Stop until **South main** is locked. North home shows Approach. Align and lock South main to see both signals clear. Release the route to restore Stop and Approach. Existing saved plans retain their original settings.
+
+The server calculates aspects from the same snapshot as interlocking. Saved signals use live readings even when the editor previews the drawing's initial turnout positions. Unsaved drafts and views without a current snapshot show Stop. Hiding block colors leaves signals visible. These indications are advisory. They cannot stop a train or grant movement authority.
 
 ## Record a move
 

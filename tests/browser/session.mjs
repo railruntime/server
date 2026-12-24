@@ -139,6 +139,7 @@ async function rehearseTurnout(page) {
   await button(page, "Normal").click();
   await readout.getByText("Reported normal").waitFor();
   await rehearseSensors(page);
+  await rehearseSignals(page);
   await rehearseHubs(page);
   await go(page, "Sessions");
 }
@@ -191,6 +192,35 @@ async function rehearseSensors(page) {
   await row.locator(".sensorStatus").waitFor({ state: "hidden" });
 }
 
+async function rehearseSignals(page) {
+  const block = page.getByLabel("Simulated block coverage");
+  await block.selectOption("North");
+  await page.getByLabel("North / Curve simulated reading").selectOption("clear");
+  await block.selectOption("South");
+  for (const section of ["Curve", "East", "West"]) {
+    await page.getByLabel("South / " + section + " simulated reading").selectOption("clear");
+  }
+  const aspect = (i, state) =>
+    page.locator(`.deskMap [data-signal="${i}"][data-aspect="${state}"]`).waitFor();
+  const panel = page.locator(".deskMap details").filter({
+    has: page.locator("summary").filter({ hasText: /^Signals/ }),
+  });
+  await panel.locator("summary").click();
+  await panel.getByText("South main is not locked.").waitFor();
+  await panel.getByText("South home at Stop.").waitFor();
+  await aspect(0, "Approach");
+  await aspect(1, "Stop");
+  await page.getByLabel("Simulated route").selectOption("South main");
+  await button(page, "Align and lock").click();
+  await aspect(0, "Clear");
+  await aspect(1, "Clear");
+  await button(page, "Release route").click();
+  await aspect(0, "Approach");
+  await aspect(1, "Stop");
+  await panel.locator("summary").click();
+  console.log("Route signal and linked automatic block indications passed");
+}
+
 async function rehearseHubs(page) {
   await go(page, "Devices");
   await button(page, "Layout hubs").click();
@@ -222,6 +252,13 @@ async function rehearseHubs(page) {
   await page.getByText(/Session 3 ·/).waitFor();
   const before = (await read(page, "layout/detection")).hubs[0];
   await go(page, "Track layout");
+  await button(page, "Signals").click();
+  const selected = page.getByLabel("Selected signal");
+  await selected.selectOption({label: "South home"});
+  assert.equal(await page.getByLabel("Required route").inputValue(), "South main");
+  await page.getByLabel("Signal name").fill("South entry");
+  await selected.selectOption({label: "North home"});
+  assert.equal(await page.getByLabel("Following signal").inputValue(), "South entry");
   await button(page, "Turnouts").click();
   const name = page.getByLabel("Turnout name");
   assert.equal(await name.inputValue(), "Summit");

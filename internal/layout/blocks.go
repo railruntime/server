@@ -67,6 +67,7 @@ type TurnoutInput struct {
 	Position   string             `json:"position"`
 }
 type Detection struct {
+	Signals        map[string]SignalReading     `json:"signals"`
 	PairingCode    string                       `json:"pairingCode,omitempty"`
 	Hubs           []HubView                    `json:"hubs"`
 	Feedback       map[string]TurnoutFeedback   `json:"feedback"`
@@ -315,6 +316,7 @@ func (sim *Detectors) evaluateStored(revision int64, drawing Drawing, in *Detect
 		}
 	}
 	result.Interlocking, result.LockedTurnouts = sim.interlocking(drawing, routes, result.Blocks)
+	result.Signals = result.signalReadings(drawing.Signals)
 	return result, nil
 }
 func (sim *Detectors) blockReadings(segments []Segment) []BlockReading {

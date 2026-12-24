@@ -335,19 +335,20 @@ export type Signal = {
   at: Point;
   block: string;
   next?: string;
+  route?: string;
+  nextSignal?: string;
   turnout?: string;
   position?: Turnout["position"];
 };
-export function aspect(
-  s: Signal,
-  positions: ReadonlyMap<string, string>,
-  readings: ReadonlyMap<string, string>,
-) {
-  if (s.turnout && (!s.position || positions.get(s.turnout) !== s.position))
-    return "Stop";
-  if (readings.get(s.block) !== "clear") return "Stop";
-  if (s.next && readings.get(s.next) !== "clear") return "Approach";
-  return "Clear";
+export type SignalReading = {
+  aspect: "Stop" | "Approach" | "Clear";
+  reason: string;
+};
+
+export function signalRoutes(d: Drawing, block: string) {
+  return (d.routes ?? []).filter((r) =>
+    r.entries.some((port) => d.segments[Math.floor(port / 2)]?.block === block),
+  );
 }
 
 // Join the directed segments as a single SVG subpath for distance-based motion.

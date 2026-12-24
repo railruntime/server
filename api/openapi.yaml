@@ -2351,8 +2351,17 @@ components:
               saved: {type: string, description: First input retained for replay testing}
     DetectionResponse:
       type: object
-      required: [revision, version, blocks, positions, feedback, routes, interlocking, lockedTurnouts, trains, hubs]
+      required: [revision, version, blocks, positions, feedback, routes, interlocking, lockedTurnouts, trains, hubs, signals]
       properties:
+        signals:
+          type: object
+          description: Advisory indications by signal name from this detection snapshot. No movement authority.
+          additionalProperties:
+            type: object
+            required: [aspect, reason]
+            properties:
+              aspect: {type: string, enum: [Stop, Approach, Clear]}
+              reason: {type: string}
         pairingCode: {type: string, description: One-use bearer valid for two minutes returned only by the administrative pair action}
         hubs:
           type: array
@@ -2496,6 +2505,8 @@ components:
                   at: {$ref: '#/components/schemas/PlanPoint'}
                   block: {type: string, description: Protected block name}
                   next: {type: string, description: Distinct following block enabling Approach}
+                  nextSignal: {type: string, description: Optional signal protecting the following block. Its Stop yields Approach here if local conditions permit.}
+                  route: {type: string, description: Optional route through the protected block. Requires a confirmed lock without an interlocking or release fault.}
                   turnout: {type: string}
                   position: {type: string, enum: [normal, reverse]}
             turnouts:

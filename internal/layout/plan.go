@@ -48,7 +48,11 @@ func (d Drawing) validate() error {
 	}
 	graph, err := d.topology()
 	if err == nil {
-		_, err = d.routeSettings(graph)
+		var settings map[string]map[string]string
+		settings, err = d.routeSettings(graph)
+		if err == nil {
+			err = d.validateSignalRoutes(settings)
+		}
 	}
 	return err
 }

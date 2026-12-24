@@ -9,6 +9,7 @@ import {
   geometry,
   junctions,
   type Plan,
+  type SignalReading,
   type NamedRoute,
 } from "./geometry";
 
@@ -52,7 +53,7 @@ export function PlanScene({
   selected?: number;
   blockLayer?: Layer;
   signalMode?: boolean;
-  signalReadings: ReadonlyMap<string, string>;
+  signalReadings: ReadonlyMap<string, SignalReading>;
   selection?: number[];
   focus?: number;
   trace?: number[];
@@ -374,7 +375,6 @@ export function PlanScene({
         );
       })}
       <SignalLayer
-        positions={positions}
         drawing={d}
         readings={signalReadings}
         unit={unit}

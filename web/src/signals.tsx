@@ -1,22 +1,29 @@
-import { aspect, type Signal, type Drawing } from "./geometry";
+import {
+  signalRoutes,
+  type SignalReading,
+  type Signal,
+  type Drawing,
+} from "./geometry";
 import { Button } from "./ui";
 
+const unavailable: SignalReading = {
+  aspect: "Stop",
+  reason: "No live reading.",
+};
 const lamps = { Stop: "#ff5342", Approach: "#ffc442", Clear: "#43df9b" };
 export function SignalLayer({
-  positions,
   drawing: d,
   readings,
   unit,
   interactive,
 }: {
-  positions: ReadonlyMap<string, string>;
   drawing: Drawing;
-  readings: ReadonlyMap<string, string>;
+  readings: ReadonlyMap<string, SignalReading>;
   unit: number;
   interactive: boolean;
 }) {
   return (d.signals ?? []).map((s, i) => {
-    const state = aspect(s, positions, readings);
+    const { aspect: state, reason } = readings.get(s.name) ?? unavailable;
     const lenses = s.next
       ? (["Stop", "Approach", "Clear"] as const)
       : (["Stop", "Clear"] as const);
@@ -28,10 +35,11 @@ export function SignalLayer({
         data-signal={i}
         data-aspect={state}
         role="img"
-        aria-label={label + " (simulated)"}
+        aria-label={label + " (simulated) · " + reason}
         pointerEvents={interactive ? "all" : "none"}
         transform={`translate(${s.at.x} ${s.at.y}) scale(${unit})`}
       >
+        <title>{reason}</title>
         <rect
           x="-10"
           y={s.next ? -21 : -15}
@@ -85,8 +93,17 @@ export function SignalPanel({
     ...new Set(d.segments.flatMap((seg) => (seg.block ? [seg.block] : []))),
   ];
   const switches = d.turnouts ?? [];
+  const routes = s ? signalRoutes(d, s.block) : [];
+  const ahead = items.filter((v) => v.block === s?.next && v !== s);
   function patch(fields: Partial<Signal>) {
-    update(items.map((v, i) => (i === index ? { ...v, ...fields } : v)));
+    update(
+      items.map((v, i) => {
+        if (i === index) return { ...v, ...fields };
+        if (fields.name !== undefined && v.nextSignal === s.name)
+          return { ...v, nextSignal: fields.name };
+        return v;
+      }),
+    );
   }
   return (
     <>
@@ -127,6 +144,13 @@ export function SignalPanel({
               onChange={(e) =>
                 patch({
                   block: e.target.value,
+                  route: signalRoutes(d, e.target.value).some(
+                    (r) => r.name === s.route,
+                  )
+                    ? s.route
+                    : undefined,
+                  nextSignal:
+                    s.next === e.target.value ? undefined : s.nextSignal,
                   next: s.next === e.target.value ? undefined : s.next,
                 })
               }
@@ -145,7 +169,12 @@ export function SignalPanel({
             Following block
             <select
               value={s.next ?? ""}
-              onChange={(e) => patch({ next: e.target.value || undefined })}
+              onChange={(e) =>
+                patch({
+                  next: e.target.value || undefined,
+                  nextSignal: undefined,
+                })
+              }
             >
               <option value="">None · two aspects</option>
               {s.next && !blocks.includes(s.next) && (
@@ -158,6 +187,45 @@ export function SignalPanel({
                 .map((b) => (
                   <option key={b}>{b}</option>
                 ))}
+            </select>
+          </label>
+          {s.next && (
+            <label>
+              Following signal
+              <select
+                value={s.nextSignal ?? ""}
+                onChange={(e) =>
+                  patch({ nextSignal: e.target.value || undefined })
+                }
+              >
+                <option value="">Use block reading only</option>
+                {s.nextSignal &&
+                  !ahead.some((v) => v.name === s.nextSignal) && (
+                    <option disabled value={s.nextSignal}>
+                      Missing · {s.nextSignal}
+                    </option>
+                  )}
+                {ahead.map((v) => (
+                  <option key={v.name}>{v.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            Required route
+            <select
+              value={s.route ?? ""}
+              onChange={(e) => patch({ route: e.target.value || undefined })}
+            >
+              <option value="">None · automatic block</option>
+              {s.route && !routes.some((r) => r.name === s.route) && (
+                <option disabled value={s.route}>
+                  Missing · {s.route}
+                </option>
+              )}
+              {routes.map((r) => (
+                <option key={r.name}>{r.name}</option>
+              ))}
             </select>
           </label>
           <label>
@@ -211,9 +279,56 @@ export function SignalPanel({
       )}
       <p>
         Simulation only. Unsaved plans show Stop. Save and set readings in
-        Blocks. A following block adds Approach when only the protected block is
-        confirmed clear.
+        Blocks. A required route holds Stop until locked and aligned. A
+        following block adds Approach when it is occupied or unknown, or its
+        selected signal shows Stop.
       </p>
     </>
+  );
+}
+
+export function SignalList({
+  signals,
+  readings,
+}: {
+  signals: Signal[];
+  readings: ReadonlyMap<string, SignalReading>;
+}) {
+  const rows = signals.map((s) => ({
+    signal: s,
+    ...(readings.get(s.name) ?? unavailable),
+  }));
+  return (
+    <details className="border-t border-[#d4ddda] bg-white text-sm">
+      <summary className="cursor-pointer px-4 py-3 font-semibold">
+        Signals
+        <span className="ml-3 font-normal text-slate-600">
+          {Object.keys(lamps)
+            .map((a) => rows.filter((r) => r.aspect === a).length + " " + a)
+            .join(" · ")}
+        </span>
+      </summary>
+      <ul className="max-h-64 divide-y divide-[#d4ddda] overflow-auto">
+        {rows.map(({ signal: s, aspect, reason }) => (
+          <li
+            key={s.name}
+            className="grid grid-cols-[7rem_1fr] items-baseline gap-x-2 px-4 py-2"
+          >
+            <strong className="flex items-center gap-2">
+              <span
+                aria-hidden
+                className="size-3 rounded-full border border-black/30"
+                style={{ backgroundColor: lamps[aspect] }}
+              />
+              {aspect}
+            </strong>
+            <span>
+              {s.name} · {s.route ?? s.block}
+            </span>
+            <span className="col-start-2 text-slate-600">{reason}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   assignSection,
   type Drawing,
+  type SignalReading,
   type Segment,
   type Turnout,
 } from "./geometry";
@@ -65,6 +66,7 @@ export type Hub = {
   }[];
 };
 type Detection = {
+  signals: Record<string,SignalReading>;
   pairingCode?: string;
   hubs: Hub[];
   feedback: Record<
@@ -200,6 +202,7 @@ export function useDetection(revision?: number | "current") {
   const readings = new Map(blocks.map((b) => [b.name, b.state]));
   return {
     blocks,
+    signals: new Map(Object.entries(snapshot?.signals ?? {})),
     hubs: snapshot?.hubs,
     hubAction: (fields: Record<string, string | number | HubTarget>) =>
       write("layout/hub", fields),

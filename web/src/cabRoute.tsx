@@ -183,7 +183,7 @@ function CabRoute({
             layout={layout}
             trains={monitor.trains}
             livePositions={monitor.positions ?? null}
-            signalReadings={monitor.readings}
+            signalReadings={monitor.signals}
             blockLayer={{ readings: monitor.readings }}
             route={route}
             aligned={

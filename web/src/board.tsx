@@ -7,6 +7,7 @@ import {
   useDetection,
   type TurnoutSimulation,
 } from "./blocks";
+import { SignalList } from "./signals";
 import { PlanScene } from "./planScene";
 import { useNetworkRequest } from "./network";
 import { routeSequence, type Plan } from "./geometry";
@@ -555,7 +556,7 @@ export function BoardMap({
                   activeTurnout={dispatch ? name : undefined}
                   route={route}
                   aligned={aligned}
-                  signalReadings={monitor.readings}
+                  signalReadings={monitor.signals}
                   plan={plan}
                   blockLayer={
                     active === " "
@@ -573,6 +574,7 @@ export function BoardMap({
             ))}
         </div>
       </div>
+      {dispatch && !!d?.signals?.length && <SignalList signals={d.signals} readings={monitor.signals} />}
       {dispatch && selectedBlock && (
         <section className="blockCard deskSensors" key={active}>
           <strong>{active} sensors</strong>
