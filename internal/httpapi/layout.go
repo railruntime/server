@@ -110,7 +110,11 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, server *Server) {
 		if !decode(w, r, &p) {
 			return
 		}
-		v, err := s.SavePlan(r.Context(), p, detectors)
+		v, err := s.SavePlan(r.Context(), &p, detectors)
+		if err == nil && r.URL.Query().Get("includeDrawing") == "true" {
+			result(w, 200, map[string]any{"revision": v, "drawing": p.Drawing}, nil)
+			return
+		}
 		result(w, 200, v, err)
 	})
 	m.HandleFunc("GET /api/layout", func(w http.ResponseWriter, r *http.Request) {

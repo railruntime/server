@@ -103,7 +103,7 @@ function Assignment({
     report("");
     update([
       ...others,
-      { name: name.trim(), common, through, branch, position },
+      { id: current?.id, name: name.trim(), common, through, branch, position },
     ]);
   }
   return (

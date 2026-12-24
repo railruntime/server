@@ -22,8 +22,8 @@ export function Hubs() {
       <section>
         <h2>Virtual hubs</h2>
         <p className="meta">
-          For the selected layout. Saving the plan or restarting the server
-          clears these simulations.
+          Wiring is saved for this layout. After a plan save or server restart,
+          check the assignments and reconnect each hub.
         </p>
         <form
           className="flex flex-wrap gap-2 my-4"
@@ -63,7 +63,8 @@ export function Hubs() {
           >
             <strong className="truncate">{h.name}</strong>
             <span>
-              {h.status} · {h.channels.length}/32
+              {h.status} · {h.channels.length}/32{" "}
+              {h.channels.some((c) => c.review) ? " · Review" : ""}
             </span>
           </button>
         ))}
@@ -115,8 +116,16 @@ function HubPanel({
     <section className="min-w-0">
       <h2 className="break-words">{hub.name}</h2>
       <p role="status">
-        <strong>{hub.status}</strong> · Session {hub.session} · {hub.heartbeats}{" "}
-        heartbeats · Last {Math.floor(hub.ageMs / 1000)} s ago
+        <strong>{hub.status}</strong>
+        {hub.status === "restored" ? (
+          " · Awaiting reconnection"
+        ) : (
+          <>
+            {" "}
+            · Session {hub.session} · {hub.heartbeats} heartbeats · Last{" "}
+            {Math.floor(hub.ageMs / 1000)} s ago
+          </>
+        )}
       </p>
       <fieldset disabled={monitor.busy}>
         <div className="flex flex-wrap gap-2 my-3">
@@ -160,9 +169,18 @@ function HubPanel({
                 <strong>
                   CH {c.number} · {label(t)}
                 </strong>
-                <div>
-                  {state} · Sequence {c.sequence}
-                </div>
+                {c.review ? (
+                  <p role="status" className="text-amber-800">
+                    {c.review === "removed"
+                      ? "Target removed. Unassign to reuse this channel."
+                      : "Coverage or turnout legs changed. Verify, unassign and assign again."}
+                  </p>
+                ) : (
+                  <div>
+                    {state} · Sequence {c.sequence}
+                  </div>
+                )}
+                <small className="font-mono">ID {c.targetId}</small>
                 {c.rejected > 0 && (
                   <small role="status">
                     {c.rejected} rejected · {c.reason}

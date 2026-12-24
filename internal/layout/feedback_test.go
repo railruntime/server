@@ -13,7 +13,7 @@ func TestTurnoutFeedback(t *testing.T) {
 			{A: joint, B: Point{20, 0}, Block: "Line", Section: "B"},
 			{A: joint, B: Point{18, 4}, Block: "Line", Section: "C"},
 		},
-		Turnouts: []Turnout{{"SW", 1, 2, 4, "normal"}},
+		Turnouts: []Turnout{{Name: "SW", Common: 1, Through: 2, Branch: 4, Position: "normal"}},
 		Routes:   []Route{{Name: "Main", Entries: []int{0, 2}}, {Name: "Spur", Entries: []int{0, 4}, ReleaseMode: "sequence"}},
 	}
 	for _, scenario := range []string{"delay", "stuck", "offline", "early occupancy", "redraw", "invalid"} {

@@ -67,7 +67,7 @@ func TestSensorFaultsAndInterlocking(t *testing.T) {
 		{A: Point{}, B: joint, Block: "Line", Section: "A"},
 		{A: joint, B: Point{20, 0}, Block: "Line", Section: "B"},
 		{A: joint, B: Point{12, 5}}},
-		Turnouts: []Turnout{{"SW", 1, 2, 4, "normal"}},
+		Turnouts: []Turnout{{Name: "SW", Common: 1, Through: 2, Branch: 4, Position: "normal"}},
 		Routes:   []Route{{Name: "Main", Entries: []int{0, 2}, ReleaseMode: "sequence"}}}
 	for _, scenario := range []string{"expiry", "missed", "stuck", "delayed exit", "remove"} {
 		t.Run(scenario, func(t *testing.T) {

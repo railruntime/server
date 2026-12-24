@@ -6,9 +6,17 @@ The [desktop bench](bench.md) supports observation and opt-in host-only commands
 
 The browser uses the local HTTP API and WebSockets. Server memory holds simulator leases, active trains, route locks and readings. PostgreSQL holds equipment and location UUIDs, consist membership, the drawing and its revision. A pin refers to a location. A port identifies an endpoint within one drawing revision. Redrawing or splitting track can change port numbers.
 
-The [virtual hub rehearsal](operations.md#virtual-layout-hubs) runs inside the server. A layout revision scopes ephemeral hub IDs, numbered channels and bindings. Simulated device sessions restart on manual reconnection. A real-time ticker drives heartbeats and invalidates pending work before processing delayed deliveries. Position readback and block readings remain separate. Routes interrupted by loss of a bound channel require manual release and a new lock.
+The [virtual hub rehearsal](operations.md#virtual-layout-hubs) runs inside the server. PostgreSQL stores hub IDs, numbered channels and bindings on each layout. Simulated device sessions restart on manual reconnection. A real-time ticker drives heartbeats and invalidates pending work before processing delayed deliveries. Position readback and block readings remain separate. Routes interrupted by loss of a bound channel require manual release and a new lock.
 
 This exercise borrows the session and ordering checks from the protocol repository’s TURNOUT.md rehearsal. It generates its own observations and saves the first report per binding for rejection tests. It does not implement an external transport, peer authentication, durable enrollment, a separate command acknowledgement or the bench snapshot exchange. The timing values are simulation choices.
+
+## Saved virtual wiring
+
+The server assigns opaque IDs to drawing segments, turnouts and detection sections. A section shares one ID across its segments. Existing plans without IDs receive layout-local identifiers based on the original revision and order, which the next save writes into the drawing. Subsequent saves preserve recognized IDs and mint new ones for additions. Clients should preserve returned IDs when editing the same equipment and omit them on replacement.
+
+Each binding records the target ID plus the ordered segment ends for a turnout or the sorted set of segment IDs for a detector. Name and coordinate edits leave this comparison intact. Plan saves reconcile the wiring in the same database update, guarded by the drawing and wiring revisions. Changed membership or leg roles disable the binding until an administrator unassigns and reassigns it. Missing equipment leaves an unassigned target reference for review. Matching labels cannot reconnect it.
+
+Only configuration changes write the hub map. A server restart or plan revision restores hubs disconnected. Live samples, commands, sessions, simulated faults and locks stay in memory. Restored channels require explicit reconnection and new feedback. This is a local simulation identity model. It makes no assertion about the identity or physical wiring of a real board.
 
 ## Proposed identities and ownership
 

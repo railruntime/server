@@ -262,7 +262,18 @@ Administrators can use **Devices → Layout hubs** to group turnout outputs and 
 4. **Reconnect** opens a new session with the existing assignments. The simulated points are sampled again without repeating a command. Supply fresh section readings in Dispatcher. An existing simulated train can continue moving during an outage. Check the whole route, wait for the train to exit or remove it, then release and lock again before starting another train.
 5. Release affected routes before changing assignments. Unassigning returns a target to independent simulation. Remove an empty hub with **Remove hub**.
 
-A virtual hub restart preserves the channel map for manual reconnection. Saving a new plan revision or restarting the server clears virtual hubs, channel assignments and simulation state. This rehearsal uses no physical outputs or external hub process.
+### Saved wiring and recovery
+
+PostgreSQL stores the hub names, hub IDs, channel numbers and target identities per layout. After a plan save, server restart or database restore, open **Devices → Layout hubs** and inspect the saved wiring. **Restored** means disconnected. Choose **Reconnect** to start a fresh simulation session. Review the reported points and supply new detector readings in Dispatcher. Previous commands, motion, routes, test faults, telemetry and replay samples are discarded.
+
+| Edit | Effect on wiring |
+| --- | --- |
+| Rename a saved turnout, move track endpoints or reorder segments | The channel follows the same equipment. |
+| Rename a whole detector section | Select all of its segments together in **Blocks**, enter the new name and choose **Assign**. The channel follows the section. |
+| Change turnout leg roles, split a detector segment or change section membership | The affected channel requires review and remains unavailable after reconnecting. Verify the layout, choose **Unassign**, then assign the intended target again. |
+| Delete and replace a turnout or section, even under the same name | The old channel displays **Target removed**. Unassign it before reusing the channel. The new equipment starts as an independent simulation. |
+
+When using the editor, apply a rename directly to the existing turnout. Removing it and adding it again creates a replacement. The ID shown under each channel distinguishes targets with similar names. This rehearsal uses no physical outputs or external hub process.
 
 ### Occupancy sensor rehearsal
 

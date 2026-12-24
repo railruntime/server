@@ -1,7 +1,12 @@
 import { latestDetection } from "./detectionModel";
 import type { TrainState } from "./testTrain";
 import { useEffect, useRef, useState } from "react";
-import type { Drawing, Segment, Turnout } from "./geometry";
+import {
+  assignSection,
+  type Drawing,
+  type Segment,
+  type Turnout,
+} from "./geometry";
 import { useChanges } from "./live";
 import { useNetworkRequest } from "./network";
 import { Button } from "./ui";
@@ -36,13 +41,16 @@ export type HubTarget =
 export type Hub = {
   id: string;
   name: string;
-  status: "online" | "offline" | "silent" | "timeout" | "restarted";
+  status:
+    "online" | "offline" | "silent" | "timeout" | "restarted" | "restored";
   session: number;
   heartbeats: number;
   ageMs: number;
   channels: {
     number: number;
     target: HubTarget;
+    targetId: string;
+    review?: "changed" | "removed";
     sequence: number;
     rejected: number;
     reason?: string;
@@ -185,17 +193,26 @@ export function useDetection(revision?: number | "current") {
       write("layout/hub", fields),
     binding: (target: HubTarget) => {
       for (const hub of snapshot?.hubs ?? []) {
-        const channel = hub.channels.find(({ target: t }) =>
-          "turnout" in t
-            ? "turnout" in target && t.turnout === target.turnout
-            : "block" in target &&
-              t.block === target.block &&
-              t.section === target.section,
+        const channel = hub.channels.find(
+          ({ target: t, review }) =>
+            review !== "removed" &&
+            ("turnout" in t
+              ? "turnout" in target && t.turnout === target.turnout
+              : "block" in target &&
+                t.block === target.block &&
+                t.section === target.section),
         );
         if (channel)
           return {
-            label: hub.name + " · CH " + channel.number + " · " + hub.status,
-            offline: hub.status !== "online" && hub.status !== "silent",
+            label:
+              hub.name +
+              " · CH " +
+              channel.number +
+              " · " +
+              (channel.review ? "Review wiring" : hub.status),
+            offline:
+              !!channel.review ||
+              (hub.status !== "online" && hub.status !== "silent"),
           };
       }
     },
@@ -314,13 +331,7 @@ export function BlockPanel({
       report("Match the capitalization of the saved names.");
       return;
     }
-    change(
-      segments.map((s, i) =>
-        selected.has(i)
-          ? { ...s, block: block || undefined, section: area || undefined }
-          : s,
-      ),
-    );
+    change(assignSection(segments, selected, block, area));
     select([]);
     report("");
   }

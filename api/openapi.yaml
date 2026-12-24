@@ -1243,6 +1243,11 @@ paths:
         default: {$ref: '#/components/responses/Error'}
     put:
       summary: Replace the complete drawing and image at the given revision
+      description: Preserve IDs from the saved drawing on edits. Omit them on new or replacement equipment. Saved hubs require reconnection after a plan revision.
+      parameters:
+        - in: query
+          name: includeDrawing
+          schema: {type: boolean, default: false}
       requestBody:
         required: true
         content:
@@ -1250,10 +1255,17 @@ paths:
             schema: {$ref: '#/components/schemas/PhysicalPlan'}
       responses:
         '200':
-          description: New plan revision
+          description: New plan revision or the revision and normalized drawing with IDs when includeDrawing is true
           content:
             application/json:
-              schema: {type: integer, format: int64}
+              schema:
+                oneOf:
+                  - {type: integer, format: int64}
+                  - type: object
+                    required: [revision, drawing]
+                    properties:
+                      revision: {type: integer, format: int64}
+                      drawing: {$ref: '#/components/schemas/PhysicalPlan/properties/drawing'}
         '409': {description: Stale plan revision, invalid location reference or active route lock}
         default: {$ref: '#/components/responses/Error'}
   /api/sites:
@@ -2268,7 +2280,7 @@ components:
       properties:
         id: {type: string}
         name: {type: string}
-        status: {type: string, enum: [online, silent, timeout, offline, restarted]}
+        status: {type: string, enum: [online, silent, timeout, offline, restarted, restored]}
         session: {type: integer}
         heartbeats: {type: integer}
         ageMs: {type: integer, format: int64}
@@ -2276,10 +2288,12 @@ components:
           type: array
           items:
             type: object
-            required: [number, target, sequence, rejected]
+            required: [number, target, targetId, sequence, rejected]
             properties:
               number: {type: integer, minimum: 1, maximum: 32}
               target: {$ref: '#/components/schemas/HubTarget'}
+              targetId: {type: string, description: Saved equipment ID within the layout}
+              review: {type: string, enum: [changed, removed], description: Binding disabled until explicitly reassigned}
               sequence: {type: integer}
               rejected: {type: integer}
               reason: {type: string, description: Last report rejection}
@@ -2438,6 +2452,7 @@ components:
                 type: object
                 required: [name, common, through, branch, position]
                 properties:
+                  id: {type: string, description: Server-assigned turnout identity}
                   name: {type: string, maxLength: 48}
                   common: {type: integer, minimum: 0}
                   through: {type: integer, minimum: 0}
@@ -2450,6 +2465,8 @@ components:
                 type: object
                 required: [kind, a, b]
                 properties:
+                  id: {type: string, description: Server-assigned segment identity}
+                  sectionId: {type: string, description: Shared identity of this detection section}
                   block: {type: string, maxLength: 48}
                   checkpoints:
                     type: object

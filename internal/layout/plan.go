@@ -13,6 +13,8 @@ type Point struct {
 	Y float64 `json:"y"`
 }
 type Segment struct {
+	ID          string             `json:"id,omitempty"`
+	SectionID   string             `json:"sectionId,omitempty"`
 	Checkpoints map[string]float64 `json:"checkpoints,omitempty"`
 	Block       string             `json:"block,omitempty"`
 	Section     string             `json:"section,omitempty"`
@@ -105,13 +107,14 @@ func (s Store) ReadPlan(ctx context.Context) (Plan, error) {
 	}
 	if drawing != nil {
 		p.Drawing = *drawing
+		p.Drawing.legacyIDs(p.Revision)
 	} else {
 		p.Drawing = Drawing{Width: 96, Height: 48, Grid: 1, Scale: 100, Opacity: 50, Segments: []Segment{}, Pins: map[string]Point{}}
 	}
 	return p, err
 }
 
-func (s Store) SavePlan(ctx context.Context, p Plan, sim *Detectors) (int64, error) {
+func (s Store) SavePlan(ctx context.Context, p *Plan, sim *Detectors) (int64, error) {
 	if err := p.Drawing.validate(); err != nil {
 		return 0, err
 	}
@@ -135,13 +138,31 @@ func (s Store) SavePlan(ctx context.Context, p Plan, sim *Detectors) (int64, err
 	if len(sim.locked) > 0 {
 		return 0, Conflict("Release locked routes in Dispatcher before saving the plan.")
 	}
+	var previous *Drawing
+	var config wiring
+	var hubVersion int64
+	err := s.DB.QueryRow(ctx, "SELECT physical_plan,hub_config,hub_revision FROM track_layout WHERE id=$1 AND plan_revision=$2", s.LayoutID, p.Revision).Scan(&previous, &config, &hubVersion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, Conflict("Plan changed. Reload before saving.")
+	}
+	if err != nil {
+		return 0, err
+	}
+	if previous == nil {
+		previous = &Drawing{}
+	}
+	previous.legacyIDs(p.Revision)
+	if err := p.Drawing.assignIDs(*previous); err != nil {
+		return 0, err
+	}
+	config.reconcile(p.Drawing)
 	var revision int64
-	err := activity.Row(ctx, s.DB, `UPDATE track_layout SET physical_plan=$1,plan_background=$2,plan_revision=plan_revision+1
- WHERE id=$5 AND EXISTS(SELECT FROM railroad) AND plan_revision=$3
+	err = activity.Row(ctx, s.DB, `UPDATE track_layout SET hub_config=$7,physical_plan=$1,plan_background=$2,plan_revision=plan_revision+1
+ WHERE id=$5 AND EXISTS(SELECT FROM railroad) AND plan_revision=$3 AND hub_revision=$8
  AND (SELECT count(*) FROM location WHERE layout_id=$5 AND id::text=ANY($4::text[]))=cardinality($4::text[])
  AND (SELECT count(*) FROM rfid_checkpoint c JOIN location l ON l.id=c.location_id
       WHERE l.layout_id=$5 AND c.id=ANY($6::text[]))=cardinality($6::text[])
- RETURNING plan_revision`, p.Drawing, p.Image, p.Revision, ids, s.LayoutID, checkpoints).Scan(&revision)
+ RETURNING plan_revision`, p.Drawing, p.Image, p.Revision, ids, s.LayoutID, checkpoints, config, hubVersion).Scan(&revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, Conflict("Plan, pinned locations or RFID checkpoints changed. Reload the plan and review before saving.")
 	}

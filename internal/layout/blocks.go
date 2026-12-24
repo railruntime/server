@@ -82,10 +82,11 @@ type Detection struct {
 // Detectors holds simulated indications only. A restart or a new plan
 // invalidates every reading, including previously clear sections.
 type Detectors struct {
-	hubs        map[string]*virtualHub
-	bindings    map[HubTarget]*hubChannel
-	interrupted map[string]string
-	sensors     map[sectionKey]*sensor
+	wiringVersion int64
+	hubs          map[string]*virtualHub
+	bindings      map[HubTarget]*hubChannel
+	interrupted   map[string]string
+	sensors       map[sectionKey]*sensor
 
 	sampleOrder       uint64
 	notifySensors     bool
@@ -105,7 +106,8 @@ type Detectors struct {
 func (s Store) Detect(ctx context.Context, sim *Detectors, input *DetectorInput, move *TurnoutInput) (Detection, error) {
 	var revision int64
 	var d *Drawing
-	err := s.DB.QueryRow(ctx, "SELECT plan_revision,physical_plan FROM track_layout WHERE id=$1 AND EXISTS(SELECT FROM railroad)", s.LayoutID).Scan(&revision, &d)
+	var storage hubStorage
+	err := s.DB.QueryRow(ctx, "SELECT plan_revision,physical_plan,hub_config,hub_revision FROM track_layout WHERE id=$1 AND EXISTS(SELECT FROM railroad)", s.LayoutID).Scan(&revision, &d, &storage.config, &storage.version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Detection{}, Missing
 	}
@@ -115,10 +117,16 @@ func (s Store) Detect(ctx context.Context, sim *Detectors, input *DetectorInput,
 	if d == nil {
 		d = &Drawing{}
 	}
-	return sim.evaluate(revision, *d, input, move)
+	d.legacyIDs(revision)
+	storage.write = func(w wiring) error { return s.saveWiring(ctx, revision, storage.version, w) }
+	return sim.evaluateStored(revision, *d, input, move, &storage)
 }
 
 func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInput, move *TurnoutInput) (Detection, error) {
+	return sim.evaluateStored(revision, drawing, in, move, nil)
+}
+
+func (sim *Detectors) evaluateStored(revision int64, drawing Drawing, in *DetectorInput, move *TurnoutInput, storage *hubStorage) (Detection, error) {
 	segments := drawing.Segments
 	routes := map[string]map[string]string{}
 	if len(drawing.Routes) > 0 {
@@ -158,6 +166,12 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 			sim.positions[t.Name] = t.Position
 			sim.feedback[t.Name] = TurnoutFeedback{TurnoutSimulation: TurnoutSimulation{Fault: "none"}, last: t.Position}
 		}
+		if storage != nil {
+			sim.wiringVersion = storage.version
+			sim.restore(storage.config)
+		}
+	} else if storage != nil && storage.version != sim.wiringVersion {
+		return Detection{}, stale
 	}
 	now := time.Now()
 	// A request can arrive between timer ticks. Never authorize against
@@ -177,7 +191,7 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		}
 		guards, switches := sim.interlocking(drawing, routes, sim.blockReadings(segments))
 		if move.Hub != nil {
-			if err := sim.manageHub(*move.Hub, now); err != nil {
+			if err := sim.manageHub(*move.Hub, now, storage); err != nil {
 				return Detection{}, err
 			}
 		} else if move.Train != nil {

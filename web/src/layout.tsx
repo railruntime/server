@@ -285,7 +285,13 @@ function Editor({
         drawing: { ...d, pins },
         revision: saved.revision,
       };
-      next.revision = await request<number>("layout/plan", next, "PUT");
+      const result = await request<Pick<Plan, "revision" | "drawing">>(
+        "layout/plan?includeDrawing=true",
+        next,
+        "PUT",
+      );
+      next.revision = result.revision;
+      next.drawing = result.drawing;
       store(next);
       set(next);
     } catch (e) {
@@ -848,7 +854,18 @@ function Editor({
               drawing={d}
               focus={focus}
               select={focusJoint}
-              update={(turnouts) => patch({ turnouts })}
+              update={(turnouts) => {
+                const renamed = new Map(
+                  turnouts.filter((t) => t.id).map((t) => [t.id, t.name]),
+                );
+                const signals = d.signals?.map((signal) => {
+                  const t = d.turnouts?.find((t) => t.name === signal.turnout);
+                  return t?.id && renamed.has(t.id)
+                    ? { ...signal, turnout: renamed.get(t.id) }
+                    : signal;
+                });
+                patch({ turnouts, signals });
+              }}
             />
           )}
           {tab === "Plan" && (

@@ -1,5 +1,7 @@
 export type Point = { x: number; y: number };
 export type Segment = {
+  id?: string;
+  sectionId?: string;
   checkpoints?: Record<string, number>;
   block?: string;
   section?: string;
@@ -152,6 +154,7 @@ export function setRadius(
 }
 
 export type Turnout = {
+  id?: string;
   name: string;
   common: number;
   through: number;
@@ -298,6 +301,7 @@ export function splitSegment(d: Drawing, index: number, t: number) {
   const segments = [...d.segments];
   const left: Segment = { ...segments[index], b: mid, control: first };
   const right: Segment = { ...segments[index], a: mid, control: second };
+  delete right.id;
   if (left.checkpoints) {
     const entries = Object.entries(left.checkpoints);
     left.checkpoints = Object.fromEntries(
@@ -355,4 +359,39 @@ export function routePath(route: NamedRoute, segments: Segment[]) {
       return i ? path.slice(path.search(/[LAQ]/)) : path;
     })
     .join(" ");
+}
+
+// A rename keeps a detector only when the entire section moves together.
+// Adding to another section uses that destination detector instead.
+export function assignSection(
+  segments: Segment[],
+  selected: Set<number>,
+  block: string,
+  section: string,
+) {
+  const first = segments[Array.from(selected)[0]];
+  const source = first?.sectionId;
+  const existing = segments.find(
+    (s) => s.block === block && s.section === section,
+  );
+  const whole =
+    source &&
+    segments.every((s, i) => selected.has(i) === (s.sectionId === source));
+  const sectionId = section
+    ? existing
+      ? existing.sectionId
+      : whole
+        ? source
+        : undefined
+    : undefined;
+  return segments.map((s, i) =>
+    selected.has(i)
+      ? {
+          ...s,
+          block: block || undefined,
+          section: section || undefined,
+          sectionId,
+        }
+      : s,
+  );
 }

@@ -32,7 +32,7 @@ func TestHubRecovery(t *testing.T) {
 		{B: joint, Block: "Line", Section: "A"},
 		{A: joint, B: Point{20, 0}, Block: "Line", Section: "B"},
 		{A: joint, B: Point{12, 5}}},
-		Turnouts: []Turnout{{"SW", 1, 2, 4, "reverse"}},
+		Turnouts: []Turnout{{Name: "SW", Common: 1, Through: 2, Branch: 4, Position: "reverse"}},
 		Routes:   []Route{{Name: "Main", Entries: []int{0, 2}}}}
 	var sim Detectors
 	var snap Detection

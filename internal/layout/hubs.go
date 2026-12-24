@@ -39,6 +39,8 @@ type HubView struct {
 }
 
 type ChannelView struct {
+	TargetID string    `json:"targetId"`
+	Review   string    `json:"review,omitempty"`
 	Number   int       `json:"number"`
 	Target   HubTarget `json:"target"`
 	Sequence uint64    `json:"sequence"`
@@ -63,6 +65,7 @@ type hubFrame struct {
 }
 
 type hubChannel struct {
+	members []string
 	ChannelView
 	hub   *virtualHub
 	saved hubFrame
@@ -72,7 +75,9 @@ func (sim *Detectors) hubViews(now time.Time) []HubView {
 	out := make([]HubView, 0, len(sim.hubs))
 	for _, h := range sim.hubs {
 		v := h.HubView
-		v.AgeMS = max(0, now.Sub(h.lastBeat).Milliseconds())
+		if !h.lastBeat.IsZero() {
+			v.AgeMS = max(0, now.Sub(h.lastBeat).Milliseconds())
+		}
 		v.Channels = []ChannelView{}
 		for _, c := range h.channels {
 			v.Channels = append(v.Channels, c.ChannelView)
@@ -88,7 +93,7 @@ func (sim *Detectors) hubViews(now time.Time) []HubView {
 // A saved frame stays available across reconnects to exercise rejection.
 func (c *hubChannel) accept(f hubFrame, now time.Time) bool {
 	switch {
-	case !c.hub.connected():
+	case !c.hub.connected() || c.Review != "":
 		c.Reason = "Offline"
 	case f.session != c.hub.Session:
 		c.Reason = "Previous session"
@@ -110,7 +115,7 @@ func (c *hubChannel) accept(f hubFrame, now time.Time) bool {
 
 func (sim *Detectors) unavailable(target HubTarget) bool {
 	c := sim.bindings[target]
-	return c != nil && !c.hub.connected()
+	return c != nil && (!c.hub.connected() || c.Review != "")
 }
 
 func (sim *Detectors) report(target HubTarget, state string, now time.Time) bool {
@@ -160,6 +165,9 @@ func (sim *Detectors) resetTarget(target HubTarget, online bool, now time.Time) 
 func (sim *Detectors) loseHub(h *virtualHub, status string, now time.Time) {
 	h.Status = status
 	for _, c := range h.channels {
+		if c.Review != "" {
+			continue
+		}
 		for _, r := range sim.trainPlan.Routes {
 			if !sim.locked[r.Name] || !sim.usesTarget(r, c.Target) {
 				continue
@@ -193,7 +201,17 @@ func (sim *Detectors) updateHubs(now time.Time) bool {
 	return changed
 }
 
-func (sim *Detectors) manageHub(cmd HubCommand, now time.Time) error {
+func (sim *Detectors) manageHub(cmd HubCommand, now time.Time, storage *hubStorage) error {
+	persist := func() error {
+		if storage == nil {
+			return nil
+		}
+		if err := storage.write(sim.wiring()); err != nil {
+			return err
+		}
+		sim.wiringVersion++
+		return nil
+	}
 	if cmd.Action == "create" {
 		name := strings.TrimSpace(cmd.Name)
 		if name == "" || !valid(name, 48) || strings.IndexFunc(name, unicode.IsControl) >= 0 || len(sim.hubs) >= 32 {
@@ -206,6 +224,10 @@ func (sim *Detectors) manageHub(cmd HubCommand, now time.Time) error {
 		}
 		id := rand.Text()
 		sim.hubs[id] = &virtualHub{HubView: HubView{ID: id, Name: name, Status: "online", Session: 1, Heartbeats: 1}, lastBeat: now, channels: map[int]*hubChannel{}}
+		if err := persist(); err != nil {
+			delete(sim.hubs, id)
+			return err
+		}
 		return nil
 	}
 	h := sim.hubs[cmd.ID]
@@ -236,6 +258,9 @@ func (sim *Detectors) manageHub(cmd HubCommand, now time.Time) error {
 		h.Heartbeats = 1
 		h.lastBeat = now
 		for _, c := range h.channels {
+			if c.Review != "" {
+				continue
+			}
 			c.Sequence = 0
 			sim.resetTarget(c.Target, true, now)
 		}
@@ -244,6 +269,10 @@ func (sim *Detectors) manageHub(cmd HubCommand, now time.Time) error {
 			return Conflict("Unassign all channels first.")
 		}
 		delete(sim.hubs, h.ID)
+		if err := persist(); err != nil {
+			sim.hubs[h.ID] = h
+			return err
+		}
 	case "replay":
 		c := h.channels[cmd.Channel]
 		if c == nil || c.Saved == "" {
@@ -262,6 +291,14 @@ func (sim *Detectors) manageHub(cmd HubCommand, now time.Time) error {
 				return Conflict("Channel already unassigned.")
 			}
 			target = c.Target
+			if c.Review == missingEquipment {
+				delete(h.channels, cmd.Channel)
+				if err := persist(); err != nil {
+					h.channels[cmd.Channel] = c
+					return err
+				}
+				return nil
+			}
 		} else {
 			if h.Status != "online" || c != nil || sim.bindings[target] != nil {
 				return Conflict("Choose an online hub, unused channel and unassigned target.")
@@ -292,11 +329,20 @@ func (sim *Detectors) manageHub(cmd HubCommand, now time.Time) error {
 			}
 		}
 		if cmd.Action == "bind" {
-			c = &hubChannel{ChannelView: ChannelView{Number: cmd.Channel, Target: target}, hub: h}
+			ref := sim.trainPlan.equipment()[target]
+			c = &hubChannel{ChannelView: ChannelView{Number: cmd.Channel, Target: target, TargetID: ref.ID}, members: ref.Members, hub: h}
 			h.channels[cmd.Channel] = c
+			if err := persist(); err != nil {
+				delete(h.channels, cmd.Channel)
+				return err
+			}
 			sim.bindings[target] = c
 		} else {
 			delete(h.channels, cmd.Channel)
+			if err := persist(); err != nil {
+				h.channels[cmd.Channel] = c
+				return err
+			}
 			delete(sim.bindings, target)
 		}
 		sim.resetTarget(target, true, now)

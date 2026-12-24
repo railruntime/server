@@ -15,7 +15,7 @@ func parallelPlan() Drawing {
 			Segment{A: j, B: Point{20, y}, Block: name, Section: "East"},
 			Segment{A: j, B: Point{18, y + 5}})
 		p := 6 * i
-		d.Turnouts = append(d.Turnouts, Turnout{name, p + 1, p + 2, p + 4, "normal"})
+		d.Turnouts = append(d.Turnouts, Turnout{Name: name, Common: p + 1, Through: p + 2, Branch: p + 4, Position: "normal"})
 		d.Routes = append(d.Routes, Route{Name: name, Entries: []int{p, p + 2}, ReleaseMode: "overlap"})
 	}
 	return d
