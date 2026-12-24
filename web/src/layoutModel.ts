@@ -9,6 +9,9 @@ export type Network = Site & {
   y: number;
 };
 export type Place = {
+  carLimit: number;
+  loadSpots: string[];
+  unloadSpots: string[];
   layoutId: string;
   id: string;
   name: string;

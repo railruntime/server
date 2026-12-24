@@ -115,4 +115,7 @@ var layoutHubs string
 //go:embed 037_local_freight.sql
 var localFreight string
 
-var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates + drivingTemplates + pairing + sites + economies + transfers + accounting + recipes + calibration + commissioning + locomotiveHistory + journal + rfid + layoutPassages + equipmentSightings + layoutHubs + localFreight
+//go:embed 038_siding.sql
+var siding string
+
+var Roster = Initial + details + photo + layout + consists + industries + economy + freight + settings + trackDisplay + accounts + activity + maintenance + sessions + switching + profiles + performance + drive + plan + bench + templates + drivingTemplates + pairing + sites + economies + transfers + accounting + recipes + calibration + commissioning + locomotiveHistory + journal + rfid + layoutPassages + equipmentSightings + layoutHubs + localFreight + siding

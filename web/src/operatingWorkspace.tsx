@@ -13,7 +13,7 @@ import { Cab, type CabGuard } from "./throttle";
 import { LocalFreight } from "./localFreight";
 import { Manifest } from "./manifest";
 import { manifestFor } from "./dispatchModel";
-import { Instructions, steps, type Board } from "./freight";
+import { Instructions, HandlingAction, type Board } from "./freight";
 import type { Snapshot } from "./economy";
 import { inEconomy } from "./economies";
 import { request } from "./request";
@@ -127,7 +127,7 @@ export function OperatingWorkspace({
   const pickup = order?.stage === "assigned" || order?.stage === "loading";
   const destination = order ? (pickup ? order.pickup : order.dropoff) : "";
   const handling = order?.stage === "loading" || order?.stage === "unloading";
-  const [action, code] = order ? steps[order.stage] : ["", ""];
+
   const spot = (id: string) => locationName(layout, id);
   const trainReady = !train || !!attached;
   const local = board?.locals.find(
@@ -177,7 +177,7 @@ export function OperatingWorkspace({
       setBusy(false);
     }
   }
-  function dispatch(action: string) {
+  function dispatch(action: string, spot = "") {
     if (!order || !board) return;
     if (
       action === "release" &&
@@ -189,6 +189,7 @@ export function OperatingWorkspace({
       path("freight"),
       {
         action,
+        spot,
         id: order.id,
         claimId: order.claimId,
         sessionId: board.sessionId,
@@ -571,13 +572,14 @@ export function OperatingWorkspace({
                   ) : order.remaining > 0 ? (
                     <strong>{order.remaining} simulated min left</strong>
                   ) : (
-                    <Button
-                      variant="primary"
+                    <HandlingAction
+                      key={order.id + order.stage}
+                      order={order}
+                      layout={layout}
+                      orders={board?.orders ?? []}
                       disabled={blocked}
-                      onClick={() => dispatch(code)}
-                    >
-                      {action}
-                    </Button>
+                      act={dispatch}
+                    />
                   )}
                 </div>
               )}

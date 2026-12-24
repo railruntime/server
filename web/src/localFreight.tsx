@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { projectStops } from "./siding";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import type { Board } from "./freight";
@@ -51,6 +52,7 @@ export function LocalFreight({
   const [dest, target] = useState("");
   const plan = board.locals.find((p) => p.consistId === train.id);
   const tasks = plan?.tasks ?? [];
+  const projection = projectStops(layout, equipment, train.members, tasks);
   const first = tasks[0];
   const places = new Map(layout.locations.map((l) => [l.id, l]));
   const network = places.get(here)?.layoutId;
@@ -174,6 +176,15 @@ export function LocalFreight({
             </div>
           </div>
         )}
+        {projection.some((p) => p.limit > 0 && p.count > p.limit) && (
+          <p
+            role="status"
+            className="mb-2 rounded bg-amber-50 p-2 text-amber-900"
+          >
+            Planned arrivals exceed a car limit. Review the highlighted steps
+            before moving.
+          </p>
+        )}
         <ol
           aria-label="Planned switching"
           className="max-h-64 list-none divide-y divide-stone-200 overflow-auto p-0"
@@ -187,6 +198,21 @@ export function LocalFreight({
                 <div>
                   {names[t.kind]} {t.carId && car(t.carId)}{" "}
                   {t.orderId ? "· #" + t.orderId : ""}
+                  {projection[i].limit > 0 && (
+                    <div
+                      className={
+                        projection[i].count > projection[i].limit
+                          ? "font-semibold text-amber-800"
+                          : "text-stone-600"
+                      }
+                    >
+                      {projection[i].count} cars on arrival · limit{" "}
+                      {projection[i].limit}
+                      {projection[i].count > projection[i].limit
+                        ? " · Over capacity"
+                        : ""}
+                    </div>
+                  )}
                 </div>
               </div>
               {([-1, 1] as const).map((delta) => (

@@ -22,12 +22,15 @@ type Store struct {
 	LayoutID string
 }
 type Location struct {
-	LayoutID string `json:"layoutId"`
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Kind     string `json:"kind"`
-	X        int    `json:"x"`
-	Y        int    `json:"y"`
+	CarLimit    int      `json:"carLimit"`
+	LoadSpots   []string `json:"loadSpots"`
+	UnloadSpots []string `json:"unloadSpots"`
+	LayoutID    string   `json:"layoutId"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Kind        string   `json:"kind"`
+	X           int      `json:"x"`
+	Y           int      `json:"y"`
 }
 
 var trackColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -111,7 +114,7 @@ func (s Store) Read(ctx context.Context) (m Map, err error) {
 		if e != nil {
 			return e
 		}
-		m.Locations, e = rows[Location](ctx, tx, "SELECT layout_id,id,name,kind,coalesce(x,0),coalesce(y,0) FROM location ORDER BY lower(name)")
+		m.Locations, e = rows[Location](ctx, tx, "SELECT car_limit,load_spots,unload_spots,layout_id,id,name,kind,coalesce(x,0),coalesce(y,0) FROM location ORDER BY lower(name)")
 		if e != nil {
 			return e
 		}
@@ -171,12 +174,49 @@ func (s Store) SaveLocation(ctx context.Context, id string, l Location) (Locatio
 	if l.Name == "" || strings.EqualFold(l.Name, "Unknown") || !valid(l.Name, 80) || l.Kind == "" || !valid(l.Kind, 40) || ((l.X != 0 || l.Y != 0) && (l.X < 1 || l.X > 100 || l.Y < 1 || l.Y > 100)) {
 		return l, Invalid("Enter a location name other than Unknown and a valid type.")
 	}
-	var err error
-	if id == "" {
-		err = activity.Row(ctx, s.DB, "INSERT INTO location(layout_id,railroad_id,name,kind,x,y) SELECT $5,id,$1,$2,nullif($3::integer,0),nullif($4::integer,0) FROM railroad RETURNING id", l.Name, l.Kind, l.X, l.Y, s.LayoutID).Scan(&l.ID)
-	} else {
-		err = activity.Row(ctx, s.DB, "UPDATE location SET name=$2,kind=$3,x=nullif($4::integer,0),y=nullif($5::integer,0) WHERE id::text=$1 AND layout_id=$6 RETURNING id", id, l.Name, l.Kind, l.X, l.Y, s.LayoutID).Scan(&l.ID)
+	if l.CarLimit < 0 || l.CarLimit > 9999 {
+		return l, Invalid("Use a car limit from 0 to 9999.")
 	}
+	names := map[string]string{}
+	for _, list := range []*[]string{&l.LoadSpots, &l.UnloadSpots} {
+		if *list == nil {
+			*list = []string{}
+		}
+		if len(*list) > 100 {
+			return l, Invalid("Use up to 100 spots per handling direction.")
+		}
+		seen := map[string]bool{}
+		for i, value := range *list {
+			name := strings.TrimSpace(value)
+			key := strings.ToLower(name)
+			if name == "" || !valid(name, 60) || strings.ContainsAny(name, ",\r\n") || seen[key] || (names[key] != "" && names[key] != name) {
+				return l, Invalid("Use unique spot names up to 60 characters. Spell shared spots identically.")
+			}
+			seen[key] = true
+			names[key] = name
+			(*list)[i] = name
+		}
+	}
+	err := activity.Write(ctx, s.DB, func(tx pgx.Tx) error {
+		if id == "" {
+			return tx.QueryRow(ctx, `INSERT INTO location(layout_id,railroad_id,name,kind,x,y,car_limit,load_spots,unload_spots)
+ SELECT $5,id,$1,$2,nullif($3::integer,0),nullif($4::integer,0),$6,$7,$8 FROM railroad RETURNING id`, l.Name, l.Kind, l.X, l.Y, s.LayoutID, l.CarLimit, l.LoadSpots, l.UnloadSpots).Scan(&l.ID)
+		}
+		// Starting handling locks this location too. Never retire a spot in use.
+		if e := tx.QueryRow(ctx, `UPDATE location SET name=$2,kind=$3,x=nullif($4::integer,0),y=nullif($5::integer,0),
+ car_limit=$7,load_spots=$8,unload_spots=$9 WHERE id::text=$1 AND layout_id=$6 RETURNING id`, id, l.Name, l.Kind, l.X, l.Y, s.LayoutID, l.CarLimit, l.LoadSpots, l.UnloadSpots).Scan(&l.ID); e != nil {
+			return e
+		}
+		var retired bool
+		if e := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM freight WHERE spot_location=$1 AND
+ ((stage='loading' AND NOT spot=ANY($2::text[])) OR (stage='unloading' AND NOT spot=ANY($3::text[]))))`, id, l.LoadSpots, l.UnloadSpots).Scan(&retired); e != nil {
+			return e
+		}
+		if retired {
+			return Conflict("Finish handling before removing or renaming a busy spot.")
+		}
+		return nil
+	})
 	return l, check(err)
 }
 func (s Store) SaveTrack(ctx context.Context, id string, t Track) (Track, error) {
