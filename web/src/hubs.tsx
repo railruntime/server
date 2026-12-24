@@ -93,6 +93,7 @@ function HubPanel({
   hub: Hub;
   monitor: ReturnType<typeof useDetection>;
 }) {
+  const [code, showCode] = useState("");
   const [choice, choose] = useState("");
   const targets: HubTarget[] = [
     ...Object.keys(monitor.positions ?? {}).map((turnout) => ({ turnout })),
@@ -111,13 +112,16 @@ function HubPanel({
     monitor.hubAction(
       number ? { id: hub.id, action, channel: number } : { id: hub.id, action },
     );
+  const peer = hub.status === "external" || hub.status === "pairing";
   const connected = hub.status === "online" || hub.status === "silent";
   return (
     <section className="min-w-0">
       <h2 className="break-words">{hub.name}</h2>
       <p role="status">
         <strong>{hub.status}</strong>
-        {hub.status === "restored" ? (
+        {hub.status === "pairing" ? (
+          " · Waiting for a local process"
+        ) : hub.status === "restored" ? (
           " · Awaiting reconnection"
         ) : (
           <>
@@ -129,7 +133,13 @@ function HubPanel({
       </p>
       <fieldset disabled={monitor.busy}>
         <div className="flex flex-wrap gap-2 my-3">
-          {connected ? (
+          {peer ? (
+            <Button onClick={() => send("disconnect")}>
+              {hub.status === "pairing"
+                ? "Cancel pairing"
+                : "Disconnect process"}
+            </Button>
+          ) : connected ? (
             <>
               {hub.status === "online" && (
                 <Button onClick={() => send("silence")}>Pause heartbeat</Button>
@@ -138,15 +148,50 @@ function HubPanel({
               <Button onClick={() => send("restart")}>Restart hub</Button>
             </>
           ) : (
-            <Button variant="primary" onClick={() => send("connect")}>
-              Reconnect
-            </Button>
+            <>
+              <Button variant="primary" onClick={() => send("connect")}>
+                Reconnect
+              </Button>
+              {hub.channels.length > 0 &&
+                !hub.channels.some((c) => c.review) && (
+                  <Button
+                    onClick={async () => {
+                      const result = await send("pair");
+                      showCode(result?.pairingCode ?? "");
+                    }}
+                  >
+                    Pair local process
+                  </Button>
+                )}
+            </>
           )}
           {!hub.channels.length && (
             <Button onClick={() => send("remove")}>Remove hub</Button>
           )}
         </div>
+        {hub.status === "pairing" && code && (
+          <div className="my-3 grid gap-2">
+            <label>
+              One-use pairing code
+              <input
+                readOnly
+                className="w-full font-mono"
+                value={code}
+                onFocus={(e) => e.target.select()}
+              />
+            </label>
+            <small>
+              Run <code>python3 -B peer.py</code> from the hub repository on the
+              server computer. Paste this private code at the prompt within two
+              minutes.
+            </small>
+          </div>
+        )}
         <p className="meta">
+          {connected &&
+            hub.channels.length > 0 &&
+            "Disconnect to pair a separate local process. "}
+          {peer && "The external process supplies section and point readings. "}
           Five seconds without a heartbeat disconnects the hub. Reconnect starts
           a new session. Check the points and supply fresh section readings
           before releasing affected routes.
@@ -188,12 +233,15 @@ function HubPanel({
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
-                {c.saved && (
+                {!peer && c.saved && (
                   <Button onClick={() => send("replay", c.number)}>
                     Replay {c.saved}
                   </Button>
                 )}
-                <Button onClick={() => send("unbind", c.number)}>
+                <Button
+                  disabled={peer}
+                  onClick={() => send("unbind", c.number)}
+                >
                   Unassign
                 </Button>
               </div>

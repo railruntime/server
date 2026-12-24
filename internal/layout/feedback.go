@@ -9,6 +9,7 @@ type TurnoutSimulation struct {
 }
 
 type TurnoutFeedback struct {
+	Acknowledged bool `json:"acknowledged,omitempty"`
 	TurnoutSimulation
 	Requested string `json:"requested,omitempty"`
 	Moving    bool   `json:"moving"`
@@ -41,6 +42,18 @@ func (sim *Detectors) configure(name, owner string, config TurnoutSimulation) er
 func (sim *Detectors) throw(name, target string, now time.Time) {
 	f := sim.feedback[name]
 	f.Requested = target
+	key := HubTarget{Turnout: name}
+	if sim.external(key) {
+		c := sim.bindings[key]
+		c.hub.peer.request++
+		c.request = c.hub.peer.request
+		f.Acknowledged = false
+		c.deadline = now.Add(10 * time.Second)
+		f.Moving = true
+		sim.positions[name] = "unknown"
+		sim.feedback[name] = f
+		return
+	}
 	f.Moving = f.DelayMS > 0
 	if f.Moving {
 		sim.pendingThrows[name] = now.Add(time.Duration(f.DelayMS) * time.Millisecond)

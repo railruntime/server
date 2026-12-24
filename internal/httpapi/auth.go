@@ -75,6 +75,10 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			send(w, 200, "Signed in")
 			return
 		}
+		if r.URL.Path == "/api/hub-peer" && r.Method == http.MethodPost {
+			server.hubPeer(w, r)
+			return
+		}
 		// Handheld refresh is read-only and never creates a browser session.
 		if r.URL.Path == "/api/handheld-fleet" && r.Method == http.MethodGet && server.HandheldKey != "" &&
 			subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+server.HandheldKey)) == 1 {

@@ -8,7 +8,9 @@ The browser uses the local HTTP API and WebSockets. Server memory holds simulato
 
 The [virtual hub rehearsal](operations.md#virtual-layout-hubs) runs inside the server. PostgreSQL stores hub IDs, numbered channels and bindings on each layout. Simulated device sessions restart on manual reconnection. A real-time ticker drives heartbeats and invalidates pending work before processing delayed deliveries. Position readback and block readings remain separate. Routes interrupted by loss of a bound channel require manual release and a new lock.
 
-This exercise borrows the session and ordering checks from the protocol repository’s TURNOUT.md rehearsal. It generates its own observations and saves the first report per binding for rejection tests. It does not implement an external transport, peer authentication, durable enrollment, a separate command acknowledgement or the bench snapshot exchange. The timing values are simulation choices.
+This exercise borrows the session and ordering checks from the protocol repository’s TURNOUT.md rehearsal. It generates its own observations and saves the first report per binding for rejection tests. The timing values are simulation choices.
+
+An optional [local process](operations.md#local-hub-process) takes exclusive responsibility for readings on one hub. The protocol repository's HUB_PEER.md describes the loopback HTTP exchange. One-use pairing and per-session bearer credentials live in memory. A complete, ordered snapshot acts as the heartbeat. Acknowledgement records acceptance only. A later sample reports the points. Simulated crossings cannot write external inputs, and a snapshot cannot establish the order of multiple detector changes. The process is trusted to report current values. Durable enrollment, physical feedback and independent protection remain open.
 
 ## Saved virtual wiring
 

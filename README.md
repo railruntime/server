@@ -6,6 +6,8 @@ Run a model railroad from a browser on your local network. Catalog equipment, dr
 
 With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-from-the-web-throttle) between a browser and a simulated handheld.
 
+Connect a [local hub process](docs/operations.md#local-hub-process) to simulate point feedback and section readings from another terminal.
+
 See [Live operations](docs/operations.md#live-operations) to compare layout cabs and bound decoder benches by roster locomotive.
 
 Open **History** on a locomotive in Roster or Live operations to review [control changes, decoder reports and recorded movements](docs/operations.md#locomotive-history).

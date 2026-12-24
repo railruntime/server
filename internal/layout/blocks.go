@@ -67,6 +67,7 @@ type TurnoutInput struct {
 	Position   string             `json:"position"`
 }
 type Detection struct {
+	PairingCode    string                       `json:"pairingCode,omitempty"`
 	Hubs           []HubView                    `json:"hubs"`
 	Feedback       map[string]TurnoutFeedback   `json:"feedback"`
 	Trains         []TrainState                 `json:"trains"`
@@ -238,6 +239,9 @@ func (sim *Detectors) evaluateStored(revision int64, drawing Drawing, in *Detect
 				return Detection{}, Conflict("Turnout hub offline.")
 			}
 			if move.Simulation != nil {
+				if sim.external(HubTarget{Turnout: move.Name}) {
+					return Detection{}, Conflict("The external peer owns point feedback.")
+				}
 				if move.Position != "" {
 					return Detection{}, Invalid("Configure feedback separately from throwing the turnout.")
 				}
@@ -282,6 +286,9 @@ func (sim *Detectors) evaluateStored(revision int64, drawing Drawing, in *Detect
 			return Detection{}, Invalid("Select a saved detection section.")
 		}
 		key := sectionKey{in.Block, in.Section}
+		if sim.external(HubTarget{Block: in.Block, Section: in.Section}) {
+			return Detection{}, Conflict("The external peer owns this detector.")
+		}
 		if sim.unavailable(HubTarget{Block: in.Block, Section: in.Section}) {
 			return Detection{}, Conflict("Section hub offline.")
 		}
@@ -298,6 +305,9 @@ func (sim *Detectors) evaluateStored(revision int64, drawing Drawing, in *Detect
 		sim.version++
 	}
 	result := Detection{Hubs: sim.hubViews(now), Feedback: maps.Clone(sim.feedback), Routes: routes, Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: sim.blockReadings(segments)}
+	if move != nil && move.Hub != nil && move.Hub.Action == "pair" {
+		result.PairingCode = sim.hubs[move.Hub.ID].peer.secret
+	}
 	result.Trains = make([]TrainState, 0, len(sim.trains))
 	for _, r := range drawing.Routes {
 		if t := sim.trains[r.Name]; t != nil {

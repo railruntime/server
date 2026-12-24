@@ -83,6 +83,9 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, server *Server) {
 			return
 		}
 		v, err := s.Detect(r.Context(), detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Hub: &input})
+		if v.PairingCode != "" {
+			v.PairingCode = peerToken(s.LayoutID, input.ID, v.PairingCode)
+		}
 		result(w, 200, v, err)
 	})
 	scoped("PUT /api/layout/turnout", func(w http.ResponseWriter, r *http.Request, s layout.Store, detectors *layout.Detectors) {

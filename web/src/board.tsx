@@ -372,7 +372,11 @@ export function BoardMap({
               Reported <b>{position ?? "Unavailable"}</b>
             </span>
             {feedback?.moving
-              ? "Moving…"
+              ? binding?.external
+                ? feedback.acknowledged
+                  ? "Acknowledged · awaiting points"
+                  : "Awaiting acknowledgement"
+                : "Moving…"
               : feedback?.fault === "offline"
                 ? "Sensor offline"
                 : feedback?.fault === "stuck"
@@ -382,7 +386,7 @@ export function BoardMap({
                     : ""}
           </div>
           {binding && <small>{binding.label}</small>}
-          {feedback && dispatch === "operate" && (
+          {feedback && dispatch === "operate" && !binding?.external && (
             <details className="pointControls">
               <summary>
                 Simulate ·{" "}

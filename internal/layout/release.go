@@ -86,6 +86,9 @@ func (sim *Detectors) advance(d Drawing, key sectionKey, state string, blocks []
 						break
 					}
 				}
+				if train := sim.trains[r.Name]; train != nil && train.cursor < len(train.events) {
+					p.Fault = "A train is still on the route."
+				}
 				if p.Fault == "" {
 					delete(sim.locked, r.Name)
 					p.Released = true

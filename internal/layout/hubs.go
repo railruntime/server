@@ -50,12 +50,15 @@ type ChannelView struct {
 }
 
 type virtualHub struct {
+	peer peerLink
 	HubView
 	lastBeat time.Time
 	channels map[int]*hubChannel
 }
 
-func (h *virtualHub) connected() bool { return h.Status == "online" || h.Status == "silent" }
+func (h *virtualHub) connected() bool {
+	return h.Status == "online" || h.Status == "silent" || h.Status == "external"
+}
 
 type hubFrame struct {
 	session int
@@ -65,7 +68,10 @@ type hubFrame struct {
 }
 
 type hubChannel struct {
-	members []string
+	request, sent uint64
+
+	deadline time.Time
+	members  []string
 	ChannelView
 	hub   *virtualHub
 	saved hubFrame
@@ -89,7 +95,7 @@ func (sim *Detectors) hubViews(now time.Time) []HubView {
 	return out
 }
 
-// Only frames generated inside this simulation can enter the receiver.
+// Frames from the in-process simulator and the enrolled local peer share this guard.
 // A saved frame stays available across reconnects to exercise rejection.
 func (c *hubChannel) accept(f hubFrame, now time.Time) bool {
 	switch {
@@ -143,6 +149,7 @@ func (sim *Detectors) resetTarget(target HubTarget, online bool, now time.Time) 
 		f := sim.feedback[name]
 		delete(sim.pendingThrows, name)
 		f.Moving = false
+		f.Acknowledged = false
 		f.Requested = ""
 		sim.feedback[name] = f
 		sim.positions[name] = "unknown"
@@ -162,22 +169,29 @@ func (sim *Detectors) resetTarget(target HubTarget, online bool, now time.Time) 
 	}
 }
 
+func (sim *Detectors) interruptTarget(target HubTarget, name string) {
+	for _, r := range sim.trainPlan.Routes {
+		if !sim.locked[r.Name] || !sim.usesTarget(r, target) {
+			continue
+		}
+		sim.interrupted[r.Name] = name
+		if p, ok := sim.progress[r.Name]; ok && p.Fault == "" {
+			p.Fault = "Hub feedback interrupted."
+			sim.progress[r.Name] = p
+		}
+	}
+}
+
 func (sim *Detectors) loseHub(h *virtualHub, status string, now time.Time) {
 	h.Status = status
+	h.peer = peerLink{}
 	for _, c := range h.channels {
 		if c.Review != "" {
 			continue
 		}
-		for _, r := range sim.trainPlan.Routes {
-			if !sim.locked[r.Name] || !sim.usesTarget(r, c.Target) {
-				continue
-			}
-			sim.interrupted[r.Name] = h.Name
-			if p, ok := sim.progress[r.Name]; ok && p.Fault == "" {
-				p.Fault = "Hub connection lost."
-				sim.progress[r.Name] = p
-			}
-		}
+		c.deadline = time.Time{}
+		c.request, c.sent = 0, 0
+		sim.interruptTarget(c.Target, h.Name)
 		sim.resetTarget(c.Target, false, now)
 	}
 }
@@ -185,6 +199,11 @@ func (sim *Detectors) loseHub(h *virtualHub, status string, now time.Time) {
 func (sim *Detectors) updateHubs(now time.Time) bool {
 	changed := false
 	for _, h := range sim.hubs {
+		if sim.expirePeer(h, now) {
+			sim.version++
+			changed = true
+			continue
+		}
 		if !h.connected() {
 			continue
 		}
@@ -234,9 +253,14 @@ func (sim *Detectors) manageHub(cmd HubCommand, now time.Time, storage *hubStora
 	if h == nil {
 		return Conflict("Select a current layout hub.")
 	}
+	if (h.Status == "pairing" || h.Status == "external") && cmd.Action != "disconnect" {
+		return Conflict("Disconnect the external session first.")
+	}
 	switch cmd.Action {
+	case "pair":
+		return sim.pair(h, now)
 	case "disconnect", "restart":
-		if !h.connected() {
+		if !h.connected() && h.Status != "pairing" {
 			return Conflict("Hub already disconnected.")
 		}
 		status := "offline"

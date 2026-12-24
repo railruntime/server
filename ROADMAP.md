@@ -6,6 +6,7 @@
 - [x] Exercise [delayed, intermittent, stuck and expired occupancy reports](docs/operations.md#occupancy-sensor-rehearsal) from operator inputs and simulated trains.
 - [x] Assign [virtual hubs](docs/operations.md#virtual-layout-hubs) per layout and rehearse heartbeat loss, restart, report replay and manual route recovery.
 - [x] Persist [virtual hub wiring](docs/operations.md#saved-wiring-and-recovery) by layout with stable turnout and detector identities. Require review when coverage or leg assignments change.
+- [x] Pair a [local simulator process](docs/operations.md#local-hub-process) and verify separate acknowledgement, point feedback and session loss in Dispatcher.
 - [ ] Compare the standalone hub trace against Dispatcher across a process boundary. Review enrollment, hardware replacement and independent point feedback before connecting hardware.
 
 - [x] Run a complete [workspace](docs/operations.md#operating-workspace) delivery with live crew handoff and compare results with the original multi-page rehearsal.

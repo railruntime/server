@@ -10,6 +10,56 @@ info:
 security:
   - operator: []
 paths:
+  /api/hub-peer:
+    post:
+      summary: Enroll or poll a simulated hub over direct loopback HTTP
+      description: Exchange a one-use pairing code with sequence zero and empty samples. Then use the returned bearer secret and sequence with one sample per channel. Repeat the last request number as ack until omitted. First acknowledgement cannot confirm position.
+      security:
+        - hubCredential: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sequence, samples]
+              properties:
+                sequence: {type: integer, minimum: 0}
+                samples:
+                  type: array
+                  maxItems: 32
+                  items:
+                    type: object
+                    required: [number, value]
+                    properties:
+                      number: {type: integer, minimum: 1, maximum: 32}
+                      value: {type: string, enum: [unknown, clear, occupied, normal, reverse]}
+                      ack: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Next sequence and assigned channels with pending throws
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sequence, channels]
+                properties:
+                  secret: {type: string, description: Session bearer returned only at enrollment}
+                  sequence: {type: integer, minimum: 1}
+                  channels:
+                    type: array
+                    items:
+                      type: object
+                      required: [number, target]
+                      properties:
+                        number: {type: integer, minimum: 1, maximum: 32}
+                        target: {$ref: '#/components/schemas/HubTarget'}
+                        request: {type: integer, minimum: 1}
+                        position: {type: string, enum: [normal, reverse]}
+        '400': {description: Invalid enrollment or snapshot}
+        '401': {description: Invalid or expired credential}
+        '403': {description: Direct loopback required}
+        '409': {description: Unexpected sequence or acknowledgement}
   /api/rfid:
     get:
       summary: Review RFID assignments, checkpoints and the latest 50 simulated passages
@@ -1112,7 +1162,7 @@ paths:
               properties:
                 revision: {type: integer, format: int64}
                 version: {type: integer, format: int64}
-                action: {type: string, enum: [create, remove, bind, unbind, disconnect, silence, restart, connect, replay]}
+                action: {type: string, enum: [create, remove, bind, unbind, disconnect, silence, restart, connect, replay, pair]}
                 name: {type: string, maxLength: 48, description: Required for create}
                 id: {type: string, description: Required for every action except create}
                 channel: {type: integer, minimum: 1, maximum: 32, description: Required for binding and replay actions}
@@ -1976,6 +2026,7 @@ components:
       description: Independent plan and simulation scope. Omit for the original main layout.
       schema: {type: string, default: main}
   securitySchemes:
+    hubCredential: {type: http, scheme: bearer}
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
     LayoutReadings:
@@ -2280,7 +2331,7 @@ components:
       properties:
         id: {type: string}
         name: {type: string}
-        status: {type: string, enum: [online, silent, timeout, offline, restarted, restored]}
+        status: {type: string, enum: [online, silent, timeout, offline, restarted, restored, pairing, external]}
         session: {type: integer}
         heartbeats: {type: integer}
         ageMs: {type: integer, format: int64}
@@ -2302,6 +2353,7 @@ components:
       type: object
       required: [revision, version, blocks, positions, feedback, routes, interlocking, lockedTurnouts, trains, hubs]
       properties:
+        pairingCode: {type: string, description: One-use bearer valid for two minutes returned only by the administrative pair action}
         hubs:
           type: array
           items: {$ref: '#/components/schemas/LayoutHub'}
@@ -2364,6 +2416,7 @@ components:
               delayMs: {type: integer, minimum: 0, maximum: 30000}
               fault: {type: string, enum: [none, stuck, offline]}
               moving: {type: boolean}
+              acknowledged: {type: boolean, description: External process accepted the throw and point feedback is pending}
               requested: {type: string, enum: [normal, reverse]}
         revision: {type: integer, format: int64}
         version: {type: integer, format: int64}

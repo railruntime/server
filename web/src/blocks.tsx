@@ -42,7 +42,14 @@ export type Hub = {
   id: string;
   name: string;
   status:
-    "online" | "offline" | "silent" | "timeout" | "restarted" | "restored";
+    | "online"
+    | "offline"
+    | "silent"
+    | "timeout"
+    | "restarted"
+    | "restored"
+    | "pairing"
+    | "external";
   session: number;
   heartbeats: number;
   ageMs: number;
@@ -58,10 +65,15 @@ export type Hub = {
   }[];
 };
 type Detection = {
+  pairingCode?: string;
   hubs: Hub[];
   feedback: Record<
     string,
-    TurnoutSimulation & { requested?: Turnout["position"]; moving: boolean }
+    TurnoutSimulation & {
+      requested?: Turnout["position"];
+      moving: boolean;
+      acknowledged?: boolean;
+    }
   >;
   trains: TrainState[];
   interlocking: Record<
@@ -210,9 +222,12 @@ export function useDetection(revision?: number | "current") {
               channel.number +
               " · " +
               (channel.review ? "Review wiring" : hub.status),
+            external: hub.status === "external",
             offline:
               !!channel.review ||
-              (hub.status !== "online" && hub.status !== "silent"),
+              (hub.status !== "online" &&
+                hub.status !== "silent" &&
+                hub.status !== "external"),
           };
       }
     },
@@ -490,7 +505,8 @@ export function SectionReading({
   const reported = saved?.sections[area] ?? "unknown";
   const id = block + " / " + area;
   const binding = monitor.binding({ block, section: area });
-  const disabled = !saved || monitor.busy || viewOnly || binding?.offline;
+  const disabled =
+    !saved || monitor.busy || viewOnly || binding?.offline || binding?.external;
   function configure(changes: Partial<SensorSimulation>) {
     void monitor.configureSensor(block, area, {
       delayMs,
@@ -565,7 +581,7 @@ export function SectionReading({
           {reported}
         </small>
       )}
-      {!viewOnly && (
+      {!viewOnly && !binding?.external && (
         <details className="sensorOptions">
           <summary>
             Sensor{fault === "intermittent" ? " · intermittent" : ""}
