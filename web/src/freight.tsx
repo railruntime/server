@@ -52,7 +52,15 @@ export type Board = {
   receipts: Receipt[];
 };
 export type WorkFilter = "all" | "mine" | "open";
+export type FreightRun = {
+  economyId: string;
+  orderId: number;
+  consistId: string;
+  carId: string;
+  carLabel: string;
+};
 type Props = {
+  openCab: (run: FreightRun) => void;
   economyId: string;
   focusOrder?: number;
   identity: import("./accounts").Identity;
@@ -120,7 +128,95 @@ function Instructions({
     </ol>
   );
 }
+export function FreightBrief({
+  run,
+  layout,
+  back,
+  blocked,
+}: {
+  run: FreightRun;
+  layout: Layout;
+  back: () => void;
+  blocked: boolean;
+}) {
+  const [board, setBoard] = useState<Board>();
+  const [failed, fail] = useState(false);
+  const sequence = useRef(0);
+  async function refresh() {
+    const n = ++sequence.current;
+    try {
+      const result = await request<Board>(inEconomy("freight", run.economyId));
+      if (sequence.current === n) {
+        setBoard(result);
+        fail(false);
+      }
+    } catch {
+      if (sequence.current === n) fail(true);
+    }
+  }
+  useEffect(() => {
+    void refresh();
+    return () => {
+      sequence.current++;
+    };
+  }, [run.economyId]);
+  useChanges(["railroad", "simulation", "freight"], () => void refresh());
+  const order = board?.orders.find(
+    (o) => o.id === run.orderId && o.carId === run.carId,
+  );
+  const train = layout.consists.find(
+    (c) => c.id === run.consistId && c.members.includes(run.carId),
+  );
+  const current =
+    layout.positions.find((p) => p.equipmentId === run.carId)?.locationId ?? "";
+  return (
+    <aside
+      className="mt-4 border-t border-slate-200 pt-4"
+      aria-label="Freight assignment"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <strong>
+          Order #{run.orderId} · {run.carLabel}
+          {train && " · " + train.name}
+        </strong>
+        <Button disabled={blocked} onClick={back}>
+          Return to freight
+        </Button>
+      </div>
+      {blocked && (
+        <p className="meta">
+          Stop and release control before returning to the order.
+        </p>
+      )}
+      {failed ? (
+        <p role="alert">
+          Could not refresh the order. Check Freight before moving.
+        </p>
+      ) : !board ? (
+        <p>Checking order…</p>
+      ) : !order || !train ? (
+        <p role="status">
+          The order or consist has changed. Check Freight before moving.
+        </p>
+      ) : (
+        <>
+          <p>
+            {order.cargo} · {order.supplier} → {order.customer} ·{" "}
+            {order.owner || "Unclaimed"}
+          </p>
+          <p className="meta">
+            Car last recorded at {locationName(layout, current)}. Record moves
+            separately.
+          </p>
+          <Instructions order={order} layout={layout} current={current} />
+        </>
+      )}
+    </aside>
+  );
+}
+
 export function Freight({
+  openCab,
   economyId,
   focusOrder,
   identity,
@@ -339,6 +435,9 @@ export function Freight({
               const train = layout.consists.find((c) =>
                 c.members.includes(o.carId),
               );
+              const power = equipment.filter(
+                (e) => e.kind === "Locomotive" && train?.members.includes(e.id),
+              );
               const [action, code] = steps[o.stage];
               return (
                 <article
@@ -429,6 +528,25 @@ export function Freight({
                   <Instructions order={o} layout={layout} current={current} />
                   {!locked && (
                     <div className="actions dispatchBar">
+                      {train &&
+                        !unavailable &&
+                        power.length > 0 &&
+                        power.every((e) => !e.outOfService) && (
+                          <Button
+                            disabled={busy}
+                            onClick={() =>
+                              openCab({
+                                orderId: o.id,
+                                consistId: train.id,
+                                carLabel: carName(o.carId),
+                                carId: o.carId,
+                                economyId,
+                              })
+                            }
+                          >
+                            Open {train.name} throttle
+                          </Button>
+                        )}
                       {current !== destination ? (
                         <Button
                           variant="primary"

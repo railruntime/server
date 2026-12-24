@@ -1,3 +1,4 @@
+import { FreightBrief, type FreightRun } from "./freight";
 import { EngineStatus, type FleetStatus } from "./fleetFrame";
 import { DrivingLibrary } from "./drivingTemplates";
 import {
@@ -74,11 +75,15 @@ export type ThrottleState = {
 };
 
 export function Throttle({
+  run,
+  returnToFreight,
   fleet,
   equipment,
   layout,
   viewer,
 }: {
+  run?: FreightRun;
+  returnToFreight: () => void;
   fleet: FleetStatus;
   equipment: Equipment[];
   layout?: Layout;
@@ -107,7 +112,9 @@ export function Throttle({
       (n) => n.toString(16).padStart(2, "0"),
     ).join(""),
   }));
-  const [choice, select] = useState(engines[0]?.id ?? "");
+  const [choice, select] = useState(
+    run ? "consist:" + run.consistId : (engines[0]?.id ?? ""),
+  );
   const engine = choice ? engines.find((e) => e.id === choice) : engines[0];
   const benchIDs = engine?.id.startsWith("consist:")
     ? (layout?.consists.find((t) => "consist:" + t.id === engine.id)?.members ??
@@ -173,6 +180,10 @@ export function Throttle({
         </section>
       ) : engine ? (
         <Cab
+          run={
+            run && engine.id === "consist:" + run.consistId ? run : undefined
+          }
+          returnToFreight={returnToFreight}
           key={engine.id}
           layout={layout}
           engine={engine}
@@ -193,6 +204,8 @@ export function Throttle({
 }
 
 function Cab({
+  run,
+  returnToFreight,
   layout,
   engine,
   engines,
@@ -200,6 +213,8 @@ function Cab({
   viewer,
 }: {
   layout?: Layout;
+  run?: FreightRun;
+  returnToFreight: () => void;
   engine: Choice;
   engines: Choice[];
   select: (id: string) => void;
@@ -531,6 +546,14 @@ function Cab({
           Cab mode
         </Button>
       </div>
+      {run && layout && !expanded && (
+        <FreightBrief
+          run={run}
+          layout={layout}
+          back={returnToFreight}
+          blocked={mine || busy || waiting}
+        />
+      )}
       {expanded && state ? (
         <CabMode
           name={engine.name}

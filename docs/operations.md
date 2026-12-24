@@ -144,6 +144,7 @@ Select the clock icon on **Roster** or **Live operations**. Operators and admini
 | Layout | Accepted simulator commands, transfers, route stops and lease expiry. A consist records control changes for its members and function commands for its lead. |
 | Gateway | A browser request reached the bench. A forwarded stop may still be lost on the simulated radio. |
 | Decoder | Assignment changes and observed bench transitions, including ownership, link loss, trips, motion and watchdog stops. Polls can miss brief changes. |
+| Journal | [Offline history](bench.md#offline-history) from the simulator, including completed motion intervals and local watchdog events. |
 | Movement | Recorded origin and destination. |
 | Service | A maintenance or service status entry at the time it was recorded. |
 | Commissioning | A simulated report at the time it was imported. |
@@ -402,6 +403,8 @@ For example, a barge can take 70 tons of coal from an outer loop to an inner rai
 Each order supports one transfer without splitting. Check physical gauge compatibility yourself. Freight shows transfer fees at departure. Industry accounts include them on delivery. It never moves either car. Collect pending cargo before removing a connection. Remove attached connections before changing a layout’s economy.
 
 ## Dispatch a carload
+
+If the assigned car belongs to a consist with in-service power, open its throttle from the order. The layout cab displays the job, recorded car position and switching steps. Opening it leaves control unclaimed. Choose **Take control** when ready. Stop, release and select **Return to freight** to focus the order in its original economy. Driving never records a move or completes a delivery.
 
 1. Create a hopper and set up the mine and power plant example above at different locations. In **Freight**, select the hopper and Coal. Enter 70 tons, 15 loading minutes and 10 unloading minutes. Each car can have separate capacities for different commodities.
 2. Select **Generate orders**. Alternatively enable **Generate on clock advances** for automatic planning. The planner assigns one order per available compatible car, splitting demand across cars and reserving supplier stock. It favors cars already at the pickup location. Route connectivity, turnout state and physical clearance remain the operator's responsibility.

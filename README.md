@@ -37,6 +37,8 @@ After the first successful startup, **before creating a railroad**, run `scripts
 
 ## Guides
 
+- [Follow a freight assignment](docs/operations.md#dispatch-a-carload) from the order to the layout cab and back.
+
 - [Compare firmware reports and prepare USB updates](docs/bench.md#firmware-checks-and-usb-updates) on an isolated bench.
 - [Rehearse board setup and compare wired identities](docs/bench.md#board-setup) from Devices.
 - [Recover simulator history](docs/bench.md#offline-history) after a server outage.

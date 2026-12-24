@@ -40,7 +40,7 @@ import "./style.css";
 import { request } from "./request";
 import { LayoutEditor, type Layout } from "./layout";
 import "./layout.css";
-import { Freight, type WorkFilter } from "./freight";
+import { Freight, type FreightRun, type WorkFilter } from "./freight";
 import { Economy } from "./economy";
 import { Industries } from "./industries";
 import { Consists } from "./consists";
@@ -209,6 +209,7 @@ function EquipmentFields({ item }: { item?: Equipment }) {
 function App() {
   const [selected, select] = useState("");
   const [identity, setIdentity] = useState<Identity>();
+  const [run, setRun] = useState<FreightRun>();
   const [focusOrder, setFocusOrder] = useState<number>();
   const route = usePage();
   const page = identity && canVisit(identity.role, route) ? route : "Overview";
@@ -217,6 +218,7 @@ function App() {
   }, [identity, page, route]);
   useEffect(() => {
     if (page !== "Movements") select("");
+    if (page !== "Throttle") setRun(undefined);
     if (page !== "Freight") setFocusOrder(undefined);
   }, [page]);
   const [layout, setLayout] = useState<Layout>();
@@ -664,6 +666,14 @@ function App() {
             )}
             {page === "Throttle" && identity && (
               <Throttle
+                run={run}
+                returnToFreight={() => {
+                  if (!run) return;
+                  changeEconomy(run.economyId);
+                  setWorkFilter("all");
+                  setFocusOrder(run.orderId);
+                  navigate("Freight");
+                }}
                 fleet={fleet}
                 layout={layout}
                 equipment={data.equipment}
@@ -733,6 +743,10 @@ function App() {
                 key={currentEconomy.id}
                 economyId={currentEconomy.id}
                 focusOrder={focusOrder}
+                openCab={(next) => {
+                  setRun(next);
+                  navigate("Throttle");
+                }}
                 identity={identity}
                 filter={workFilter}
                 setFilter={setWorkFilter}
