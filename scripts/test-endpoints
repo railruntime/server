@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Host builds only. Do not change the working protocol checkout or access USB.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+pin=$(<decoder/protocol.rev)
+if [[ ! $pin =~ ^[0-9a-f]{40}$ || $pin != "$(<throttle/protocol.rev)" ]]; then
+  echo 'Check decoder and throttle protocol pins before testing this pair.' >&2
+  exit 1
+fi
+git -C protocol cat-file -e "$pin^{commit}"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+git -C protocol archive "$pin" | tar -x -C "$work"
+export RAILRUNTIME_PROTOCOL="$work"
+echo "Host protocol $pin"
+for endpoint in decoder throttle; do
+  echo "$endpoint $(git -C "$endpoint" rev-parse HEAD)"
+  git -C "$endpoint" status --short
+  "$endpoint/test/host.sh"
+done
+cd "$work"
+python3 -B -m unittest discover -s reference
