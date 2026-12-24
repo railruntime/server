@@ -3,9 +3,10 @@ package layout
 import "strings"
 
 type RouteStatus struct {
-	Progress *ReleaseProgress `json:"progress,omitempty"`
-	Locked   bool             `json:"locked"`
-	Reason   string           `json:"reason,omitempty"`
+	CanRelease bool             `json:"canRelease"`
+	Progress   *ReleaseProgress `json:"progress,omitempty"`
+	Locked     bool             `json:"locked"`
+	Reason     string           `json:"reason,omitempty"`
 }
 
 // Derive both the command guards and the dispatcher display from one snapshot.
@@ -69,6 +70,11 @@ func (sim *Detectors) interlocking(d Drawing, settings map[string]map[string]str
 		}
 		if !status.Locked && conflict != "" {
 			status.Reason = "Conflicts with locked route " + conflict + "."
+		}
+		alignment, known := sim.alignment(settings[r.Name], status.Locked)
+		status.CanRelease = status.Locked && known && status.Reason == "" && sim.trains[r.Name] == nil
+		if status.Reason == "" {
+			status.Reason = alignment
 		}
 		out[r.Name] = status
 	}

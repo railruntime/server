@@ -1,7 +1,7 @@
 import { LaunchTrain, RunningTrains } from "./testTrain";
 import { useState, useRef, useLayoutEffect } from "react";
 import { Maximize2, X, Scan, Minus, Plus } from "lucide-react";
-import { colors, useDetection } from "./blocks";
+import { colors, useDetection, type TurnoutSimulation } from "./blocks";
 import { PlanScene } from "./planScene";
 import { useNetworkRequest } from "./network";
 import { routeSequence, type Plan } from "./geometry";
@@ -193,6 +193,8 @@ export function BoardMap({
   const name = turnout?.name ?? "";
   const position = monitor.positions?.[name];
   const owner = monitor.lockedTurnouts.get(name);
+  const feedback = monitor.feedback?.[name];
+  const inUse = monitor.trains.some((t) => t.route === owner);
   const active = names.includes(filter) || filter === " " ? filter : "";
 
   return (
@@ -226,7 +228,9 @@ export function BoardMap({
                 {!status
                   ? "Unavailable"
                   : status.locked
-                    ? "Locked"
+                    ? aligned
+                      ? "Locked"
+                      : "Reserved · alignment unconfirmed"
                     : status.reason
                       ? "Blocked"
                       : aligned
@@ -235,7 +239,11 @@ export function BoardMap({
               </strong>
               {dispatch === "operate" && (
                 <Button
-                  disabled={monitor.busy || !status || !!status.reason}
+                  disabled={
+                    monitor.busy ||
+                    !status ||
+                    (status.locked ? !status.canRelease : !!status.reason)
+                  }
                   onClick={() =>
                     status && void monitor.setLock(route.name, status.locked)
                   }
@@ -321,7 +329,11 @@ export function BoardMap({
                   key={pos}
                   aria-pressed={position === pos}
                   disabled={
-                    monitor.busy || !!owner || !position || position === pos
+                    monitor.busy ||
+                    !!owner ||
+                    !position ||
+                    position === "unknown" ||
+                    position === pos
                   }
                   onClick={() => void monitor.throwSwitch(name, pos)}
                 >
@@ -329,8 +341,98 @@ export function BoardMap({
                 </Button>
               ))}
             </div>
-          ) : (
-            <strong>{position ?? "Unavailable"}</strong>
+          ) : null}
+          <div
+            className="pointReadout"
+            role="status"
+            data-warning={
+              feedback?.moving ||
+              feedback?.fault !== "none" ||
+              (!!feedback?.requested && feedback.requested !== position)
+            }
+          >
+            <span>
+              Requested <b>{feedback?.requested ?? "—"}</b>
+            </span>
+            <span>
+              Reported <b>{position ?? "Unavailable"}</b>
+            </span>
+            {feedback?.moving
+              ? "Moving…"
+              : feedback?.fault === "offline"
+                ? "Sensor offline"
+                : feedback?.fault === "stuck"
+                  ? "Stuck"
+                  : feedback?.requested && feedback.requested !== position
+                    ? "Retry required"
+                    : ""}
+          </div>
+          {feedback && dispatch === "operate" && (
+            <details className="pointControls">
+              <summary>
+                Simulate ·{" "}
+                {feedback.delayMs ? feedback.delayMs / 1000 + " s" : "Instant"}
+              </summary>
+              <fieldset disabled={monitor.busy || feedback.moving || inUse}>
+                <label>
+                  Throw delay
+                  <select
+                    value={feedback.delayMs}
+                    onChange={(e) =>
+                      void monitor.configure(name, {
+                        delayMs: Number(e.target.value),
+                        fault: feedback.fault,
+                      })
+                    }
+                  >
+                    {Array.from(
+                      new Set([
+                        0,
+                        500,
+                        1000,
+                        2000,
+                        5000,
+                        10000,
+                        30000,
+                        feedback.delayMs,
+                      ]),
+                    )
+                      .sort((a, b) => a - b)
+                      .map((ms) => (
+                        <option key={ms} value={ms}>
+                          {ms ? ms / 1000 + " s" : "Instant"}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  Turnout fault
+                  <select
+                    value={feedback.fault}
+                    onChange={(e) =>
+                      void monitor.configure(name, {
+                        delayMs: feedback.delayMs,
+                        fault: e.target.value as TurnoutSimulation["fault"],
+                      })
+                    }
+                  >
+                    <option value="none">None</option>
+                    <option value="stuck">Stuck points</option>
+                    <option value="offline">Sensor offline</option>
+                  </select>
+                </label>
+              </fieldset>
+              {inUse && (
+                <small>Remove the train before changing feedback.</small>
+              )}
+              {owner &&
+                position !== "unknown" &&
+                feedback.requested !== position && (
+                  <small>
+                    Clear the fault, release the route and align it again.
+                  </small>
+                )}
+            </details>
           )}
           {owner && (
             <strong className="routeSettings">Locked by {owner}</strong>

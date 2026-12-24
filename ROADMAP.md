@@ -2,6 +2,9 @@
 
 ## Current focus
 
+- [x] Rehearse [delayed throws, stuck points and sensor loss](docs/operations.md#turnout-feedback) in Dispatcher with separate requested and reported positions.
+- [ ] Compare the standalone hub trace against Dispatcher. Exercise sensor age, out-of-order reports, peer restarts and channel reconciliation before connecting a device.
+
 - [x] Run a complete [workspace](docs/operations.md#operating-workspace) delivery with live crew handoff and compare results with the original multi-page rehearsal.
 
 - [x] Open the assigned consist from Freight and follow live switching steps in its layout cab.

@@ -111,6 +111,35 @@ async function advance(page, job, minutes) {
   assert.equal((await response).status(), 200);
   await go(page, "Freight");
 }
+async function rehearseTurnout(page) {
+  await go(page, "Dispatcher");
+  await page.getByLabel("Simulated turnout").selectOption("Summit");
+  await page.locator(".pointControls summary").click();
+  const fault = page.getByLabel("Turnout fault");
+  const travel = page.getByLabel("Throw delay");
+  const readout = page.locator(".pointReadout");
+  await fault.selectOption("stuck");
+  await readout.filter({ hasText: "Stuck" }).waitFor();
+  await button(page, "Reverse").click();
+  await readout.getByText("Requested reverse").waitFor();
+  await readout.getByText("Reported normal").waitFor();
+  await fault.selectOption("offline");
+  await readout.getByText("Reported unknown").waitFor();
+  assert.ok(await button(page, "Reverse").isDisabled());
+  await fault.selectOption("none");
+  await readout.getByText("Reported normal").waitFor();
+  await travel.selectOption("1000");
+  await page.locator(".pointControls summary").filter({ hasText: "1 s" }).waitFor();
+  await button(page, "Reverse").click();
+  await readout.filter({ hasText: "Moving" }).waitFor();
+  await readout.getByText("Reported reverse").waitFor();
+  await travel.selectOption("0");
+  await page.locator(".pointControls summary").filter({ hasText: "Instant" }).waitFor();
+  await button(page, "Normal").click();
+  await readout.getByText("Reported normal").waitFor();
+  await go(page, "Sessions");
+}
+
 async function main() {
   run("go", "build", "-buildvcs=false", "-o", binary, "./cmd/railruntime");
   run("createdb", "--maintenance-db=postgres", "--template=template0", db);
@@ -138,6 +167,7 @@ async function main() {
     chromiumSandbox: !process.env.CI,
   });
   let dispatcher = await login("admin");
+  if (!workspace) await rehearseTurnout(dispatcher);
   const account = await dispatcher.request.post(origin + "/api/accounts", {
     headers: { Origin: origin },
     data: { username: "casey", role: "operator", password },

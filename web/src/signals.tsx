@@ -3,17 +3,18 @@ import { Button } from "./ui";
 
 const lamps = { Stop: "#ff5342", Approach: "#ffc442", Clear: "#43df9b" };
 export function SignalLayer({
+  positions,
   drawing: d,
   readings,
   unit,
   interactive,
 }: {
+  positions: ReadonlyMap<string, string>;
   drawing: Drawing;
   readings: ReadonlyMap<string, string>;
   unit: number;
   interactive: boolean;
 }) {
-  const positions = new Map(d.turnouts?.map((t) => [t.name, t.position]));
   return (d.signals ?? []).map((s, i) => {
     const state = aspect(s, positions, readings);
     const lenses = s.next

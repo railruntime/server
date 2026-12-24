@@ -54,15 +54,17 @@ type BlockReading struct {
 	Sections  map[string]string `json:"sections"`
 }
 type TurnoutInput struct {
-	Train    *TrainInput `json:"-"`
-	Release  bool        `json:"-"`
-	Route    bool        `json:"-"`
-	Revision int64       `json:"revision"`
-	Version  int64       `json:"version"`
-	Name     string      `json:"name"`
-	Position string      `json:"position"`
+	Simulation *TurnoutSimulation `json:"simulation,omitempty"`
+	Train      *TrainInput        `json:"-"`
+	Release    bool               `json:"-"`
+	Route      bool               `json:"-"`
+	Revision   int64              `json:"revision"`
+	Version    int64              `json:"version"`
+	Name       string             `json:"name"`
+	Position   string             `json:"position"`
 }
 type Detection struct {
+	Feedback       map[string]TurnoutFeedback   `json:"feedback"`
 	Trains         []TrainState                 `json:"trains"`
 	Interlocking   map[string]RouteStatus       `json:"interlocking"`
 	LockedTurnouts map[string]string            `json:"lockedTurnouts"`
@@ -82,6 +84,9 @@ type Detectors struct {
 	mu                sync.Mutex
 	revision, version int64
 	readings          map[sectionKey]string
+	feedback          map[string]TurnoutFeedback
+	pendingThrows     map[string]time.Time
+	routeSettings     map[string]map[string]string
 	positions         map[string]string
 	locked            map[string]bool
 }
@@ -126,12 +131,16 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		sim.version = 0
 		sim.readings = map[sectionKey]string{}
 		sim.positions = map[string]string{}
+		sim.feedback = map[string]TurnoutFeedback{}
+		sim.pendingThrows = map[string]time.Time{}
+		sim.routeSettings = routes
 		sim.locked = map[string]bool{}
 		sim.progress = map[string]ReleaseProgress{}
 		sim.trains = map[string]*testTrain{}
 		sim.trainPlan = Drawing{}
 		for _, t := range drawing.Turnouts {
 			sim.positions[t.Name] = t.Position
+			sim.feedback[t.Name] = TurnoutFeedback{TurnoutSimulation: TurnoutSimulation{Fault: "none"}, last: t.Position}
 		}
 	}
 	if move != nil {
@@ -155,14 +164,20 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 			if status.Locked != move.Release {
 				return Detection{}, Conflict("The route lock changed. Refresh before trying again.")
 			}
-			if status.Reason != "" {
+			if status.Reason != "" && !status.CanRelease {
 				return Detection{}, Conflict(status.Reason)
 			}
 			if move.Release {
+				if !status.CanRelease {
+					return Detection{}, Conflict("Remove the train before releasing the route.")
+				}
 				delete(sim.locked, move.Name)
 				delete(sim.progress, move.Name)
 			} else {
-				maps.Copy(sim.positions, settings)
+				now := time.Now()
+				for name, target := range settings {
+					sim.throw(name, target, now)
+				}
 				sim.locked[move.Name] = true
 				for _, r := range drawing.Routes {
 					if r.Name == move.Name && r.ReleaseMode != "" {
@@ -173,13 +188,28 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 				}
 			}
 		} else {
-			if _, ok := sim.positions[move.Name]; !ok || (move.Position != "normal" && move.Position != "reverse") {
-				return Detection{}, Invalid("Choose a saved turnout and a normal or reverse position.")
+			if _, ok := sim.positions[move.Name]; !ok {
+				return Detection{}, Invalid("Choose a saved turnout.")
 			}
-			if owner := switches[move.Name]; owner != "" {
-				return Detection{}, Conflict("Turnout locked by " + owner + ".")
+			if move.Simulation != nil {
+				if move.Position != "" {
+					return Detection{}, Invalid("Configure feedback separately from throwing the turnout.")
+				}
+				if err := sim.configure(move.Name, switches[move.Name], *move.Simulation); err != nil {
+					return Detection{}, err
+				}
+			} else {
+				if move.Position != "normal" && move.Position != "reverse" {
+					return Detection{}, Invalid("Choose a saved turnout and a normal or reverse position.")
+				}
+				if owner := switches[move.Name]; owner != "" {
+					return Detection{}, Conflict("Turnout locked by " + owner + ".")
+				}
+				if sim.positions[move.Name] == "unknown" {
+					return Detection{}, Conflict("Wait for turnout feedback.")
+				}
+				sim.throw(move.Name, move.Position, time.Now())
 			}
-			sim.positions[move.Name] = move.Position
 		}
 		sim.version++
 	}
@@ -209,7 +239,7 @@ func (sim *Detectors) evaluate(revision int64, drawing Drawing, in *DetectorInpu
 		sim.setReading(drawing, key, in.State)
 		sim.version++
 	}
-	result := Detection{Routes: routes, Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: sim.blockReadings(segments)}
+	result := Detection{Feedback: maps.Clone(sim.feedback), Routes: routes, Positions: maps.Clone(sim.positions), Revision: revision, Version: sim.version, Blocks: sim.blockReadings(segments)}
 	result.Trains = make([]TrainState, 0, len(sim.trains))
 	for _, r := range drawing.Routes {
 		if t := sim.trains[r.Name]; t != nil {

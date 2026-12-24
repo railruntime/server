@@ -157,7 +157,7 @@ function CabRoute({
             )}
             {status?.locked && !occupiedRoutes.has(route.name) && (
               <Button
-                disabled={monitor.busy || !!status.reason}
+                disabled={monitor.busy || !status.canRelease}
                 onClick={() => monitor.setLock(route.name, true)}
               >
                 Release route
@@ -186,7 +186,12 @@ function CabRoute({
             signalReadings={monitor.readings}
             blockLayer={{ readings: monitor.readings }}
             route={route}
-            aligned={status?.locked}
+            aligned={
+              status?.locked &&
+              Object.entries(monitor.routes?.[route.name] ?? {}).every(
+                ([name, target]) => monitor.positions?.[name] === target,
+              )
+            }
           />
         </svg>
       )}

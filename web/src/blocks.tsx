@@ -14,12 +14,21 @@ type Block = {
   sections: Record<string, Indication>;
   uncovered: number;
 };
+export type TurnoutSimulation = {
+  delayMs: number;
+  fault: "none" | "stuck" | "offline";
+};
 type Detection = {
+  feedback: Record<
+    string,
+    TurnoutSimulation & { requested?: Turnout["position"]; moving: boolean }
+  >;
   trains: TrainState[];
   interlocking: Record<
     string,
     {
       locked: boolean;
+      canRelease: boolean;
       reason?: string;
       progress?: {
         entered: number;
@@ -32,7 +41,7 @@ type Detection = {
   >;
   lockedTurnouts: Record<string, string>;
   routes: Record<string, Record<string, Turnout["position"]>>;
-  positions: Record<string, Turnout["position"]>;
+  positions: Record<string, Turnout["position"] | "unknown">;
   revision: number;
   version: number;
   blocks: Block[];
@@ -82,7 +91,7 @@ export function useDetection(revision?: number) {
   useChanges(["detection", "plan"], read);
   async function write(
     path: string,
-    fields: Record<string, string | boolean | number>,
+    fields: Record<string, string | boolean | number | TurnoutSimulation>,
     headers?: Record<string, string>,
   ) {
     if (!data || busy || failed || data.revision !== revision) return;
@@ -140,6 +149,9 @@ export function useDetection(revision?: number) {
         rfidRevision: consist?.revision ?? 0,
       }),
     positions: snapshot?.positions,
+    feedback: snapshot?.feedback,
+    configure: (name: string, simulation: TurnoutSimulation) =>
+      write("layout/turnout", { name, simulation }),
     interlocking: snapshot?.interlocking,
     lockedTurnouts: new Map(Object.entries(snapshot?.lockedTurnouts ?? {})),
     simulate: (block: string, section: string, state: Indication) =>

@@ -1101,19 +1101,28 @@ paths:
     parameters:
     - {$ref: '#/components/parameters/LayoutId'}
     put:
-      summary: Set one simulated turnout as an operator or admin
+      summary: Throw a simulated turnout or configure its feedback as an operator or admin
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [revision, version, name, position]
+              required: [revision, version, name]
+              oneOf:
+                - required: [position]
+                - required: [simulation]
               properties:
                 revision: {type: integer, format: int64}
                 version: {type: integer, format: int64}
                 name: {type: string}
                 position: {type: string, enum: [normal, reverse]}
+                simulation:
+                  type: object
+                  required: [fault]
+                  properties:
+                    delayMs: {type: integer, minimum: 0, maximum: 30000, default: 0}
+                    fault: {type: string, enum: [none, stuck, offline]}
       responses:
         '200':
           description: Updated simulation snapshot
@@ -2204,7 +2213,7 @@ components:
       enum: [unknown, clear, occupied]
     DetectionResponse:
       type: object
-      required: [revision, version, blocks, positions, routes, interlocking, lockedTurnouts, trains]
+      required: [revision, version, blocks, positions, feedback, routes, interlocking, lockedTurnouts, trains]
       properties:
         trains:
           type: array
@@ -2227,11 +2236,12 @@ components:
           additionalProperties: {type: string}
         interlocking:
           type: object
-          description: Current lock and reason preventing lock or release by route name
+          description: Reservation and reason preventing alignment or start. Check canRelease separately.
           additionalProperties:
             type: object
-            required: [locked]
+            required: [locked, canRelease]
             properties:
+              canRelease: {type: boolean, description: Manual release permitted even if known points disagree with the request}
               locked: {type: boolean}
               progress:
                 type: object
@@ -2252,8 +2262,19 @@ components:
             additionalProperties: {type: string, enum: [normal, reverse]}
         positions:
           type: object
-          description: Current simulated positions keyed by turnout name
-          additionalProperties: {type: string, enum: [normal, reverse]}
+          description: Reported positions keyed by turnout name. Unknown during travel or sensor loss.
+          additionalProperties: {type: string, enum: [normal, reverse, unknown]}
+        feedback:
+          type: object
+          description: Simulation settings and last request keyed by turnout name for this drawing revision
+          additionalProperties:
+            type: object
+            required: [delayMs, fault, moving]
+            properties:
+              delayMs: {type: integer, minimum: 0, maximum: 30000}
+              fault: {type: string, enum: [none, stuck, offline]}
+              moving: {type: boolean}
+              requested: {type: string, enum: [normal, reverse]}
         revision: {type: integer, format: int64}
         version: {type: integer, format: int64}
         blocks:

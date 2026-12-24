@@ -281,7 +281,7 @@ func (sim *Detectors) crossings(t *testTrain) bool {
 func (sim *Detectors) TickTrain(now time.Time) bool {
 	sim.mu.Lock()
 	defer sim.mu.Unlock()
-	notify := false
+	notify := sim.finishDueThrows(now)
 	for _, t := range sim.trains {
 		if sim.tickOne(t, now) {
 			notify = true

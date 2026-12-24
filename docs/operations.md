@@ -257,12 +257,25 @@ These simulated readings grant no movement authority. Verify actual occupancy an
 1. In **Track layout → Turnouts**, set the positions you want to trace. Select the first segment and choose **Trace A → B** or **Trace B → A**. The path must cross at least one configured turnout.
 2. Enter a route name, choose **End route at**, then **Add route**. You can restore the starting positions before **Save plan**. The path keeps its original direction and track choices. Rename or remove routes in the Plan panel.
 3. In **Plan → Named routes**, choose an occupancy rule. Full coverage requires every segment to belong to a clear block. **Allow unassigned track** skips segments without a block. Both rules reject occupied and unknown blocks, including incomplete detector coverage. Save the plan.
-4. In **Dispatcher**, select a route. A dashed blue outline previews the path. A solid outline means the switches match. Only **Locked** reserves those simulated switches. Operators and admins can choose **Align and lock** even when the switches already match.
+4. In **Dispatcher**, select a route. A dashed blue outline previews the path. A solid outline means the switches match. Both **Reserved** and **Locked** exclude conflicting routes. Wait for **Locked** and clear blocks before starting. Operators and admins can choose **Align and lock** even when the switches already match.
 5. Use **Release route** after the blocks clear. Release leaves the switches in place. Closing the browser leaves the lock active. Any operator or admin can release it when the rule permits. Release all routes before saving plan changes.
 
 Routes sharing a segment, block or turnout conflict automatically. For other conflicts such as a diamond crossing, give both routes the same **Conflict group**. The server does not infer conflicts from crossing lines alone.
 
 Locks are shared during a server run. Restarting the server clears locks and detector readings. The route lock protects simulated turnout positions. It does not enforce signal aspects, control physical hardware or grant movement authority.
+
+### Turnout feedback
+
+Use **Dispatcher → Simulated turnout → Simulate** to change a switch for everyone viewing this layout. The default is **Instant** with no fault. Settings and requests reset on a plan revision or server restart. Travel uses elapsed time even when the economy is paused. Operators can change settings while the turnout is stationary and its route has no train.
+
+Try this on Pine Ridge & River with no active trains.
+
+1. In **Track layout → Blocks**, set all North and Mine sections clear. Return to **Dispatcher**. Choose **Mine spur**, then **Summit**. Start with the points normal.
+2. Set **Throw delay** to **2 s**, select **Stuck points** and choose **Align and lock**. During travel, **Reported** reads unknown, the map shows a question mark and dependent signals show Stop. North main remains excluded.
+3. After two seconds, compare **Requested reverse** with **Reported normal**. The route remains reserved and train placement is blocked. Select **None**, release the clear route and align it again. Clearing a fault never retries a throw.
+4. Before launching a train, try **Sensor offline**. The points disappear from live indication and the route cannot be released. Restore **None** to read the last simulated position. An interrupted automatic release cycle requires manual release and a new lock.
+
+The server models local feedback in memory. It does not connect to the desktop hub bench. Block readings continue to come from the existing simulated sections. This exercise cannot establish hardware timing, sensor freshness or authority to move physical equipment.
 
 ### Automatic route release
 

@@ -57,7 +57,10 @@ func (sim *Detectors) advance(d Drawing, key sectionKey, state string, blocks []
 		if !relevant {
 			continue
 		}
+		alignment, _ := sim.alignment(sim.routeSettings[r.Name], true)
 		switch {
+		case alignment != "":
+			p.Fault = alignment
 		case state == "unknown":
 			p.Fault = "Detector reading lost."
 		case state == "occupied":

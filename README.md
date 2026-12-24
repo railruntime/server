@@ -12,6 +12,8 @@ Open **History** on a locomotive in Roster or Live operations to review [control
 
 Check [Fleet readiness](docs/bench.md#fleet-readiness) in Roster to compare service restrictions, commissioning evidence and current simulator conditions.
 
+Try [turnout delays and faults](docs/operations.md#turnout-feedback) in Dispatcher with the Pine Ridge & River demo.
+
 ## Start locally
 
 From the repository root with Docker Compose v2 and OpenSSL, generate private credentials once and start the services.
