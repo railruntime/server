@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { HandheldInputs } from "./handheldInputs";
 import { Hubs } from "./hubs";
 import { SpeedMatching } from "./speedMatching";
 import { Firmware } from "./firmwarePanel";
@@ -152,6 +153,7 @@ export function Devices({
           "Simulators",
           "Layout hubs",
           "Handheld",
+          "Handheld inputs",
           "Speed matching",
           "Board setup",
           "Firmware",
@@ -177,6 +179,8 @@ export function Devices({
         <SpeedMatching equipment={locos} consists={consists} />
       ) : view === "Handheld" ? (
         <HandheldFleet equipment={locos} consists={consists} />
+      ) : view === "Handheld inputs" ? (
+        <HandheldInputs />
       ) : view === "Firmware" ? (
         <Firmware />
       ) : view === "Board setup" ? (

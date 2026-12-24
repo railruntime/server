@@ -2,6 +2,30 @@
 
 Use a native server and the protocol desktop simulator on the same trusted workstation. Each simulated locomotive has its own desktop bench process and key. The native Go server polls them independently. Monitoring is the default. Browser commands require an explicit opt-in on each host simulator. USB boards cannot use this mode. The layout simulator and its emergency stop remain separate.
 
+## Handheld inputs over USB
+
+Open **Devices → Handheld inputs** on localhost or HTTPS with Web Serial support. Use the throttle default simulation image on an isolated bench. Close any other monitor and use the primary console (normally a USB bridge to UART0 at 115200 baud). Opening the port can reset the board. Use a trusted computer and site. Anyone with console access can change the settings.
+
+1. Choose **Read handheld** and select its port. Check the 12-digit board ID and saved revision. A read replaces preview edits.
+2. Choose signed dial or an external switch. Set the step, limit, fast turn multiplier and reversal preference. Assign function slots to keys and a pulsed slot to the lever. Stop and standstill checks stay fixed.
+3. Choose **Save and verify**. The browser rechecks the board and revision, writes the profile, then reads it back. If verification fails, read again before retrying. **Use standard settings** only changes the draft until saved.
+4. Power cycle and read again to verify persistence on hardware. The startup simulation uses the stored profile. No physical inputs or wireless diagnostic controls are connected to this editor yet.
+
+The browser talks directly to the selected board. Profiles remain in the handheld's nonvolatile storage. No PostgreSQL record or ongoing server connection is needed. This is separate from the offline fleet export and locomotive function definitions.
+
+### Rehearse without a board
+
+With sibling throttle and protocol checkouts, use the protocol revision required by throttle. Build a test console from the throttle directory.
+
+```sh
+cpp="${RAILRUNTIME_PROTOCOL:-../protocol}/reference/cpp"
+export RAILRUNTIME_INPUT_CONSOLE="$(mktemp -d)/rr-input-console"
+c++ -std=c++17 -Imain -I"$cpp" "$cpp/wire.cpp" "$cpp/control.cpp" \
+    main/simulation.cpp test/console.cpp -o "$RAILRUNTIME_INPUT_CONSOLE"
+```
+
+From the server directory use the disposable PostgreSQL browser test environment and a fresh web build. Run `node tests/browser/session.mjs --inputs`. Chromium uses simulated serial streams and starts the host console with the previous record for each request. This checks the actual C++ parser and simulation without exercising flash or USB hardware.
+
 ## Offline handheld fleet
 
 Open **Devices → Handheld**. Select one to four in-service locomotives in the order you want on the dial. Download **handheld.json**. From the protocol repository run `python3 -B reference/bench/app.py --roster /path/to/handheld.json`. No device binding, key or running server is needed after download.
