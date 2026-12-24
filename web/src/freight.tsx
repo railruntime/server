@@ -38,6 +38,8 @@ export type Order = {
   remaining: number;
 };
 type Receipt = {
+  railFee?: string;
+  railCost?: string;
   lateMinutes?: number;
   discount: string;
   id: number;
@@ -913,6 +915,11 @@ export function Freight({
                       #{r.id} · {r.car} · {r.cargo}
                     </strong>
                     <time>{r.date}</time>
+                    {r.railFee !== undefined && (
+                      <div className="text-sm">
+                        Railroad · {r.railFee} fee · {r.railCost} cost
+                      </div>
+                    )}
                     {r.lateMinutes !== undefined && <div className="text-sm">
                       {r.lateMinutes ? r.lateMinutes+" min late · "+r.discount+" credits off" : "On time"}
                     </div>}

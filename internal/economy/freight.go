@@ -40,14 +40,16 @@ type Order struct {
 	Remaining   int64   `json:"remaining"`
 }
 type Receipt struct {
-	LateMinutes *int64 `json:"lateMinutes,omitempty"`
-	Discount    string `json:"discount"`
-	ID          int64  `json:"id"`
-	Car         string `json:"car"`
-	Cargo       string `json:"cargo"`
-	Origin      string `json:"origin"`
-	Destination string `json:"destination"`
-	Date        string `json:"date"`
+	RailFee     *string `json:"railFee,omitempty"`
+	RailCost    *string `json:"railCost,omitempty"`
+	LateMinutes *int64  `json:"lateMinutes,omitempty"`
+	Discount    string  `json:"discount"`
+	ID          int64   `json:"id"`
+	Car         string  `json:"car"`
+	Cargo       string  `json:"cargo"`
+	Origin      string  `json:"origin"`
+	Destination string  `json:"destination"`
+	Date        string  `json:"date"`
 }
 type Siding struct {
 	LocationID string `json:"locationId"`
@@ -118,7 +120,7 @@ func (s Store) Freight(ctx context.Context) (out Board, err error) {
 		if e != nil {
 			return e
 		}
-		out.Receipts, e = list[Receipt](ctx, tx, `SELECT late_minutes,discount::text,id,car,cargo,origin,destination,to_char(delivered_at,'YYYY-MM-DD HH24:MI') FROM freight_receipt WHERE economy_id=$1 ORDER BY delivered_at DESC,id DESC LIMIT 50`, s.id())
+		out.Receipts, e = list[Receipt](ctx, tx, `SELECT rail_fee::text,rail_cost::text,late_minutes,discount::text,id,car,cargo,origin,destination,to_char(delivered_at,'YYYY-MM-DD HH24:MI') FROM freight_receipt WHERE economy_id=$1 ORDER BY delivered_at DESC,id DESC LIMIT 50`, s.id())
 		if e != nil {
 			return e
 		}
@@ -308,10 +310,11 @@ func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) 
 				return err
 			}
 			_, e = tx.Exec(ctx, `WITH done AS (DELETE FROM freight WHERE id=$1 RETURNING *)
- INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at,equipment_id,recorded_by,economy_id,supplier_id,customer_id,sale,production_cost,transfer_cost,late_minutes,discount)
+ INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at,equipment_id,recorded_by,economy_id,supplier_id,customer_id,sale,production_cost,transfer_cost,late_minutes,discount,rail_fee,rail_cost)
  SELECT f.id,concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,s.simulated_at,e.id,$2,f.economy_id,
  f.supplier,f.customer,price.gross-price.discount,round(f.amount*v.unit_cost,2),coalesce(t.cost,0),
- CASE WHEN f.contract_due IS NOT NULL THEN greatest(0,s.elapsed_minutes-f.contract_due) END,price.discount
+ CASE WHEN f.contract_due IS NOT NULL THEN greatest(0,s.elapsed_minutes-f.contract_due) END,price.discount,
+ CASE WHEN s.rail_enabled THEN s.rail_fee END,CASE WHEN s.rail_enabled THEN s.rail_cost END
  FROM done f LEFT JOIN inventory v ON v.industry_id=f.supplier AND v.commodity_id=f.commodity_id AND v.direction='produces'
  LEFT JOIN transfer_trip t ON t.order_id=f.id JOIN equipment e ON e.id=f.car_id JOIN commodity c ON c.id=f.commodity_id
  JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id

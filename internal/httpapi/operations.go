@@ -43,7 +43,7 @@ func operatingRoutes(m *http.ServeMux, s operations.Store) {
 		}
 		id, err := s.Change(r.Context(), cmd)
 		switch {
-		case errors.Is(err, operations.Invalid):
+		case errors.Is(err, operations.Invalid), errors.Is(err, operations.InvalidExpense):
 			send(w, 400, err.Error())
 		case errors.Is(err, operations.Conflict):
 			send(w, 409, err.Error())

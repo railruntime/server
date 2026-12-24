@@ -177,7 +177,7 @@ func TestUpgradeEconomy(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Rebuild the old singleton and pre-membership tables in the private schema.
-	_, err = db.Exec(ctx, `DROP TABLE local_freight,transfer_trip,transfer_link; DROP VIEW industry_economy;
+	_, err = db.Exec(ctx, `DROP TABLE rail_expense,local_freight,transfer_trip,transfer_link; DROP VIEW industry_economy;
  ALTER TABLE track_layout DROP COLUMN economy_id;
  ALTER TABLE freight DROP COLUMN economy_id;
  ALTER TABLE freight_receipt DROP COLUMN economy_id;

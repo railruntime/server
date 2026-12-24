@@ -375,6 +375,15 @@ async function main() {
   const report = (page) => read(page, "operating-sessions/" + session);
   const freight = (page) => read(page, "freight?economyId=main");
   const economy = (page) => read(page, "economy?economyId=main");
+  if (manifest) {
+    await go(dispatcher, "Economy");
+    await button(dispatcher, "Edit railroad rates").click();
+    await dispatcher.getByLabel("Track railroad finances").check();
+    await dispatcher.getByLabel("Freight fee per delivery").fill("25.50");
+    await dispatcher.getByLabel("Operating cost per delivery").fill("4.25");
+    await button(dispatcher, "Save railroad rates").click();
+    await dispatcher.getByText(/Per delivery · 25.50 credits earned/).waitFor();
+  }
   const before = await economy(dispatcher);
   assert.equal(before.clock.running, false);
   await go(dispatcher, "Freight");
@@ -635,6 +644,21 @@ async function main() {
     orders.slice(loads).map((o) => o.id),
   );
   await go(crew, "Sessions");
+  if (manifest) {
+    const finances = crew.getByRole("region", { name: "Session finances" });
+    await finances.getByText("42.50", { exact: true }).waitFor();
+    await finances.getByLabel("Expense description").fill("Yard fuel");
+    await finances.getByLabel("Amount in credits").fill("7.20");
+    await button(finances, "Record expense").click();
+    await finances.getByText("35.30", { exact: true }).waitFor();
+    await finances.getByLabel("Expense description").fill("Duplicate charge");
+    await finances.getByLabel("Amount in credits").fill("2.00");
+    await button(finances, "Record expense").click();
+    await finances.getByText("33.30", { exact: true }).waitFor();
+    crew.once("dialog", (d) => d.accept());
+    await button(finances.getByText(/Duplicate charge/).locator(".."), "Void").click();
+    await finances.getByText("35.30", { exact: true }).waitFor();
+  }
   crew.once("dialog", (d) => d.accept());
   await button(crew, "End session").click();
   await crew.getByText("Session summary", { exact: true }).waitFor();
@@ -655,6 +679,14 @@ async function main() {
     after.stocks.map((s) => [s.industry, s.quantity]),
   );
   assert(summary.ended);
+  if (manifest) {
+    assert.equal(summary.railroad[0].profit, "35.30");
+    assert.equal(summary.expenses[0].voidedBy, "casey");
+    assert.equal(after.railroad.totals.profit, "35.30");
+    assert.equal(await button(crew, "Record expense").count(), 0);
+  } else {
+    assert.deepEqual(summary.railroad, []);
+  }
   assert.deepEqual(
     [
       summary.moves,
@@ -710,6 +742,7 @@ async function main() {
   const saved = await economy(review);
   assert.deepEqual(saved.stocks, after.stocks);
   assert.deepEqual(saved.statements, after.statements);
+  assert.deepEqual(saved.railroad, after.railroad);
   const board = await freight(review);
   assert.deepEqual(board.receipts, final.receipts);
   assert.equal(board.sessionId, 0);

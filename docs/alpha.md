@@ -66,7 +66,7 @@ The `--local` run configures a loading tipple and an unloading pit. It checks th
 
 ### Two-order manifest variant
 
-The `--manifest` run adds both hoppers to Twin Peaks, starts both loads before advancing time, then restarts the server and hands the manifest to the second operator. Verify two moves, four units, two deliveries in 25 simulated minutes and two durable receipts. The run also checks one setout and the mobile cab controls. See [Train manifests](operations.md#train-manifests).
+The `--manifest` run adds both hoppers to Twin Peaks, starts both loads before advancing time, then restarts the server and hands the manifest to the second operator. Verify two moves, four units, two deliveries in 25 simulated minutes and two durable receipts. The run also checks one setout and the mobile cab controls. It enables [railroad finances](operations.md#railroad-finances), records fuel, voids a duplicate charge and verifies 35.30 credits of operating profit after restart. See [Train manifests](operations.md#train-manifests).
 
 ## Hub failure rehearsal
 

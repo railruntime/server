@@ -497,6 +497,18 @@ The recipe stops if a member is disabled or there is too little material or stor
 
 Edit hourly rates in the inventory forms. To restore independent operation, clear every recipe checkbox and save. For freight margins, use production cost for processing expenses only if purchased materials are already recorded as purchases.
 
+## Railroad finances
+
+Tracking starts off. In **Economy → Railroad finances**, pause the selected economy and choose **Edit railroad rates**. Check **Track railroad finances**, set a freight fee and operating cost per delivery, then save. Use simulated credits with up to two decimal places. Enter zero for either rate if appropriate.
+
+- **Confirm delivery** records one freight fee and one delivery cost using the rates then in effect. A multi-car order split into separate assignments earns one fee per confirmed receipt. Empty moves, transfers and order generation alone earn nothing. Check **Freight → Recent deliveries** for the recorded amounts.
+- **Sessions** shows operating profit by economy. During an active session enter an expense description and amount under the relevant economy. Use **Void** to correct an entry, then record the replacement. Both the entry and its correction remain visible with the crew names. Closing a session locks its expenses.
+- **Economy** shows lifetime totals for the selected economy, including deliveries outside sessions. Each delivery belongs to the session active at confirmation, even if loading began earlier. All tracked receipts count, including those beyond the recent history list. Changes to rates or disabling tracking preserve historical totals. Untracked deliveries stay unpriced.
+
+Operating profit equals freight revenue less delivery costs and additional expenses. For example, two deliveries at 25.50 credits earn 51.00. At 4.25 per delivery plus 7.20 for fuel, operating profit is 35.30 credits. Avoid counting the same fuel in both the per-delivery rate and session expenses.
+
+These simulated railroad accounts are independent of industry sales, contract discounts, production costs and transfer fees. No customer balance is debited for the railroad fee. A loss never stops dispatch or control.
+
 ## Industry accounts
 
 Pause the simulation in **Economy** and edit a producing inventory. Set the sale price and production cost per unit in credits. Both default to zero. Finish outstanding orders for that inventory before changing its rates.

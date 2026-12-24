@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"github.com/railruntime/server/internal/activity"
+	"github.com/railruntime/server/internal/finance"
 	"log"
 	"math"
 	"time"
@@ -88,6 +89,7 @@ type Stock struct {
 	Demand          float64         `json:"demand"`
 }
 type State struct {
+	Railroad   Railroad    `json:"railroad"`
 	Shipments  []Shipment  `json:"shipments"`
 	Statements []Statement `json:"statements"`
 	Clock      Clock       `json:"clock"`
@@ -121,12 +123,17 @@ type Setting struct {
 func (s Store) Read(ctx context.Context) (out State, err error) {
 	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		c := &out.Clock
-		if err := tx.QueryRow(ctx, `SELECT to_char(simulated_at,'YYYY-MM-DD"T"HH24:MI'),running,multiplier,offline,revision FROM simulation WHERE economy_id=$1`, s.id()).Scan(&c.Date, &c.Running, &c.Multiplier, &c.Offline, &c.Revision); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT rail_fee::text,rail_cost::text,to_char(simulated_at,'YYYY-MM-DD"T"HH24:MI'),running,multiplier,offline,revision FROM simulation WHERE economy_id=$1`, s.id()).Scan(&out.Railroad.Fee, &out.Railroad.Cost, &c.Date, &c.Running, &c.Multiplier, &c.Offline, &c.Revision); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return Invalid("Unknown economy.")
 			}
 			return err
 		}
+		totals, err := finance.Read(ctx, tx, s.id(), 0)
+		if err != nil {
+			return err
+		}
+		out.Railroad.Totals = totals[0]
 		rows, err := tx.Query(ctx, `WITH reserved AS (
  SELECT supplier AS industry_id, commodity_id,'produces' AS direction,sum(amount) AS amount
  FROM freight WHERE economy_id=$1 AND stage IN ('assigned','loading') GROUP BY supplier,commodity_id

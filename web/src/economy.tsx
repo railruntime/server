@@ -1,3 +1,4 @@
+import { RailroadFinances, type RailroadAccount } from "./finance";
 import { ContractFields, ContractBalance, type Contract } from "./contracts";
 import { useChanges } from "./live";
 import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
@@ -54,7 +55,7 @@ type Statement = {
   transfers: string;
   margin: string;
 };
-export type Snapshot = { shipments: Shipment[]; clock: Clock; stocks: Stock[]; statements: Statement[] };
+export type Snapshot = { railroad: RailroadAccount; shipments: Shipment[]; clock: Clock; stocks: Stock[]; statements: Statement[] };
 
 function Statements({ rows }: { rows: Statement[] }) {
   return (
@@ -493,7 +494,7 @@ export function Economy({
     () => void load(true),
     busy,
   );
-  async function write(resource: "inventory" | "clock" | "recipe", body: object) {
+  async function write(resource: "inventory" | "clock" | "recipe" | "railroad", body: object) {
     if (!state || busy) return false;
     setBusy(true);
     seq.current++;
@@ -564,6 +565,13 @@ export function Economy({
                 running={state.clock.running}
                 busy={busy}
                 save={(body) => write("recipe", body)}
+              />
+              <RailroadFinances
+                key={state.clock.revision}
+                account={state.railroad}
+                running={state.clock.running}
+                busy={busy}
+                save={(body) => write("railroad", body)}
               />
               <Statements rows={state.statements} />
               <div className="stockTools">

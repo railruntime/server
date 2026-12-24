@@ -1,3 +1,4 @@
+import { SessionFinance, type SessionFinances } from "./finance";
 import { useEffect, useRef, useState } from "react";
 import type { Identity } from "./accounts";
 import type { Equipment } from "./main";
@@ -25,7 +26,7 @@ type EventRow = {
   destination: string;
   actor: string;
 };
-type Report = Session & {
+type Report = Session & SessionFinances & {
   jobs: {
     orderId: number;
     car: string;
@@ -216,8 +217,8 @@ export function Sessions({ identity, equipment }: Props) {
     (e) => !e.outOfService && !included.has(e.id),
   );
   const [writeError, setWriteError] = useState("");
-  async function change(action: string, equipmentId?: string) {
-    if (busy) return;
+  async function change(action: string, equipmentId?: string, fields?: object) {
+    if (busy) return false;
     const id = action === "start" ? undefined : active?.id;
     if (
       action === "end" &&
@@ -227,7 +228,7 @@ export function Sessions({ identity, equipment }: Props) {
           " for everyone? Unfinished claims will be released. Freight progress and clock settings will be kept.",
       )
     )
-      return;
+      return false;
     setBusy(true);
     setWriteError("");
     ++version.current;
@@ -238,6 +239,7 @@ export function Sessions({ identity, equipment }: Props) {
         id,
         name: action === "start" ? name.trim() : undefined,
         equipmentId,
+        ...fields,
       });
       if (action === "add") window.scrollTo(0, 0);
       if (action === "start") {
@@ -245,8 +247,10 @@ export function Sessions({ identity, equipment }: Props) {
         selection = 0;
         setSelected(0);
       }
+      return true;
     } catch (e) {
       setWriteError((e as Error).message);
+      return false;
     } finally {
       await load(selection);
       setBusy(false);
@@ -354,6 +358,15 @@ export function Sessions({ identity, equipment }: Props) {
             )}
           </div>
           <Summary report={report} asOf={data.asOf} />
+          <SessionFinance
+            key={report.id}
+            report={report}
+            editable={!viewer && !report.ended && active?.id === report.id}
+            busy={busy}
+            save={(action, fields) => change(action, undefined, {
+              ...fields, expenseRevision: report.expenseRevision,
+            })}
+          />
           {!viewer && !report.ended && active?.id === report.id && (
             <>
               <div className="meta mt-4">

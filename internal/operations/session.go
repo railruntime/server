@@ -11,14 +11,19 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/railruntime/server/internal/activity"
+	"github.com/railruntime/server/internal/finance"
 )
 
 type Store struct{ DB *pgxpool.Pool }
 type Command struct {
-	Action    string `json:"action"`
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Equipment string `json:"equipmentId"`
+	EconomyID       string `json:"economyId"`
+	Amount          string `json:"amount"`
+	ExpenseRevision *int64 `json:"expenseRevision"`
+	ExpenseID       int64  `json:"expenseId"`
+	Action          string `json:"action"`
+	ID              int64  `json:"id"`
+	Name            string `json:"name"`
+	Equipment       string `json:"equipmentId"`
 }
 
 var Conflict = errors.New("The active operating session changed. Refresh and try again.")
@@ -60,6 +65,16 @@ func (s Store) Change(ctx context.Context, c Command) (int64, error) {
 				return err
 			}
 			if _, err = tx.Exec(ctx, "UPDATE operating_state SET active_id=$1", c.ID); err != nil {
+				return err
+			}
+		case "expense", "voidExpense":
+			verb = "Recorded expense"
+			if c.Action == "voidExpense" {
+				verb = "Voided expense"
+			}
+			var err error
+			subject, err = saveExpense(ctx, tx, c, actor)
+			if err != nil {
 				return err
 			}
 		case "end":
@@ -138,7 +153,10 @@ type Job struct {
 	Outcome     string `json:"outcome"`
 }
 type Report struct {
-	Jobs []Job `json:"jobs"`
+	Railroad        []finance.Totals `json:"railroad"`
+	Expenses        []Expense        `json:"expenses"`
+	ExpenseRevision int64            `json:"expenseRevision"`
+	Jobs            []Job            `json:"jobs"`
 	Session
 	Crew      []string `json:"crew"`
 	Equipment []Item   `json:"equipment"`
@@ -175,6 +193,17 @@ func (s Store) Report(ctx context.Context, id int64) (out Report, err error) {
 			return Missing
 		}
 		out.Session = sessions[0]
+		out.Railroad, e = finance.Read(ctx, tx, "", id)
+		if e != nil {
+			return e
+		}
+		if e = tx.QueryRow(ctx, "SELECT expense_revision FROM operating_session WHERE id=$1", id).Scan(&out.ExpenseRevision); e != nil {
+			return e
+		}
+		out.Expenses, e = collect[Expense](ctx, tx, `SELECT id,economy_id,label,amount::text,actor,coalesce(voided_by,'') FROM rail_expense WHERE session_id=$1 ORDER BY id DESC`, id)
+		if e != nil {
+			return e
+		}
 		rows, e := tx.Query(ctx, "SELECT username FROM operating_crew WHERE session_id=$1 ORDER BY username", id)
 		if e != nil {
 			return e
