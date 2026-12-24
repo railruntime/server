@@ -2322,6 +2322,10 @@ components:
                 required: [kind, a, b]
                 properties:
                   block: {type: string, maxLength: 48}
+                  checkpoints:
+                    type: object
+                    description: Unique RFID checkpoint IDs on this layout mapped to the segment parameter from A to B.
+                    additionalProperties: {type: number, minimum: 0, maximum: 1}
                   section: {type: string, maxLength: 48, description: Requires a block and is scoped to it}
                   kind: {type: string, enum: [straight, arc, flex]}
                   a: {$ref: '#/components/schemas/PlanPoint'}

@@ -20,7 +20,7 @@ type Passage = {
   receivedAt: string;
   actor: string;
 };
-type Registry = {
+export type Registry = {
   tags: Record<string, string>;
   checkpoints: { id: string; reader: string; locationId: string | null }[];
   passages: Passage[];

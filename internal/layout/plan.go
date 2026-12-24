@@ -13,12 +13,13 @@ type Point struct {
 	Y float64 `json:"y"`
 }
 type Segment struct {
-	Block   string `json:"block,omitempty"`
-	Section string `json:"section,omitempty"`
-	Kind    string `json:"kind"`
-	A       Point  `json:"a"`
-	B       Point  `json:"b"`
-	Control *Point `json:"control,omitempty"`
+	Checkpoints map[string]float64 `json:"checkpoints,omitempty"`
+	Block       string             `json:"block,omitempty"`
+	Section     string             `json:"section,omitempty"`
+	Kind        string             `json:"kind"`
+	A           Point              `json:"a"`
+	B           Point              `json:"b"`
+	Control     *Point             `json:"control,omitempty"`
 }
 type Drawing struct {
 	Routes   []Route          `json:"routes,omitempty"`
@@ -63,7 +64,14 @@ func (d Drawing) validateGeometry() error {
 	if err := d.validateBlocks(); err != nil {
 		return err
 	}
+	seen := make(map[string]bool)
 	for _, s := range d.Segments {
+		for id, at := range s.Checkpoints {
+			if id == "" || seen[id] || at < 0 || at > 1 || len(seen) >= 10000 {
+				return Invalid("Place each RFID checkpoint once at a position between 0 and 1.")
+			}
+			seen[id] = true
+		}
 		if !inside(s.A) || !inside(s.B) || s.A == s.B {
 			return Invalid("Use distinct endpoints inside the plan.")
 		}
@@ -116,6 +124,12 @@ func (s Store) SavePlan(ctx context.Context, p Plan, sim *Detectors) (int64, err
 	for id := range p.Drawing.Pins {
 		ids = append(ids, id)
 	}
+	checkpoints := []string{}
+	for _, segment := range p.Drawing.Segments {
+		for id := range segment.Checkpoints {
+			checkpoints = append(checkpoints, id)
+		}
+	}
 	sim.mu.Lock()
 	defer sim.mu.Unlock()
 	if len(sim.locked) > 0 {
@@ -123,9 +137,13 @@ func (s Store) SavePlan(ctx context.Context, p Plan, sim *Detectors) (int64, err
 	}
 	var revision int64
 	err := activity.Row(ctx, s.DB, `UPDATE track_layout SET physical_plan=$1,plan_background=$2,plan_revision=plan_revision+1
- WHERE id=$5 AND EXISTS(SELECT FROM railroad) AND plan_revision=$3 AND (SELECT count(*) FROM location WHERE layout_id=$5 AND id::text=ANY($4::text[]))=cardinality($4::text[]) RETURNING plan_revision`, p.Drawing, p.Image, p.Revision, ids, s.LayoutID).Scan(&revision)
+ WHERE id=$5 AND EXISTS(SELECT FROM railroad) AND plan_revision=$3
+ AND (SELECT count(*) FROM location WHERE layout_id=$5 AND id::text=ANY($4::text[]))=cardinality($4::text[])
+ AND (SELECT count(*) FROM rfid_checkpoint c JOIN location l ON l.id=c.location_id
+      WHERE l.layout_id=$5 AND c.id=ANY($6::text[]))=cardinality($6::text[])
+ RETURNING plan_revision`, p.Drawing, p.Image, p.Revision, ids, s.LayoutID, checkpoints).Scan(&revision)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, Conflict("Plan or pinned locations changed. Reload the plan and review before saving.")
+		return 0, Conflict("Plan, pinned locations or RFID checkpoints changed. Reload the plan and review before saving.")
 	}
 	if err == nil {
 		// Reject pending commands that read the old plan before this save.

@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/railruntime/server/internal/layout"
 	"github.com/railruntime/server/internal/roster"
 )
 
@@ -50,6 +52,33 @@ func TestRFID(t *testing.T) {
 	a := create("equipment", `{"kind":"Hopper","roadNumber":"11"}`)
 	b := create("equipment", `{"kind":"Hopper","roadNumber":"12"}`)
 	call(admin, "POST", "rfid/checkpoints", fmt.Sprintf(`{"id":"west","reader":"test","locationId":%q}`, place), 201)
+	plan := parse[layout.Plan](t, call(op, "GET", "layout/plan", "", 200).Body.Bytes())
+	segment := layout.Segment{Kind: "straight", B: layout.Point{X: 10}, Checkpoints: map[string]float64{"west": 0.25}}
+	save := func(status int, segments ...layout.Segment) {
+		t.Helper()
+		plan.Drawing.Segments = segments
+		body, err := json.Marshal(plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		call(op, "PUT", "layout/plan", string(body), status)
+	}
+	save(400, segment, segment)
+	segment.Checkpoints["west"] = 1.2
+	save(400, segment)
+	segment.Checkpoints["west"] = 0.25
+	segment.Checkpoints["unknown"] = 0.5
+	save(409, segment)
+	delete(segment.Checkpoints, "unknown")
+	other := parse[layout.Network](t, call(admin, "POST", "layouts", `{"name":"Inner","siteId":"home","x":15,"y":8}`, 201).Body.Bytes())
+	plan.Drawing.Segments = []layout.Segment{segment}
+	cross, _ := json.Marshal(plan)
+	call(op, "PUT", "layout/plan?layoutId="+other.ID, string(cross), 409)
+	save(200, segment)
+	saved := parse[layout.Plan](t, call(op, "GET", "layout/plan", "", 200).Body.Bytes())
+	if saved.Drawing.Segments[0].Checkpoints["west"] != 0.25 {
+		t.Fatal("checkpoint not saved")
+	}
 	assign := func(id, previous, next string, status int) {
 		t.Helper()
 		call(admin, "PUT", "rfid/tags", fmt.Sprintf(`{"equipmentId":%q,"previous":%q,"tag":%q}`, id, previous, next), status)

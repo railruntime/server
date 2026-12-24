@@ -17,6 +17,16 @@ The page shows the latest 50 imports by receipt time. Refresh to see other opera
 
 Checkpoint IDs are unique across the railroad. A checkpoint has one fixed reader and location in this iteration. Deleting the location detaches the checkpoint and blocks new imports there. Use a fresh checkpoint ID for a replacement. Tag assignments are one per item, one item per tag at a time. Removing or replacing a tag closes the previous interval.
 
+## Place a checkpoint on track
+
+1. Register a checkpoint under **Railroad → RFID**. Its logical location determines which layout can use it.
+2. Open **Track layout** on that layout and select the **RFID** tool. Choose the checkpoint and tap the rail where the reader belongs. Alternatively choose a track segment and adjust the position slider.
+3. Choose **Save plan**. Select the purple marker to inspect up to five matching passages from the latest 50 receipts across the railroad. Each entry shows observation time, distinct tags and the equipment labels saved at import. The panel refreshes as simulated reads arrive.
+
+The marker follows changes to the segment. Splitting the track preserves its position. A marker exactly on a split belongs to the end of the first segment. **Remove marker** and track deletion affect the drawing only. If a location has been deleted, remove its detached marker before saving. The registry and stored observations remain separate from plan edits.
+
+The plan stores each marker as a checkpoint ID and curve parameter from A (0) to B (1). On flex track this parameter need not equal the fraction of physical length. Markers and sightings do not affect block detection, route locking, movement history or equipment positions.
+
 ## Watch a live rehearsal
 
 Use the [virtual reader](https://github.com/railruntime/rfid#run-a-live-virtual-reader) from the RFID repository after registering the reader and checkpoint. Substitute a local operator username and enter the password when prompted.

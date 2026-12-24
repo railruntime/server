@@ -13,6 +13,7 @@
 - [x] Register checkpoints, replace roster tags and review [simulated RFID passages](docs/rfid.md) independently of movements.
 - [x] Compare sightings with a selected consist revision and flag unobserved members, unexpected equipment and unknown tags for review.
 - [x] Show incoming virtual reader passages, receipt delays and pause controls on the RFID page.
+- [x] Anchor RFID markers to the selected layout’s rails and inspect recent simulated reads without changing block occupancy.
 - [ ] Evaluate storage wear, clock trust and retention before physical device trials.
 
 - [x] Share read-only locomotive state across Roster, Live operations and Throttle while preserving independent layout and decoder control.
