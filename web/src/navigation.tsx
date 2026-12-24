@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  PanelsTopLeft,
   RadioTower,
   Cpu,
   Radio,
@@ -26,6 +27,7 @@ const groups = [
     title: "Operations",
     items: [
       ["Overview", LayoutDashboard],
+      ["Workspace", PanelsTopLeft],
       ["Dispatcher", RadioTower],
       ["Live operations", Radio],
       ["Throttle", Gauge],

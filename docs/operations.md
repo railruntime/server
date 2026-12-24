@@ -402,6 +402,18 @@ For example, a barge can take 70 tons of coal from an outer loop to an inner rai
 
 Each order supports one transfer without splitting. Check physical gauge compatibility yourself. Freight shows transfer fees at departure. Industry accounts include them on delivery. It never moves either car. Collect pending cargo before removing a connection. Remove attached connections before changing a layout’s economy.
 
+## Operating workspace
+
+Open **Operations → Workspace** or choose **Open workspace** on a Freight order. Operators and administrators can work one active order at a time. The tab remembers the selected order separately for each user and economy. Refreshing the page does not reclaim a throttle. Use **Return to freight** to focus an active order in the full switching list.
+
+1. During a session, choose **Claim job**. A freight claim coordinates the order. Taking the layout cab is a separate action. To hand off work, stop and release the cab, choose **Release job**, then have the next operator claim it. Solo work can proceed without a claim.
+2. If the car already belongs to a consist, review that lineup. Otherwise choose an existing powered consist or record individual car moves. To assemble a pickup, verify the train has arrived and record it at the car’s location. Then add the car to the consist. This appends the car without changing the locomotives’ orientation or trim. Use **Consists** to create or reorder trains.
+3. Use **Take control** for the layout simulator. On narrow screens use **Jump to cab** and **Job sheet**. The emergency stop stays visible during normal workspace driving. Stop and release before switching jobs or recording a move. This page never commands decoder hardware. A movement entry records the entire selected consist at the stated location. Verify the location before submitting.
+4. Follow the highlighted switching step. Start loading or unloading at the correct location. When the clock is paused, advance by the remaining handling time or resume the clock. Clock changes affect the entire selected economy. Confirm loading or delivery separately when handling finishes.
+5. After delivery, choose another order. The workspace never automatically selects the next train. Use **Freight** to generate orders or arrange transfers between layouts. Use **Sessions** for the crew summary and closeout.
+
+The workspace uses the existing freight, movement, clock, consist and layout throttle APIs. Its controls reflect the latest observed state. A job claim does not reserve track or prevent manual movement entries from other screens. Check the actual layout before moving equipment.
+
 ## Dispatch a carload
 
 If the assigned car belongs to a consist with in-service power, open its throttle from the order. The layout cab displays the job, recorded car position and switching steps. Opening it leaves control unclaimed. Choose **Take control** when ready. Stop, release and select **Return to freight** to focus the order in its original economy. Driving never records a move or completes a delivery.

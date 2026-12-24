@@ -2,6 +2,8 @@
 
 ## Current focus
 
+- [x] Run a complete [workspace](docs/operations.md#operating-workspace) delivery with live crew handoff and compare results with the original multi-page rehearsal.
+
 - [x] Open the assigned consist from Freight and follow live switching steps in its layout cab.
 
 - [x] Show advisory bench readiness across Roster, Live operations and Throttle. Include maintenance, current commissioning evidence, confirmed settings and active faults.
@@ -32,7 +34,7 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 - [x] Exercise native startup, recovery and two-browser simulated operation on PostgreSQL 19.
 - [ ] Confirm clean installation and container replacement on a Docker host.
 - [x] Rehearse a [two-operator coal delivery](docs/alpha.md#operating-session-rehearsal) with a claimed load, handoff and two server restarts.
-- [ ] Collect feedback from a longer human operating session. Check whether operators can return to the right order after advancing the clock and recording a consist move.
+- [ ] Collect feedback from a longer human operating session. Evaluate longer switching lists, multiple jobs on the same train and the mobile layout while switching.
 
 ## Sites and layouts
 
