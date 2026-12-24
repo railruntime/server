@@ -8,7 +8,14 @@ With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-f
 
 Run a [two-hopper coal extra](docs/operations.md#train-manifests) with a shared switch list and crew handoff, or [plan a multi-stop local](docs/operations.md#local-switch-list) before coupling the first car.
 
-Set [siding capacity and handling spots](docs/operations.md#siding-capacity-and-handling-spots) to plan arrivals and share industry tracks.
+Track [railroad revenue, costs and profit](docs/operations.md#railroad-finances) per economy and operating session.
+[Compare completed sessions](docs/operations.md#compare-sessions) by delivery pace and operating profit.
+
+Set [recurring customer contracts](docs/operations.md#customer-contracts) with simulated deadlines and optional late discounts.
+
+Work [empty car requests](docs/operations.md#empty-car-requests) to supply industries before loading.
+
+Set [siding capacity and handling spots](docs/operations.md#siding-capacity-and-handling-spots) to limit new freight assignments and share industry tracks.
 
 Try [signal enforcement](docs/operations.md#signal-enforcement) on a test train to rehearse restricted speed, stops and clearance recovery.
 
@@ -47,6 +54,8 @@ After the first successful startup, **before creating a railroad**, run `scripts
 3. In **Throttle**, select Locomotive PRR 77, take control, select North main, align and lock, then place the train. Apply speed and watch it move in Dispatcher. Mine spur conflicts with North main. South main is independent.
 4. Try **Emergency stop**. Restarting clears simulated trains and locks and returns readings to Unknown. Recorded equipment locations and the plan persist.
 
+For a [steel mill operating session](docs/operations.md#run-the-steel-mill-demo), choose `scripts/railroad demo steel` on an empty installation. Deliver coal and ore, then follow steel and finished parts through two factories and a warehouse.
+
 [Locomotive profiles](docs/bench.md#locomotive-functions) customize eight button labels, visibility, toggles, timed pulses, simulated output assignments, brightness and lighting behaviors. Every installation includes Default, Steam, Diesel and Passenger presets. Choose a preset or shared template when adding or editing a locomotive in **Roster**. Select a separate [performance preset](docs/operations.md#performance-presets) to set speed limits and momentum for the layout simulator and exported handheld fleets. Open **Railroad → [Preset library](docs/operations.md#preset-library)** to search, create, combine, duplicate or manage all three types without claiming a locomotive. [Transfer presets as JSON](docs/operations.md#import-and-export-json) between installations. You can also save [custom performance templates and combined locomotive presets](docs/operations.md#shared-driving-templates) in the layout throttle. Apply a combined preset from the roster to copy both settings at once. Decoder function states are synchronized between the web throttle and the simulated handheld through authenticated telemetry.
 
 ## Guides
@@ -78,6 +87,8 @@ After the first successful startup, **before creating a railroad**, run `scripts
 - [Follow a supply chain](docs/operations.md#follow-a-supply-chain) across layouts and inspect shortages and active loads.
 - [Set up a production recipe](docs/operations.md#production-recipes) to turn inbound materials into outbound freight.
 - [Review industry accounts](docs/operations.md#industry-accounts) and set per-unit prices and production costs.
+- [Review industry performance](docs/operations.md#industry-performance) for unbooked demand, production constraints, contract delays and recipe utilization.
+- [Review dispatch suggestions](docs/operations.md#dispatch-suggestions) to prioritize booked loads and find unfilled demand.
 - [Transfer freight between layouts](docs/operations.md#transfer-freight-between-layouts) with timed connections and local cars at each end.
 - [Manage economies](docs/operations.md#manage-economies) to share industry demand between layouts, run independent clocks or leave a layout outside the simulation.
 - [Operator guide](docs/operations.md) covers layout editing, cab controls, sessions, accounts and freight.

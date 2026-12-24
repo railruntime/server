@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useState } from "react";
+import { Deadline } from "./contracts";
+import { DispatchAdvice, stages } from "./dispatchAdvice";
+import { IndustryPerformance } from "./industryPerformance";
+import { useRef, useState } from "react";
 import { ArrowRight, Factory } from "lucide-react";
-import type { Stock } from "./economy";
+import type { Snapshot, Stock } from "./economy";
 import { Button } from "./ui";
 import "./supplyChain.css";
 
-const stages = {
-  assigned: "Assigned", loading: "Loading", loaded: "Loaded", unloading: "Unloading",
-  transit: "In transit", confirmation: "Confirm arrival", pickup: "Awaiting pickup",
-};
-
 export type Shipment = {
+  dueIn?: number;
   orderId: number;
   supplierId: string;
   customerId: string;
@@ -37,16 +36,54 @@ function issue(s: Stock) {
     if (!s.enabled) return "Recipe disabled";
     return s.direction === "consumes" ? "Insufficient input" : "Storage limit";
   }
-  if (s.needed) return "Low stock";
+  if (s.needed) return s.contract ? "Contract demand" : "Low stock";
   if (s.enabled && s.quantity === s.capacity && s.direction === "produces") return "Full";
   return "";
 }
 
-export function SupplyChain({ stocks, shipments, openFreight }: {
-  stocks: Stock[];
-  shipments: Shipment[];
-  openFreight?: () => void;
+function ProductionForecast({ local }: { local: Stock[] }) {
+  const flows = local.filter((s) => s.linked);
+  if (!flows.length) return null;
+  const now = Math.min(...flows.map((s) => s.flowMinutes));
+  const supplied = Math.min(...flows.map((s) => s.suppliedMinutes));
+  const limits = flows.filter((s) => s.flowMinutes === now);
+  const outputs = flows.filter((s) => s.direction === "produces");
+  const forecast = (minutes: number) => outputs
+    .map((s) => amount(s.rate * minutes / 60, s) + " " + s.commodity)
+    .join(", ");
+  return (
+    <section aria-label="Production forecast" className="my-4 rounded border border-stone-300 p-4">
+      <h3 className="mb-2 text-base">Next simulated hour · {local[0].industry}</h3>
+      <div className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+        <div>
+          <strong>On hand · {now} min</strong>
+          <div>{forecast(now)}</div>
+        </div>
+        {supplied > now && (
+          <div>
+            <strong>With booked inputs · {supplied} min</strong>
+            <div>{forecast(supplied)}</div>
+          </div>
+        )}
+      </div>
+      {now < 60 && (
+        <p className="mt-2 text-sm">
+          {limits.map((s) => !s.enabled ? "Enable " + s.commodity
+            : s.direction === "consumes" ? "Deliver " + s.commodity
+            : "Clear storage for " + s.commodity).join(" · ")}
+        </p>
+      )}
+      <p className="meta">{supplied > now ? "The second estimate assumes all booked inputs arrive before the hour starts. " : ""}Assumes no outbound pickups.</p>
+    </section>
+  );
+}
+
+export function SupplyChain({ state, openFreight }: {
+  state: Snapshot;
+  openFreight?: (orderId?: number) => void;
 }) {
+  const { stocks, shipments } = state;
+  const picker = useRef<HTMLSelectElement>(null);
   const [selected, select] = useState("");
   const industries = new Map(stocks.map((s) => [s.industryId, s]));
   const focus = industries.get(selected) ?? stocks.find((s) => s.linked) ?? stocks[0];
@@ -86,6 +123,12 @@ export function SupplyChain({ stocks, shipments, openFreight }: {
                         <div>{m.connection && m.connection + " · "}{stages[m.stage]}
                           {m.remaining > 0 && " · " + m.remaining + " min"}
                         </div>
+                        <Deadline dueIn={m.dueIn} />
+                        {openFreight && !m.connection && (
+                          <button type="button" onClick={() => openFreight(m.orderId)}>
+                            Open order #{m.orderId}
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -98,15 +141,24 @@ export function SupplyChain({ stocks, shipments, openFreight }: {
     );
   }
 
+  function follow(id: string) {
+    select(id);
+    picker.current?.focus({preventScroll: true});
+    picker.current?.scrollIntoView({block: "center"});
+  }
+
   return (
+    <>
+    <DispatchAdvice state={state} follow={follow} openFreight={openFreight} />
+    <IndustryPerformance state={state} follow={follow} />
     <section className="supplyChain">
       <div className="stockTools">
         <h2>Supply chain</h2>
-        {openFreight && <Button onClick={openFreight}>Open freight</Button>}
+        {openFreight && <Button onClick={() => openFreight()}>Open freight</Button>}
       </div>
       <label>
         Follow industry
-        <select value={focus.industryId} onChange={(e) => select(e.target.value)}>
+        <select ref={picker} value={focus.industryId} onChange={(e) => select(e.target.value)}>
           {[...industries.values()].map((s) => (
             <option key={s.industryId} value={s.industryId}>
               {s.industry} · {place(s)}{attention.has(s.industryId) ? " · Needs attention" : ""}
@@ -114,6 +166,7 @@ export function SupplyChain({ stocks, shipments, openFreight }: {
           ))}
         </select>
       </label>
+      <ProductionForecast local={local} />
       <div className="chainDiagram">
         {partners(true)}
         <ArrowRight className="chainArrow" aria-hidden />
@@ -138,5 +191,6 @@ export function SupplyChain({ stocks, shipments, openFreight }: {
       </div>
       <p className="meta">Select a partner to follow the chain. Matches share a commodity. Only numbered loads are booked. Available and needed quantities exclude reservations.</p>
     </section>
+    </>
   );
 }

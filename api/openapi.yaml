@@ -746,9 +746,13 @@ paths:
               type: object
               required: [action]
               properties:
-                action: {type: string, enum: [start, join, add, end]}
+                action: {type: string, enum: [start, join, add, end, expense, voidExpense]}
+                expenseRevision: {type: integer, format: int64, description: Required for expense and voidExpense. Use the latest report revision.}
+                economyId: {type: string, description: Required for expense}
+                amount: {type: string, description: Positive decimal credits required for expense}
+                expenseId: {type: integer, format: int64, description: Entry to void in the active session}
                 id: {type: integer, format: int64, description: Current operating session ID required except on start}
-                name: {type: string, maxLength: 100, description: Required on start}
+                name: {type: string, maxLength: 100, description: Session name on start or expense description on expense}
                 equipmentId: {type: string, format: uuid, description: Required on add}
       responses:
         '200':
@@ -776,6 +780,19 @@ paths:
                   - {$ref: '#/components/schemas/OperatingSession'}
                   - type: object
                     properties:
+                      railroad: {type: array, items: {$ref: '#/components/schemas/RailroadTotals'}}
+                      expenseRevision: {type: integer, format: int64}
+                      expenses:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: {type: integer, format: int64}
+                            economyId: {type: string}
+                            label: {type: string}
+                            amount: {type: string}
+                            actor: {type: string}
+                            voidedBy: {type: string, description: Empty if still counted}
                       crew: {type: array, items: {type: string}}
                       jobs:
                         type: array
@@ -1829,6 +1846,22 @@ paths:
                   shipments:
                     type: array
                     items: {$ref: '#/components/schemas/Shipment'}
+                  railroad:
+                    type: object
+                    properties:
+                      fee: {type: string}
+                      cost: {type: string}
+                      totals: {$ref: '#/components/schemas/RailroadTotals'}
+                  runtime:
+                    type: array
+                    description: Cumulative simulated recipe minutes by industry in this economy since migration 041. Disabled intervals are excluded.
+                    items:
+                      type: object
+                      required: [industryId, enabledMinutes, productiveMinutes]
+                      properties:
+                        industryId: {type: string, format: uuid}
+                        enabledMinutes: {type: integer, format: int64, minimum: 1}
+                        productiveMinutes: {type: integer, format: int64, minimum: 0}
                   statements:
                     type: array
                     description: Cumulative credits per industry for completed priced receipts
@@ -1857,6 +1890,27 @@ paths:
                 offline: {type: boolean}
       responses:
         '200': {description: Updated}
+        default: {$ref: '#/components/responses/Error'}
+  /api/economy/railroad:
+    parameters:
+    - {$ref: '#/components/parameters/EconomyId'}
+    put:
+      summary: Set railroad rates while the economy is paused
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, enabled, fee, cost]
+              properties:
+                revision: {type: integer, format: int64}
+                enabled: {type: boolean}
+                fee: {type: string, pattern: '^[0-9]{1,10}([.][0-9]{1,2})?$'}
+                cost: {type: string, pattern: '^[0-9]{1,10}([.][0-9]{1,2})?$'}
+      responses:
+        '200': {description: Saved for future deliveries}
+        '409': {description: Clock running or revision changed}
         default: {$ref: '#/components/responses/Error'}
   /api/economy/recipe:
     parameters:
@@ -1965,9 +2019,10 @@ paths:
                 consistId: {type: string, format: uuid}
                 consistRevision: {type: integer, format: int64}
                 revision: {type: integer, format: int64, description: Current list revision or zero for a new list}
-                action: {type: string, enum: [order, empty, visit, earlier, later, remove, complete]}
+                action: {type: string, enum: [order, supply, empty, visit, earlier, later, remove, complete]}
                 index: {type: integer, minimum: 0, description: Zero-based step for earlier or later or remove. Removing a car drops all its remaining steps.}
-                orderId: {type: integer, format: int64, description: Required for order}
+                orderId: {type: integer, format: int64, description: Required for order or supply}
+                origin: {type: string, format: uuid, description: Required for supply. Use the current emptyFrom location. The server derives the supplier setout from the order.}
                 carId: {type: string, format: uuid, description: Required for empty}
                 destination: {type: string, format: uuid, description: Location required for empty or visit}
       responses:
@@ -1998,6 +2053,17 @@ paths:
                   transferCost: {type: number, description: Total departure credits for the economy}
                   capacities: {type: array, items: {$ref: '#/components/schemas/CarCapacity'}}
                   orders: {type: array, items: {$ref: '#/components/schemas/FreightOrder'}}
+                  sidings:
+                    type: array
+                    description: Locations with a positive car limit in this economy. Both generators check these counts before each assignment.
+                    items:
+                      type: object
+                      required: [locationId, recorded, planned, limit]
+                      properties:
+                        locationId: {type: string, format: uuid}
+                        recorded: {type: integer, minimum: 0, description: Cars present excluding locomotives}
+                        planned: {type: integer, minimum: 0, description: Recorded cars plus outstanding arrivals including cargo in transit}
+                        limit: {type: integer, minimum: 1, maximum: 9999}
                   locals:
                     type: array
                     items:
@@ -2028,9 +2094,14 @@ paths:
                         origin: {type: string}
                         destination: {type: string}
                         date: {type: string}
+                        lateMinutes: {type: integer, format: int64, minimum: 0, description: Absent for regular orders. Zero for on-time contract deliveries.}
+                        discount: {type: string, description: Exact sale reduction in credits}
+                        railFee: {type: string, description: Railroad revenue if tracked at delivery}
+                        railCost: {type: string, description: Railroad operating cost if tracked at delivery}
         default: {$ref: '#/components/responses/Error'}
     post:
       summary: Generate, claim, release or advance orders and configure planning
+      description: Generation requires room for the delivery and any new pickup. A car at the supplier can load there even when full. Existing orders survive changes to limits.
       requestBody:
         required: true
         content:
@@ -2334,6 +2405,7 @@ components:
     TransferTrip:
       type: object
       properties:
+        dueIn: {type: integer, format: int64, description: Simulated minutes to the customer deadline. Negative if overdue. Absent for regular orders.}
         orderId: {type: integer, format: int64}
         linkId: {type: string}
         name: {type: string}
@@ -2354,6 +2426,9 @@ components:
     FreightOrder:
       type: object
       properties:
+        dueIn: {type: integer, format: int64, description: Simulated minutes to the customer deadline. Negative if overdue. Absent for regular orders.}
+        latePercent: {type: integer, minimum: 0, maximum: 100, description: Discount on late delivery}
+        emptyFrom: {type: string, description: Present for an assigned car away from the supplier. Location UUID or empty string if unknown.}
         spot: {type: string, description: Named spot during handling or empty otherwise}
         transloaded: {type: boolean}
         claimId: {type: integer, format: int64, description: Zero if unclaimed}
@@ -2619,7 +2694,7 @@ components:
       - name
       - kind
       properties:
-        carLimit: {type: integer, minimum: 0, maximum: 9999, default: 0, description: Advisory count excluding locomotives. Zero disables warnings.}
+        carLimit: {type: integer, minimum: 0, maximum: 9999, default: 0, description: Planning limit excluding locomotives. Zero disables the limit and warnings.}
         loadSpots: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 60}, description: Empty allows unrestricted loading.}
         unloadSpots: {type: array, maxItems: 100, uniqueItems: true, items: {type: string, minLength: 1, maxLength: 60}, description: Names shared with loadSpots use the same space. Empty allows unrestricted unloading.}
         layoutId: {type: string, readOnly: true}
@@ -2701,6 +2776,7 @@ components:
     Shipment:
       type: object
       properties:
+        dueIn: {type: integer, format: int64, description: Simulated minutes to the customer deadline. Negative if overdue. Absent for regular orders.}
         orderId: {type: integer, format: int64}
         supplierId: {type: string, format: uuid}
         customerId: {type: string, format: uuid}
@@ -2709,9 +2785,26 @@ components:
         stage: {type: string, enum: [assigned, loading, loaded, unloading, transit, confirmation, pickup]}
         connection: {type: string, description: Active transfer name or empty string}
         remaining: {type: integer, description: Simulated minutes to the next handling or arrival deadline}
+    RailroadTotals:
+      type: object
+      description: Exact simulated credits in one economy for the requested session or lifetime.
+      properties:
+        economyId: {type: string}
+        name: {type: string}
+        enabled: {type: boolean, description: Tracking enabled. Always false for a closed session.}
+        deliveries: {type: integer, format: int64}
+        revenue: {type: string}
+        deliveryCost: {type: string}
+        expenses: {type: string}
+        profit: {type: string}
     IndustryStatement:
       type: object
       properties:
+        received: {type: integer, minimum: 0, description: Confirmed incoming loads}
+        sent: {type: integer, minimum: 0, description: Confirmed outgoing loads}
+        contractLoads: {type: integer, minimum: 0, description: Incoming loads with a contract deadline}
+        lateLoads: {type: integer, minimum: 0, description: Incoming contract loads confirmed after the deadline}
+        worstDelay: {type: integer, minimum: 0, description: Maximum delay in simulated minutes across incoming contract loads}
         industryId: {type: string, format: uuid}
         industry: {type: string}
         sales: {type: string}
@@ -2722,12 +2815,24 @@ components:
     Inventory:
       type: object
       properties:
+        contract:
+          type: object
+          description: Optional on consuming inventories. Omit to preserve terms. Set all three terms to zero to clear. Changed terms restart the cycle.
+          required: [quantity, minutes, latePercent]
+          properties:
+            quantity: {type: number, minimum: 0, maximum: 1000000000, multipleOf: 0.001}
+            minutes: {type: integer, minimum: 0, maximum: 525600}
+            latePercent: {type: integer, minimum: 0, maximum: 100}
+            delivered: {type: number, readOnly: true}
+            dueIn: {type: integer, format: int64, readOnly: true, description: Signed simulated minutes to deadline. Values above the period indicate a future release.}
         site: {type: string, readOnly: true}
         layout: {type: string, readOnly: true}
         locationId: {type: string, format: uuid, readOnly: true}
         available: {type: number, readOnly: true, description: Unreserved producer stock}
-        needed: {type: number, readOnly: true, description: Consumer reorder demand after reservations}
+        needed: {type: number, readOnly: true, description: Consumer threshold or contract demand after reservations and storage limits}
         linked: {type: boolean, readOnly: true, description: Participates in the industry recipe}
+        flowMinutes: {type: integer, minimum: 0, maximum: 60, readOnly: true, description: Whole minutes this linked input or output supports in the next hour. Zero for independent flows.}
+        suppliedMinutes: {type: integer, minimum: 0, maximum: 60, readOnly: true, description: Same estimate after receipt of booked inputs up to storage capacity. The shortest linked flow limits the recipe.}
         blocked: {type: boolean, readOnly: true, description: This inventory prevents another minute of recipe operation}
         industryId: {type: string, format: uuid}
         commodityId: {type: string, format: uuid}

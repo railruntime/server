@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"github.com/railruntime/server/internal/activity"
+	"github.com/railruntime/server/internal/finance"
 	"log"
 	"math"
 	"time"
@@ -38,16 +39,27 @@ type Clock struct {
 	Offline    bool   `json:"offline"`
 	Revision   int64  `json:"revision"`
 }
+type Runtime struct {
+	IndustryID        string `json:"industryId"`
+	EnabledMinutes    int64  `json:"enabledMinutes"`
+	ProductiveMinutes int64  `json:"productiveMinutes"`
+}
 type Statement struct {
-	IndustryID string `json:"industryId"`
-	Industry   string `json:"industry"`
-	Sales      string `json:"sales"`
-	Production string `json:"production"`
-	Purchases  string `json:"purchases"`
-	Transfers  string `json:"transfers"`
-	Margin     string `json:"margin"`
+	Received      int64  `json:"received"`
+	Sent          int64  `json:"sent"`
+	ContractLoads int64  `json:"contractLoads"`
+	LateLoads     int64  `json:"lateLoads"`
+	WorstDelay    int64  `json:"worstDelay"`
+	IndustryID    string `json:"industryId"`
+	Industry      string `json:"industry"`
+	Sales         string `json:"sales"`
+	Production    string `json:"production"`
+	Purchases     string `json:"purchases"`
+	Transfers     string `json:"transfers"`
+	Margin        string `json:"margin"`
 }
 type Shipment struct {
+	DueIn       *int64  `json:"dueIn,omitempty"`
 	OrderID     int64   `json:"orderId"`
 	SupplierID  string  `json:"supplierId"`
 	CustomerID  string  `json:"customerId"`
@@ -58,32 +70,37 @@ type Shipment struct {
 	Remaining   int64   `json:"remaining"`
 }
 type Stock struct {
-	Site        string  `json:"site"`
-	Layout      string  `json:"layout"`
-	LocationID  string  `json:"locationId"`
-	Available   float64 `json:"available"`
-	Needed      float64 `json:"needed"`
-	Linked      bool    `json:"linked"`
-	Blocked     bool    `json:"blocked"`
-	UnitPrice   float64 `json:"unitPrice"`
-	UnitCost    float64 `json:"unitCost"`
-	IndustryID  string  `json:"industryId"`
-	CommodityID string  `json:"commodityId"`
-	Direction   string  `json:"direction"`
-	Industry    string  `json:"industry"`
-	Commodity   string  `json:"commodity"`
-	Unit        string  `json:"unit"`
-	Location    string  `json:"location"`
-	Configured  bool    `json:"configured"`
-	Enabled     bool    `json:"enabled"`
-	Capacity    float64 `json:"capacity"`
-	Quantity    float64 `json:"quantity"`
-	Rate        float64 `json:"rate"`
-	Threshold   float64 `json:"threshold"`
-	Target      float64 `json:"target"`
-	Demand      float64 `json:"demand"`
+	Contract        *ContractStatus `json:"contract,omitempty"`
+	Site            string          `json:"site"`
+	Layout          string          `json:"layout"`
+	LocationID      string          `json:"locationId"`
+	Available       float64         `json:"available"`
+	Needed          float64         `json:"needed"`
+	Linked          bool            `json:"linked"`
+	FlowMinutes     int             `json:"flowMinutes"`
+	SuppliedMinutes int             `json:"suppliedMinutes"`
+	Blocked         bool            `json:"blocked"`
+	UnitPrice       float64         `json:"unitPrice"`
+	UnitCost        float64         `json:"unitCost"`
+	IndustryID      string          `json:"industryId"`
+	CommodityID     string          `json:"commodityId"`
+	Direction       string          `json:"direction"`
+	Industry        string          `json:"industry"`
+	Commodity       string          `json:"commodity"`
+	Unit            string          `json:"unit"`
+	Location        string          `json:"location"`
+	Configured      bool            `json:"configured"`
+	Enabled         bool            `json:"enabled"`
+	Capacity        float64         `json:"capacity"`
+	Quantity        float64         `json:"quantity"`
+	Rate            float64         `json:"rate"`
+	Threshold       float64         `json:"threshold"`
+	Target          float64         `json:"target"`
+	Demand          float64         `json:"demand"`
 }
 type State struct {
+	Runtime    []Runtime   `json:"runtime"`
+	Railroad   Railroad    `json:"railroad"`
 	Shipments  []Shipment  `json:"shipments"`
 	Statements []Statement `json:"statements"`
 	Clock      Clock       `json:"clock"`
@@ -98,30 +115,36 @@ type Change struct {
 	Date       string `json:"date"`
 }
 type Setting struct {
-	UnitPrice   *float64 `json:"unitPrice"`
-	UnitCost    *float64 `json:"unitCost"`
-	Revision    int64    `json:"revision"`
-	IndustryID  string   `json:"industryId"`
-	CommodityID string   `json:"commodityId"`
-	Direction   string   `json:"direction"`
-	Enabled     bool     `json:"enabled"`
-	Capacity    float64  `json:"capacity"`
-	Quantity    *float64 `json:"quantity"`
-	Rate        float64  `json:"rate"`
-	Threshold   float64  `json:"threshold"`
-	Target      float64  `json:"target"`
-	Remove      bool     `json:"remove"`
+	Contract    *ContractTerms `json:"contract,omitempty"`
+	UnitPrice   *float64       `json:"unitPrice"`
+	UnitCost    *float64       `json:"unitCost"`
+	Revision    int64          `json:"revision"`
+	IndustryID  string         `json:"industryId"`
+	CommodityID string         `json:"commodityId"`
+	Direction   string         `json:"direction"`
+	Enabled     bool           `json:"enabled"`
+	Capacity    float64        `json:"capacity"`
+	Quantity    *float64       `json:"quantity"`
+	Rate        float64        `json:"rate"`
+	Threshold   float64        `json:"threshold"`
+	Target      float64        `json:"target"`
+	Remove      bool           `json:"remove"`
 }
 
 func (s Store) Read(ctx context.Context) (out State, err error) {
 	err = pgx.BeginTxFunc(ctx, s.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		c := &out.Clock
-		if err := tx.QueryRow(ctx, `SELECT to_char(simulated_at,'YYYY-MM-DD"T"HH24:MI'),running,multiplier,offline,revision FROM simulation WHERE economy_id=$1`, s.id()).Scan(&c.Date, &c.Running, &c.Multiplier, &c.Offline, &c.Revision); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT rail_fee::text,rail_cost::text,to_char(simulated_at,'YYYY-MM-DD"T"HH24:MI'),running,multiplier,offline,revision FROM simulation WHERE economy_id=$1`, s.id()).Scan(&out.Railroad.Fee, &out.Railroad.Cost, &c.Date, &c.Running, &c.Multiplier, &c.Offline, &c.Revision); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return Invalid("Unknown economy.")
 			}
 			return err
 		}
+		totals, err := finance.Read(ctx, tx, s.id(), 0)
+		if err != nil {
+			return err
+		}
+		out.Railroad.Totals = totals[0]
 		rows, err := tx.Query(ctx, `WITH reserved AS (
  SELECT supplier AS industry_id, commodity_id,'produces' AS direction,sum(amount) AS amount
  FROM freight WHERE economy_id=$1 AND stage IN ('assigned','loading') GROUP BY supplier,commodity_id
@@ -129,20 +152,25 @@ func (s Store) Read(ctx context.Context) (out State, err error) {
  SELECT customer,commodity_id,'consumes',sum(amount)
  FROM freight WHERE economy_id=$1 GROUP BY customer,commodity_id
  )
- SELECT site.name,t.name,l.id,
+ SELECT CASE WHEN v.contract_due IS NOT NULL THEN jsonb_build_object('quantity',v.contract_amount,
+ 'minutes',v.contract_minutes,'latePercent',v.late_percent,'delivered',v.contract_filled,'dueIn',v.contract_due-s.elapsed_minutes) END,
+ site.name,t.name,l.id,
  CASE WHEN v.enabled AND f.direction='produces' THEN greatest(0,trunc(v.quantity60/60-coalesce(r.amount,0),3)) ELSE 0 END,
- CASE WHEN v.enabled AND f.direction='consumes' AND v.quantity60<=v.threshold*60
- THEN greatest(0,trunc(v.target-v.quantity60/60-coalesce(r.amount,0),3)) ELSE 0 END,
+ greatest(0,trunc((`+orderDemand+`)-coalesce(r.amount,0),3)),
  coalesce(v.linked,false),
- coalesce(v.linked AND (NOT v.enabled OR v.rate=0 OR CASE WHEN f.direction='produces' THEN v.capacity*60-v.quantity60 ELSE v.quantity60 END < v.rate),false),
+ CASE WHEN v.linked THEN least(60,`+flowMinutes+`) ELSE 0 END,
+ CASE WHEN v.linked AND v.enabled AND v.direction='consumes' AND v.rate>0
+ THEN least(60,div(least(v.capacity*60,v.quantity60+coalesce(r.amount,0)*60),v.rate))
+ WHEN v.linked THEN least(60,`+flowMinutes+`) ELSE 0 END,
+ coalesce(v.linked AND (`+flowMinutes+`)=0,false),
  coalesce(v.unit_price,0),coalesce(v.unit_cost,0),i.id,c.id,f.direction,i.name,c.name,c.unit,l.name,
  v.capacity IS NOT NULL,coalesce(v.enabled,false),coalesce(v.capacity,0),coalesce(v.quantity60/60,0),
  coalesce(v.rate,0),coalesce(v.threshold,0),coalesce(v.target,0),
- CASE WHEN f.direction='consumes' AND v.enabled AND v.quantity60<=v.threshold*60 THEN v.target-v.quantity60/60 ELSE 0 END
+ `+orderDemand+`
  FROM industry_flow f JOIN industry i ON i.id=f.industry_id JOIN location l ON l.id=i.location_id
  JOIN commodity c ON c.id=f.commodity_id LEFT JOIN inventory v USING(industry_id,commodity_id,direction)
  LEFT JOIN reserved r USING(industry_id,commodity_id,direction)
- JOIN track_layout t ON t.id=l.layout_id JOIN site ON site.id=t.site_id WHERE t.economy_id=$1 ORDER BY lower(i.name),lower(c.name),f.direction`, s.id())
+ JOIN track_layout t ON t.id=l.layout_id JOIN site ON site.id=t.site_id JOIN simulation s ON s.economy_id=t.economy_id WHERE t.economy_id=$1 ORDER BY lower(i.name),lower(c.name),f.direction`, s.id())
 		if err != nil {
 			return err
 		}
@@ -151,7 +179,7 @@ func (s Store) Read(ctx context.Context) (out State, err error) {
 			return err
 		}
 		// Include carless transfers exactly once, in the same snapshot as reservations.
-		out.Shipments, err = list[Shipment](ctx, tx, `SELECT f.id,f.supplier,f.customer,f.commodity_id,f.amount,
+		out.Shipments, err = list[Shipment](ctx, tx, `SELECT f.contract_due-s.elapsed_minutes,f.id,f.supplier,f.customer,f.commodity_id,f.amount,
  CASE WHEN t.order_id IS NULL THEN f.stage WHEN t.arrived_at IS NOT NULL THEN 'pickup'
  WHEN t.due_minute<=s.elapsed_minutes THEN 'confirmation' ELSE 'transit' END,
  coalesce(t.link_name,''),greatest(0,coalesce(t.due_minute,f.ready_at)-s.elapsed_minutes)
@@ -161,15 +189,22 @@ func (s Store) Read(ctx context.Context) (out State, err error) {
 		if err != nil {
 			return err
 		}
+		out.Runtime, err = list[Runtime](ctx, tx, `SELECT industry_id,enabled_minutes,productive_minutes
+ FROM industry_runtime WHERE economy_id=$1 ORDER BY industry_id`, s.id())
+		if err != nil {
+			return err
+		}
 		// Return exact decimal strings even when totals exceed JavaScript's safe integer range.
 		out.Statements, err = list[Statement](ctx, tx, `WITH entries AS (
- SELECT id,supplier_id AS industry,origin AS label,sale AS sales,production_cost AS production,0.00 AS purchases,0.00 AS transfers
+ SELECT false AS inbound,NULL::bigint AS delay,id,supplier_id AS industry,origin AS label,sale AS sales,production_cost AS production,0.00 AS purchases,0.00 AS transfers
  FROM freight_receipt WHERE economy_id=$1 AND supplier_id IS NOT NULL
  UNION ALL
- SELECT id,customer_id,destination,0.00,0.00,sale,transfer_cost
+ SELECT true,late_minutes,id,customer_id,destination,0.00,0.00,sale,transfer_cost
  FROM freight_receipt WHERE economy_id=$1 AND customer_id IS NOT NULL
  )
- SELECT entries.industry,coalesce(i.name,(array_agg(label ORDER BY entries.id DESC))[1]) AS name,
+ SELECT count(*) FILTER (WHERE inbound),count(*) FILTER (WHERE NOT inbound),
+ count(delay),count(*) FILTER (WHERE delay>0),coalesce(max(delay),0),
+ entries.industry,coalesce(i.name,(array_agg(label ORDER BY entries.id DESC))[1]) AS name,
  sum(sales)::text,sum(production)::text,sum(purchases)::text,sum(transfers)::text,
  sum(sales-production-purchases-transfers)::text
  FROM entries LEFT JOIN industry i ON i.id=entries.industry
@@ -248,6 +283,9 @@ func (s Store) Configure(ctx context.Context, p Setting) error {
 		}
 		if tag.RowsAffected() == 0 {
 			return Invalid("Check the industry link and capacity against current inventory.")
+		}
+		if !p.Remove {
+			return s.configureContract(ctx, tx, p)
 		}
 		return nil
 	})
@@ -337,11 +375,6 @@ func (s Store) Tick(ctx context.Context, cmd Change) error {
 				return err
 			}
 		}
-		if minutes > 0 && autoFreight {
-			if _, err = generate(ctx, tx, s.id()); err != nil {
-				return err
-			}
-		}
 		if !auto {
 			if _, err = tx.Exec(ctx, "INSERT INTO activity(actor,area,action,subject) SELECT $1,'Economy',$2,'Simulation clock · '||name FROM simulation WHERE economy_id=$3", activity.Actor(ctx), map[string]string{"settings": "Updated", "advance": "Advanced", "resume": "Resumed", "pause": "Paused"}[cmd.Action], s.id()); err != nil {
 				return err
@@ -350,6 +383,9 @@ func (s Store) Tick(ctx context.Context, cmd Change) error {
 		}
 		_, err = tx.Exec(ctx, `UPDATE simulation SET elapsed_minutes=elapsed_minutes+$1::bigint,simulated_at=simulated_at+$1::bigint*interval '1 minute',
  running=$2,offline=$3,multiplier=$4,last_tick=$5,remainder_us=$6,revision=$7 WHERE economy_id=$8`, minutes, running, offline, speed, now, remainder, revision, s.id())
+		if err == nil && minutes > 0 && autoFreight {
+			_, err = generate(ctx, tx, s.id())
+		}
 		return err
 	})
 }

@@ -827,7 +827,11 @@ function App() {
                 economyId={currentEconomy.id}
                 advanceMinutes={railroad.advanceMinutes}
                 showIndustries={() => navigate("Industries")}
-                showFreight={() => navigate("Freight")}
+                showFreight={(id) => {
+                  setWorkFilter("all");
+                  setFocusOrder(id);
+                  navigate("Freight");
+                }}
               />
             )}
             {page === "Industries" && layout && (

@@ -25,7 +25,7 @@ func TestTransload(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, err = db.Exec(ctx, `INSERT INTO track_layout(id,site_id,name,economy_id) VALUES('inner','home','Inner','main');
- UPDATE location SET layout_id='inner' WHERE name='River Bend';
+ UPDATE location SET layout_id='inner',car_limit=3 WHERE name='River Bend';
  UPDATE inventory SET rate=0;
  UPDATE equipment SET location_id=(SELECT id FROM location WHERE name='Pine Ridge') WHERE road_number='302';
  UPDATE simulation SET simulated_at='1954-06-04 08:00'`)
@@ -104,6 +104,9 @@ func TestTransload(t *testing.T) {
 			action(0, "generate", 200)
 			if len(board().Orders) != 1 {
 				t.Fatal("lost demand reservation")
+			}
+			if sidings := board().Sidings; len(sidings) != 1 || sidings[0].Planned != 3 || sidings[0].Recorded != 1 {
+				t.Fatal("cargo in transit lost customer space", sidings)
 			}
 			shipment := func() economy.Shipment {
 				t.Helper()

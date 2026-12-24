@@ -7,7 +7,7 @@ umask 077
 export LC_ALL=C
 
 die() { echo "$*" >&2; exit 1; }
-usage() { die "Usage: scripts/railroad [--native] demo | backup DIRECTORY | restore DIRECTORY NEW_DATABASE"; }
+usage() { die "Usage: scripts/railroad [--native] demo [steel] | backup DIRECTORY | restore DIRECTORY NEW_DATABASE"; }
 
 client=(docker compose exec -T db)
 if [[ ${1:-} == --native ]]; then
@@ -19,11 +19,14 @@ valid_name() { [[ $1 =~ ^[a-z][a-z0-9_]{0,62}$ ]] || die "Use a lowercase databa
 
 case ${1:-} in
   demo)
-    [[ $# == 1 ]] || usage
+    [[ $# == 1 || ( $# == 2 && ${2:-} == steel ) ]] || usage
     if (( ! ${#client[@]} )); then
       valid_name "${PGDATABASE:?Set PGDATABASE to the dedicated RailRuntime database}"
     fi
-    pg psql -X --single-transaction -v ON_ERROR_STOP=1 -f - < demo/railroad.sql
+    files=(demo/railroad.sql)
+    if [[ ${2:-} == steel ]]; then files+=(demo/steel.sql); fi
+    for file in "${files[@]}"; do [[ -r $file ]] || die "Missing $file"; done
+    cat "${files[@]}" | pg psql -X --single-transaction -v ON_ERROR_STOP=1 -f -
     ;;
   backup)
     [[ $# == 2 ]] || usage

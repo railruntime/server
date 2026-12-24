@@ -5,6 +5,12 @@
 - [x] Run a [multi-order train manifest](docs/operations.md#train-manifests) with grouped stops, parallel handling, crew handoff, setout and restart checks.
 - [x] Save a [local switch list](docs/operations.md#local-switch-list) before coupling and rehearse mixed pickups, delivery and empty setout across a restart in the browser.
 - [x] Show [car limits and named handling spots](docs/operations.md#siding-capacity-and-handling-spots) and warn when a local would exceed capacity.
+- [x] Check pickup and delivery space when generating freight manually or on clock advances. Include shipments between layouts.
+- [x] Generate [empty car requests](docs/operations.md#empty-car-requests) from off-site assignments and hand off loading after an empty setout.
+- [x] Forecast linked production and [run a steel mill chain](docs/operations.md#run-the-steel-mill-demo) from raw materials through two recipes and four deliveries.
+- [x] Schedule [recurring customer contracts](docs/operations.md#customer-contracts), dispatch earlier deadlines first and settle late discounts per car.
+- [x] Track optional [railroad finances](docs/operations.md#railroad-finances) with delivery rates, session expenses and operating profit by economy.
+- [x] Compare completed sessions across history pages by throughput and per-economy costs and profit.
 - [ ] Trial the mixed local with a crew on a physical layout and review siding capacity and recovery when a planned car moves.
 - [x] Add optional [signal enforcement](docs/operations.md#signal-enforcement) to automatic test trains with configurable approach speed and recovery.
 - [x] Calculate [automatic block and route signals](docs/operations.md#simulated-signals) on the server and explain live aspects in Dispatcher.
@@ -65,6 +71,8 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 - [x] Visualize suppliers, customers, available stock and active freight across layouts.
 - [x] Link inputs and outputs at an industry with one configurable production recipe.
 - [x] Record sales, production costs, purchases and transfer fees per industry on delivery.
+- [x] Measure enabled recipe runtime and surface industry constraints, unbooked demand and contract delivery history.
+- [x] Rank booked loads and unbooked demand by contract deadlines, production constraints and projected stockouts.
 
 ## Next integration
 

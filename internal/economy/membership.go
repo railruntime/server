@@ -113,6 +113,12 @@ func (s Store) Assign(ctx context.Context, layoutID string, m Membership) error 
 		if busy {
 			return Invalid("Remove this layout’s transfer connections before changing economies.")
 		}
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM industry_economy i JOIN inventory v USING(industry_id) WHERE i.layout_id=$1 AND v.contract_due IS NOT NULL)`, layoutID).Scan(&busy); err != nil {
+			return err
+		}
+		if busy {
+			return Invalid("End customer contracts before moving this layout to another economy.")
+		}
 		if _, err = tx.Exec(ctx, "UPDATE track_layout SET economy_id=nullif($1,''),revision=revision+1 WHERE id=$2", next, layoutID); err != nil {
 			return err
 		}

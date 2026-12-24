@@ -19,14 +19,18 @@ const layout = {
   })),
 };
 
-test("orders count each car once per stop and skip completed pickups", () => {
-  const orders = [
-    { carId: "b", stage: "assigned", pickup: "mine", dropoff: "mill" },
-    { carId: "a", stage: "loaded", pickup: "mine", dropoff: "yard" },
-  ];
-  assert.deepEqual(freightWarnings(layout, equipment, orders), [
-    "Mill · 1 recorded, 2 including orders, limit 1",
-  ]);
+test("full and overfull locations use the server forecast, including transfers", () => {
+  assert.deepEqual(
+    freightWarnings(layout, [
+      { locationId: "mine", recorded: 1, planned: 1, limit: 1 },
+      { locationId: "mill", recorded: 1, planned: 2, limit: 1 },
+      { locationId: "yard", recorded: 1, planned: 2, limit: 3 },
+    ]),
+    [
+      "Mill · 1 recorded, 2 including orders, limit 1",
+      "Mine · 1 recorded, 1 including orders, limit 1",
+    ],
+  );
 });
 test("local arrivals include parked cars, leave setouts behind and exclude power", () => {
   const tasks = [

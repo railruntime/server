@@ -32,6 +32,9 @@ RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs
 RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --workspace
 RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --manifest
 RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --local
+RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --empties
+RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --steel
+RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --contracts
 ```
 
 The test creates a random database and builds a temporary server. It drops that database on exit. It uses no decoder or physical interfaces.
@@ -45,13 +48,25 @@ The 70-ton load earns Summit Mine 280 credits at four credits per ton. Productio
 
 The second run repeats the delivery in [Operating workspace](operations.md#operating-workspace). It checks order retention on reload, live handoff, cab controls, phone-width emergency stop visibility, delivery and selection of another order. Both paths must produce the same inventory, accounting and session totals. A longer human session and physical train handling remain untested.
 
+### Customer contract variant
+
+The `--contracts` run sets up a [contract](operations.md#customer-contracts) for 70 tons every 15 simulated minutes with a 25% discount. It checks that reviewing suppliers and a suggested order leaves assignments unchanged, confirms a delivery ten minutes late, checks the 70-credit reduction against the sale, generates the next cycle and checks the late count and longest delay in Industry performance.
+
+### Steel mill variant
+
+The `--steel` run installs the [steel mill demo](operations.md#run-the-steel-mill-demo) through the native script. It verifies dispatch suggestions for both missing inputs, checks the forecast against booked loads, advances the clock with a missing input and confirms four deliveries through two factories to the warehouse. It also checks that River Steel ran for 60 of 120 enabled minutes while Valley Works remained idle.
+
+### Empty supply variant
+
+The `--empties` run starts with the hoppers at West Yard. It generates two [empty car requests](operations.md#empty-car-requests), puts one on Twin Peaks, restarts after pickup and sets it out at Pine Ridge. It checks that one request remains and that loading can start on the original order without a delivery receipt.
+
 ### Multi-stop local variant
 
-The `--local` run configures a loading tipple, an unloading pit and a one-car limit at River Bend. It [plans a coal order and an empty move](operations.md#local-switch-list), reorders steps, verifies that planning leaves the train intact and restarts after pickup. It checks the order and train warnings, selects both spots and verifies delivery, the empty car’s final position, train membership and the receipt count.
+The `--local` run configures a loading tipple and an unloading pit. It checks that a full River Bend receives no new orders, increasing the limit by one allows one order and reducing it again preserves that job. It [plans a coal order and an empty move](operations.md#local-switch-list), reorders steps, verifies that planning leaves the train intact and restarts after pickup. It checks the order and train warnings, selects both spots and verifies delivery, the empty car’s final position, train membership and the receipt count.
 
 ### Two-order manifest variant
 
-The `--manifest` run adds both hoppers to Twin Peaks, starts both loads before advancing time, then restarts the server and hands the manifest to the second operator. Verify two moves, four units, two deliveries in 25 simulated minutes and two durable receipts. The run also checks one setout and the mobile cab controls. See [Train manifests](operations.md#train-manifests).
+The `--manifest` run adds both hoppers to Twin Peaks, starts both loads before advancing time, then restarts the server and hands the manifest to the second operator. Verify two moves, four units, two deliveries in 25 simulated minutes and two durable receipts. The run also checks one setout and the mobile cab controls. It enables [railroad finances](operations.md#railroad-finances), records fuel, voids a duplicate charge and verifies 35.30 credits of operating profit after restart. See [Train manifests](operations.md#train-manifests).
 
 ## Hub failure rehearsal
 

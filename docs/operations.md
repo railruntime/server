@@ -441,6 +441,42 @@ Only the claimant can advance or cancel a claimed order. The claimant or admin c
 
 **Sessions → Switching assignments** shows who claimed each order and whether it is active, released, cancelled, delivered or unfinished. A handoff creates separate entries for each claim. Ending a session releases unfinished claims and keeps the freight orders available. Solo operation can continue without claims or a session.
 
+## Customer contracts
+
+Pause **Economy**, find a consuming inventory and choose **Edit inventory**. Enable **Recurring customer contract** and set the quantity per cycle, simulated minutes per cycle and optional late discount. Keep the input enabled and the quantity within storage capacity. The contract replaces threshold replenishment for that input. Uncheck the box and save to restore its threshold and target.
+
+For example, set River Power to 70 tons of coal every 60 minutes. A supplier price of 4 credits per ton yields a sale of 280 credits. With a 25% late discount, a late car earns 210 credits. Leave the discount at zero to use deadlines without a financial penalty.
+
+- **Dispatch.** Choose **Generate orders** in Freight or enable generation on clock advances. Each cycle opens with the full delivery quantity, even if stock is above the reorder threshold. The planner deducts quantities already delivered and booked, including transfers, and limits new orders to available storage and siding space. A full customer must consume stock or free space before more can be booked. Earlier contract deadlines take precedence over later ones and regular demand. Existing assignments and crew switch lists keep their place.
+- **Timing.** The first cycle opens when saved. A cycle of 60 minutes is due 60 simulated minutes later. Pausing freezes the countdown. Changing the displayed calendar leaves it intact. Freight, Workspace, manifests and Supply chain show the time remaining. In transit, the customer deadline is separate from the transfer arrival timer.
+- **Settlement.** Confirm delivery by the due minute for full price. Each late car receives its own percentage discount on the rounded sale, rounded to cents. Production and transfer costs stay unchanged. **Freight → Recent deliveries** shows lateness and the credit reduction. Supplier sales and customer purchases both use the reduced price.
+- **Renewal.** Early completion waits for the original deadline before opening the next cycle. Late completion opens the next cycle at confirmation. Only one cycle can be outstanding, even across long clock advances. Cancelling an unfilled load returns its quantity to the same cycle without extending its deadline.
+- **Changes.** Finish or cancel open orders before editing inventory. Saving unchanged terms preserves progress. Changing quantity, period or discount starts a fresh cycle and clears partial progress. End contracts before moving the layout between economies.
+
+## Dispatch suggestions
+
+Open **Economy → Dispatch suggestions** for the selected economy. The panel appears when there are booked loads or unbooked demand. It shows up to three entries in each list initially. Choose **Show all suggestions** to expand it.
+
+- **Booked loads** lists each shipment once. Use **Review order** to inspect a car assignment in Freight. For a transfer, use **Review transfers** and match the order number. A load in transit or being handled may still have time remaining.
+- **Still to book** shows only the quantity left after reservations. **Check suppliers** opens the customer's supply chain. Verify available stock, connections, car capacity and siding space before generating orders.
+
+Each list uses the earliest of the contract deadline, a linked recipe's first constraint in the next simulated hour, or a projected stockout within the hour for an independent consumer. Overdue contracts come first. For equal urgency, booked loads without a remaining timer come first, then the lower order number. Routine loads follow timed needs.
+
+For example, an ore load for a mill that stops in 10 minutes ranks ahead of a routine load due in 25 minutes. If coal runs out at the same time, both inputs matter. Loading a supplier's output can free storage until the load is confirmed. A disabled recipe needs an inventory change before it can run.
+
+Suggestions use current stock and consumption rates. They do not estimate travel time, reserve track, check route safety or authorize movement. A warning appears when the current stage alone would exceed a pending deadline. Reviewing suggestions never creates orders, changes crew claims or commands equipment.
+
+## Industry performance
+
+Open **Economy → Industry performance** and select an industry name to follow its supply chain. The list covers industries with commodity flows on layouts in the selected economy. It combines current inventory with cumulative results across operating sessions and solo operations.
+
+- **Unbooked demand** shows the remaining quantities to book after reservations. A booked load can still be in transit. Check the production constraints to see whether the plant can run until it arrives.
+- **Production constraints** shows the first input or output that would stop a linked recipe within the next simulated hour, including ties. This projection uses current stock and free space, assuming no deliveries or pickups. A disabled flow stops the recipe.
+- **Late or overdue contracts** includes customers with an overdue obligation or a late receipt, ordered by late load count. Compare this count with the total number of contract loads. Each confirmed car counts once, including split orders. A car delivered on the due minute is on time. The longest delay uses simulated minutes. Independent orders only contribute to received and sent counts.
+- **Lowest utilization first** ranks measured industries by productive minutes divided by enabled recipe minutes. For example, a mill that runs for 30 minutes and then lacks ore for 30 minutes records 50% utilization. Each minute counts once regardless of the number of inputs or outputs. Check current constraints to investigate possible causes. Past causes are not recorded.
+
+Migration 041 starts measuring linked recipes on the next clock advance. The clock records the same whole minutes used for production, including offline catch-up. Time with a disabled recipe or independent flows is excluded. Totals stay with the industry and economy across recipe edits. Moving a layout to another economy keeps the prior measurements separate. No measured runtime means there is no sample yet. Delivery counts use all available receipts with recorded industry identifiers.
+
 ## Follow a supply chain
 
 In **Economy → Supply chain**, choose an industry or select a supplier or customer to follow its connections. On small screens the diagram runs from top to bottom. Each industry shows its site, layout and location.
@@ -448,8 +484,31 @@ In **Economy → Supply chain**, choose an industry or select a supplier or cust
 Partners produce or consume the same commodity at another location in this economy. A match does not establish a physical route, a transfer service or an available car. Only numbered loads are booked. Choose **Open freight** to arrange work, confirm arrivals or collect a shipment.
 
 - **Available** excludes assigned and loading quantities. Loaded cargo has already left the supplier’s stock.
-- **Needed** shows the gap to the reorder target after subtracting all outstanding inbound loads, including transfers. For example, a 140-ton shortfall with 70 tons in transit still needs 70 tons.
+- **Needed** shows unbooked demand under the threshold or contract rule after accounting for all inbound loads, including transfers. For example, a 140-ton shortfall with 70 tons in transit still needs 70 tons.
 - **Needs attention** flags low stock, full storage or a blocked recipe. Check the highlighted input or output. A missing partner may require a new industry flow or a layout in the same economy.
+
+**Next simulated hour** appears for industries with a recipe. **On hand** shows how many whole minutes the recipe can run with current materials and storage, plus the output for that time. The shortest input supply or output storage limit sets the pace for every linked flow. A disabled flow stops the recipe. The forecast assumes no outbound pickups.
+
+**With booked inputs** appears when receiving every booked input before the hour begins would increase production. It includes cargo between layouts and caps each input at storage capacity. Orders alone never increase inventory. Use **Open order** on a numbered carload to work it in Freight. For cargo between layouts use **Open freight** to manage the transfer.
+
+## Run the steel mill demo
+
+After server startup, choose an initialized database with no railroad. Run `scripts/railroad demo steel` from the repository root for Docker Compose or `scripts/railroad --native demo steel` with the PostgreSQL client variables set for a native install. Refresh the browser. This optional Pine Ridge & River scenario has one batch of materials, zero-minute handling and automatic planning on clock advances. The quantities are illustrative.
+
+| From | Load | To |
+| --- | --- | --- |
+| Summit Mine at Pine Ridge | 12 tons of coal | River Steel at River Bend |
+| Ridge Quarry at Pine Ridge | 18 tons of ore | River Steel at River Bend |
+| River Steel at River Bend | 24 tons of steel | Valley Works at West Yard |
+| Valley Works at West Yard | 12 crates of parts | Summit Warehouse at Pine Ridge |
+
+1. In **Freight**, select **Generate orders**. In **Economy → Supply chain**, follow River Steel. Its current runtime is zero. The two booked loads would allow a full hour.
+2. Open either order. Start and confirm loading, record the loaded car at River Bend, then start unloading and confirm delivery. Advance 60 simulated minutes. The mill waits for its other input and keeps the first delivery intact.
+3. Deliver the second input. Advance 60 minutes. River Steel consumes both materials and the planner assigns the steel to gondola 401.
+4. Deliver the steel to West Yard. Follow Valley Works and advance 60 minutes. The planner assigns 12 crates of parts to boxcar 501.
+5. Deliver the parts to Pine Ridge. Confirm the warehouse holds 12 crates and Freight shows four receipts.
+
+To run a chain on your own railroad, configure compatible cars for each commodity, customer reorder thresholds and targets, and a recipe at each converting industry. Enable **Generate on clock advances** in Freight for automatic assignments. The planner checks demand, available stock, cars and siding space each time the clock advances.
 
 ## Production recipes
 
@@ -461,6 +520,26 @@ Partners produce or consume the same commodity at another location in this econo
 The recipe stops if a member is disabled or there is too little material or storage for another whole minute. The status identifies the limiting inventory. Replenish inputs or ship outputs through Freight. Production resumes on the next clock advance once conditions allow. Missed production does not accumulate.
 
 Edit hourly rates in the inventory forms. To restore independent operation, clear every recipe checkbox and save. For freight margins, use production cost for processing expenses only if purchased materials are already recorded as purchases.
+
+## Compare sessions
+
+In **Sessions**, review a completed session and select **Pin for comparison**. Choose **Review** on another completed session, including one on an older history page. The pin lasts while you stay on Sessions. **Clear comparison** removes it. History bars show deliveries relative to the highest count on the visible page.
+
+The table always shows the earlier session first. Change is the later value minus the earlier one. Moves and deliveries cover the whole railroad. Deliveries per hour uses elapsed wall time, including breaks, so short runs can give high rates.
+
+Financial rows compare each economy separately. Profit per delivery divides operating profit, including extra expenses, by tracked deliveries. Rates are rounded to two places before comparing. A dash indicates missing records or an undefined rate. An expense-only shift can show a loss with no profit per delivery. Check the recorded rates and tracking coverage before attributing a change in profit to crew performance.
+
+## Railroad finances
+
+Tracking starts off. In **Economy → Railroad finances**, pause the selected economy and choose **Edit railroad rates**. Check **Track railroad finances**, set a freight fee and operating cost per delivery, then save. Use simulated credits with up to two decimal places. Enter zero for either rate if appropriate.
+
+- **Confirm delivery** records one freight fee and one delivery cost using the rates then in effect. A multi-car order split into separate assignments earns one fee per confirmed receipt. Empty moves, transfers and order generation alone earn nothing. Check **Freight → Recent deliveries** for the recorded amounts.
+- **Sessions** shows operating profit by economy. During an active session enter an expense description and amount under the relevant economy. Use **Void** to correct an entry, then record the replacement. Both the entry and its correction remain visible with the crew names. Closing a session locks its expenses.
+- **Economy** shows lifetime totals for the selected economy, including deliveries outside sessions. Each delivery belongs to the session active at confirmation, even if loading began earlier. All tracked receipts count, including those beyond the recent history list. Changes to rates or disabling tracking preserve historical totals. Untracked deliveries stay unpriced.
+
+Operating profit equals freight revenue less delivery costs and additional expenses. For example, two deliveries at 25.50 credits earn 51.00. At 4.25 per delivery plus 7.20 for fuel, operating profit is 35.30 credits. Avoid counting the same fuel in both the per-delivery rate and session expenses.
+
+These simulated railroad accounts are independent of industry sales, contract discounts, production costs and transfer fees. No customer balance is debited for the railroad fee. A loss never stops dispatch or control.
 
 ## Industry accounts
 
@@ -502,7 +581,7 @@ The switch list groups cars by their next handling location, with work at the cu
 
 ### Siding capacity and handling spots
 
-In **Track layout → Locations**, edit a location. **Car limit** sets a warning threshold. Leave it blank or use zero for no limit. Counts include all cars with a recorded location, including passenger cars and cabooses, and exclude locomotives. Allow room for power when choosing your limit. The count cannot establish track clearance or occupancy.
+In **Track layout → Locations**, edit a location. **Car limit** controls new orders and warns crews about crowded arrivals. Leave it blank or use zero for no limit. Counts include all cars with a recorded location, including passenger cars and cabooses, and exclude locomotives. Allow room for power when choosing your limit. The count cannot establish track clearance or occupancy.
 
 Enter comma-separated names under **Loading spots** and **Unloading spots**. Industries at the same location share these spots. Use the same spelling in both lists for a dock that can serve either direction, one car at a time. A blank list allows unrestricted handling in that direction.
 
@@ -513,7 +592,26 @@ In **Freight** or **Workspace**, position the car and select the actual spot bef
 - **Freight** counts distinct cars already at a location plus active orders requiring a pickup or delivery there in the selected economy. This assumes no departures. For example, one parked car and two incoming orders need three spaces if they overlap.
 - **Local switch list** follows the selected train in step order, including cars that ride through, pickups and empty setouts. Other trains stay at their recorded positions. Reordering steps recalculates the estimate.
 
-Both forecasts are advisory. They do not block recording actual movements, reserve space or prevent order generation. Check for competing arrivals and stagger work as needed.
+**How order generation uses space**
+
+**Generate orders** and **Generate on clock advances** check the Freight forecast before each assignment. A full supplier can serve a car already there. A new delivery requires a free customer space, even if the proposed car is currently at the customer. The planner assumes no departures. A shipment between layouts still counts at the customer while its cargo is in transit without a car.
+
+For example, River Bend has one parked hopper. A limit of two allows one incoming order. Record the parked hopper leaving, then generate again or wait for the next automatic planning cycle. Cancelling a job removes its planned arrival. A delivered car still counts until it leaves.
+
+Lowering a limit keeps existing orders. The planner checks the assigned freight car at the endpoints only. The local forecast also counts the rest of the train. Check it before moving. Crews can still record actual moves, and neither forecast grants track access.
+
+### Empty car requests
+
+When the planner assigns an empty car away from the supplier, **Freight → Empty car requests** shows the move needed to start that order. The same rule applies to **Generate orders** and **Generate on clock advances**. The planner prefers compatible cars at the supplier, then cars on the supplier’s layout. An unlocated car needs a recorded position before a local can collect it. Check the car is actually empty before coupling.
+
+The request comes from the active order and the car’s recorded location. It follows the order’s crew claim and does not reserve more inventory or siding space. Cancelling the order removes the request. Moving the car to the supplier clears the request. If it leaves again before loading, the request returns.
+
+1. Choose **Open request**. For an uncoupled car, select a train under **Consist for pickup**. Alternatively choose **View train** with no order selected to see requests for that train.
+2. Expand **Local switch list** and choose **Supply empty for #…**. The train, car and supplier must be on the same layout. The server adds a pickup at the recorded position unless the car is already aboard, followed by a setout at the supplier. Only one train can plan the same order at a time.
+3. Confirm pickup after coupling, record arrival after moving and confirm the empty setout after uncoupling. If the job or position changed, remove the stale steps and review the request again.
+4. Use the original order to start loading or release the claim for another crew. A planned empty setout on the coupled train must be confirmed or removed before loading. No delivery receipt is issued for the empty move.
+
+For a train that will keep the car through loading and delivery, add the full **Freight order** instead. **Reposition empty car** remains available for unassigned cars. Empty requests do not select a train, operate equipment or transfer cars between layouts.
 
 ### Local switch list
 
@@ -523,7 +621,7 @@ Use **View train** with no job selected or open an order already on the train. E
 - Choose an empty car and destination to schedule a setout. An uncoupled car gets a pickup at its recorded location first. The server treats an unassigned freight car as empty. Check the actual car before moving it.
 - Add a visit for a stop without car work. Move steps earlier or later to interleave cars while preserving each car’s sequence. Removing a car’s step drops its remaining work from the plan and leaves the order and train intact.
 
-The server saves each edit and up to 128 remaining steps. Disbanding the train deletes its list. Plans do not reserve cars, check siding capacity, set routes or issue throttle commands. Coordinate with the crew before moving. If another operator changes the plan, review the current first step. If a car moves elsewhere or its assignment changes, remove its remaining steps and plan again.
+The server saves each edit and up to 128 remaining steps. Disbanding the train deletes its list. The switch list estimates arrival counts without reserving cars or track, setting routes or issuing throttle commands. Coordinate with the crew before moving. If another operator changes the plan, review the current first step. If a car moves elsewhere or its assignment changes, remove its remaining steps and plan again.
 
 **Demo run**
 
@@ -548,7 +646,7 @@ A setout removes a car's job from the train sheet. Its active order and any clai
 If the assigned car belongs to a consist with in-service power, open its throttle from the order. The layout cab displays the job, recorded car position and switching steps. Opening it leaves control unclaimed. Choose **Take control** when ready. Stop, release and select **Return to freight** to focus the order in its original economy. Driving never records a move or completes a delivery.
 
 1. Create a hopper and set up the mine and power plant example above at different locations. In **Freight**, select the hopper and Coal. Enter 70 tons, 15 loading minutes and 10 unloading minutes. Each car can have separate capacities for different commodities.
-2. Select **Generate orders**. Alternatively enable **Generate on clock advances** for automatic planning. The planner assigns one order per available compatible car, splitting demand across cars and reserving supplier stock. It favors cars already at the pickup location. Route connectivity, turnout state and physical clearance remain the operator's responsibility.
+2. Select **Generate orders**. Alternatively enable **Generate on clock advances** for automatic planning. The planner assigns one order per available compatible car, splitting demand across cars and reserving supplier stock. It checks [siding space](#siding-capacity-and-handling-spots) and favors cars already at the pickup location. Route connectivity, turnout state and physical clearance remain the operator's responsibility.
 3. Follow the switching list. Record the empty car at the pickup point using **Movements** or move its entire consist. Select **Start loading**. Advance or run the simulation for 15 minutes, then **Confirm loaded** to debit the source. This does not move the car.
 4. Record the car at the customer, select **Start unloading**, and advance 10 simulated minutes. **Confirm delivery** credits the customer, archives a receipt and frees the car for another order.
 

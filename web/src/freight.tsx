@@ -1,4 +1,5 @@
-import { freightWarnings } from "./siding";
+import { Deadline } from "./contracts";
+import { freightWarnings, type SidingUsage } from "./siding";
 import { Transfers, SendCargo, type Trip, type Link } from "./transfers";
 import { stepIndex } from "./dispatchModel";
 import { useChanges } from "./live";
@@ -19,6 +20,9 @@ type Capacity = {
   unloadMinutes: number;
 };
 export type Order = {
+  dueIn?: number;
+  latePercent: number;
+  emptyFrom?: string;
   spot: string;
   transloaded: boolean;
   owner: string;
@@ -34,6 +38,10 @@ export type Order = {
   remaining: number;
 };
 type Receipt = {
+  railFee?: string;
+  railCost?: string;
+  lateMinutes?: number;
+  discount: string;
   id: number;
   car: string;
   cargo: string;
@@ -42,6 +50,7 @@ type Receipt = {
   date: string;
 };
 export type Board = {
+  sidings: SidingUsage[];
   locals: import("./localFreight").LocalPlan[];
   links: Link[];
   trips: Trip[];
@@ -86,21 +95,32 @@ export const steps = {
   loaded: ["Start unloading", "unload"],
   unloading: ["Confirm delivery", "deliver"],
 };
+export function pendingSetout(board: Board, layout: Layout, order: Order) {
+  const train = layout.consists.find((c) => c.members.includes(order.carId));
+  return (
+    train &&
+    board.locals
+      .find((p) => p.consistId === train.id)
+      ?.tasks.some((t) => t.kind === "setout" && t.orderId === order.id)
+  );
+}
 export function HandlingAction({
   order,
   layout,
-  orders,
+  board,
   disabled,
   act,
 }: {
   order: Order;
   layout: Layout;
-  orders: Order[];
+  board: Board;
   disabled: boolean;
   act: (action: string, spot: string) => void;
 }) {
   const [choice, choose] = useState("");
   const [action, code] = steps[order.stage];
+  if (code === "load" && pendingSetout(board, layout, order))
+    return <p>Confirm the empty setout in Local switch list before loading.</p>;
   const destination = code === "load" ? order.pickup : order.dropoff;
   const place = layout.locations.find((l) => l.id === destination);
   const spots =
@@ -110,7 +130,7 @@ export function HandlingAction({
         ? place?.unloadSpots
         : []) ?? [];
   const busy = new Set(
-    orders
+    board.orders
       .filter(
         (o) =>
           o.spot &&
@@ -366,7 +386,7 @@ export function Freight({
         setMessage(
           result.created
             ? "New car assignments: " + result.created
-            : "No new assignments. Check enabled inventories, demand, distinct service points and available cars.",
+            : "No new assignments. Check siding space, inventory demand and available cars.",
         );
       }
       await load();
@@ -382,11 +402,12 @@ export function Freight({
     (k) => k.carId === carId && k.commodityId === commodityId,
   );
   const orders = board?.orders ?? [];
-  const warnings = freightWarnings(layout, equipment, orders);
+  const warnings = freightWarnings(layout, board?.sidings ?? []);
   const mine = orders.filter((o) => o.owner === identity.username);
   const open = orders.filter((o) => !o.owner);
   const scope = board?.sessionId ? filter : "all";
   const visible = scope === "mine" ? mine : scope === "open" ? open : orders;
+  const requests = visible.filter((o) => o.emptyFrom !== undefined);
   const assigned = (id: string) => board?.orders.some((o) => o.carId === id);
   return (
     <>
@@ -456,11 +477,15 @@ export function Freight({
                 role="status"
                 className="my-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
               >
-                <strong>Car limits · before departures</strong>
+                <strong>Full sidings · before departures</strong>
                 {warnings.map((w, i) => (
                   <div key={i}>{w}</div>
                 ))}
-                <p>Stagger arrivals or move parked cars first.</p>
+                <p>
+                  New deliveries wait for space. Cars already at a full supplier
+                  can still load. Record departures before generating more
+                  orders.
+                </p>
               </aside>
             )}
             {board.sessionId > 0 && (
@@ -487,6 +512,52 @@ export function Freight({
                 ))}
               </div>
             )}
+            {requests.length > 0 && (
+              <section
+                aria-label="Empty car requests"
+                className="my-4 rounded border border-stone-300"
+              >
+                <h3 className="bg-stone-100 px-3 py-2 text-sm">
+                  Empty car requests · {requests.length}
+                </h3>
+                <ul className="list-none divide-y divide-stone-200 p-0">
+                  {requests.map((o) => {
+                    const planned = board.locals.find((p) =>
+                      p.tasks.some((t) => t.orderId === o.id),
+                    );
+                    const train = layout.consists.find(
+                      (t) => t.id === planned?.consistId,
+                    );
+                    return (
+                      <li
+                        key={o.id}
+                        className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"
+                      >
+                        <div>
+                          <strong>
+                            {carName(o.carId)} · {o.supplier}
+                          </strong>
+                          <div>
+                            {o.emptyFrom
+                              ? locationName(layout, o.emptyFrom)
+                              : "Locate car first"}{" "}
+                            → {locationName(layout, o.pickup)}
+                            {train ? " · Planned on " + train.name : ""}
+                            {o.owner ? " · " + o.owner : ""}
+                          </div>
+                        </div>
+                        <Button
+                          disabled={busy}
+                          onClick={() => openWorkspace(o.id)}
+                        >
+                          Open request #{o.id}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
             {orders.length > 0 && !visible.length && (
               <p className="meta">
                 {scope === "mine"
@@ -496,8 +567,8 @@ export function Freight({
             )}
             {!board.orders.length && (
               <div className="meta">
-                No car assignments. Configure compatible freight cars below and
-                enable inventories in Economy.
+                No active car assignments. Check siding space, enabled
+                inventories and compatible cars.
               </div>
             )}
             {visible.map((o) => {
@@ -538,6 +609,7 @@ export function Freight({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <b>
                       Order #{o.id} · {o.stage}
+                      <Deadline dueIn={o.dueIn} latePercent={o.latePercent} />
                     </b>
                     <Button disabled={busy} onClick={() => openWorkspace(o.id)}>
                       Open workspace
@@ -661,7 +733,7 @@ export function Freight({
                           key={o.stage}
                           order={o}
                           layout={layout}
-                          orders={orders}
+                          board={board}
                           disabled={busy}
                           act={act}
                         />
@@ -843,6 +915,14 @@ export function Freight({
                       #{r.id} · {r.car} · {r.cargo}
                     </strong>
                     <time>{r.date}</time>
+                    {r.railFee !== undefined && (
+                      <div className="text-sm">
+                        Railroad · {r.railFee} fee · {r.railCost} cost
+                      </div>
+                    )}
+                    {r.lateMinutes !== undefined && <div className="text-sm">
+                      {r.lateMinutes ? r.lateMinutes+" min late · "+r.discount+" credits off" : "On time"}
+                    </div>}
                   </div>
                   <div className="route">
                     {r.origin} → {r.destination}

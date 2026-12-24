@@ -65,12 +65,27 @@ func TestProductionRecipe(t *testing.T) {
 	r.Inputs = r.Inputs[:2]
 	save(200)
 	save(409)
+	v = stocks()
+	if v["Ore"].FlowMinutes != 30 || v["Ore"].SuppliedMinutes != 30 || v["Steel"].FlowMinutes != 60 || v["mine"].FlowMinutes != 0 {
+		t.Fatal("unexpected input forecast", v)
+	}
 	clock("resume", 0)
 	r.Revision = state().Clock.Revision
 	save(409)
 	clock("pause", 0)
+	assertRuntime := func(enabled, productive int64) {
+		t.Helper()
+		rows := state().Runtime
+		if len(rows) != 1 || rows[0].IndustryID != r.IndustryID || rows[0].EnabledMinutes != enabled || rows[0].ProductiveMinutes != productive {
+			t.Fatal(rows)
+		}
+	}
 	clock("advance", 1)
 	clock("advance", 59)
+	assertRuntime(60, 30)
+	if len(parse[economy.State](t, check(t, h, "economy?economyId="+other.ID, "", 200)).Runtime) != 0 {
+		t.Fatal("runtime leaked across economies")
+	}
 	v = stocks()
 	if v["mine"].Quantity != 192 || v["Ore"].Quantity != 0 || !v["Ore"].Blocked || v["Coal"].Quantity != 14 || v["Steel"].Quantity != 4.5 {
 		t.Fatal(v)
@@ -87,11 +102,15 @@ func TestProductionRecipe(t *testing.T) {
 	setting.Quantity = &q
 	edit(200)
 	clock("advance", 60)
-	if stocks()["Steel"].Quantity != 4.5 {
+	if stocks()["Steel"].Quantity != 4.5 || stocks()["Ore"].SuppliedMinutes != 0 {
 		t.Fatal("disabled input did not halt recipe")
 	}
+	assertRuntime(60, 30)
 	setting.Enabled = true
 	edit(200)
+	if stocks()["Steel"].FlowMinutes != 36 {
+		t.Fatal("output space should allow only 36 more minutes")
+	}
 	clock("advance", 525600)
 	v = stocks()
 	if !v["Steel"].Blocked || v["Steel"].Quantity != 9.9 || v["Ore"].Quantity != 6.4 || v["Coal"].Quantity != 6.8 {
@@ -103,6 +122,7 @@ func TestProductionRecipe(t *testing.T) {
 	save(200)
 	clock("advance", 60)
 	v = stocks()
+	assertRuntime(525660, 66)
 	if v["Steel"].Linked || v["Steel"].Quantity != 10 || v["Coal"].Quantity != 0 {
 		t.Fatal(v)
 	}

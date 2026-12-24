@@ -1,3 +1,5 @@
+import { RailroadFinances, type RailroadAccount } from "./finance";
+import { ContractFields, ContractBalance, type Contract } from "./contracts";
 import { useChanges } from "./live";
 import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect, useRef } from "react";
@@ -16,12 +18,15 @@ type Clock = {
   revision: number;
 };
 export type Stock = {
+  contract?: Contract;
   site: string;
   layout: string;
   locationId: string;
   available: number;
   needed: number;
   linked: boolean;
+  flowMinutes: number;
+  suppliedMinutes: number;
   blocked: boolean;
   industryId: string;
   commodityId: string;
@@ -41,7 +46,13 @@ export type Stock = {
   target: number;
   demand: number;
 };
+type Runtime = { industryId: string; enabledMinutes: number; productiveMinutes: number };
 type Statement = {
+  received: number;
+  sent: number;
+  contractLoads: number;
+  lateLoads: number;
+  worstDelay: number;
   industryId: string;
   industry: string;
   sales: string;
@@ -50,7 +61,7 @@ type Statement = {
   transfers: string;
   margin: string;
 };
-export type Snapshot = { shipments: Shipment[]; clock: Clock; stocks: Stock[]; statements: Statement[] };
+export type Snapshot = { runtime: Runtime[]; railroad: RailroadAccount; shipments: Shipment[]; clock: Clock; stocks: Stock[]; statements: Statement[] };
 
 function Statements({ rows }: { rows: Statement[] }) {
   return (
@@ -265,6 +276,9 @@ function StockPanel({
     if (
       await write({
         ...key,
+        contract: !isInput ? undefined : f.has("contract")
+          ? {quantity: Number(f.get("cycleQuantity")), minutes: Number(f.get("cycleMinutes")), latePercent: Number(f.get("latePercent"))}
+          : {quantity: 0, minutes: 0, latePercent: 0},
         capacity: Number(f.get("capacity")),
         quantity: quantity === "" ? undefined : Number(quantity),
         unitPrice: Number(f.get("unitPrice")),
@@ -314,7 +328,7 @@ function StockPanel({
               Sale {s.unitPrice.toFixed(2)} · Cost {s.unitCost.toFixed(2)} credits per {s.unit}
             </div>
           )}
-          {s.demand > 0 && (
+          {s.contract ? <ContractBalance stock={s} /> : s.demand > 0 && (
             <div className="demand">
               Low stock · Replenish {format(s.demand)} {s.unit}
             </div>
@@ -384,9 +398,9 @@ function StockPanel({
                 </label>
               </div>
               <div className="meta">
-                At or below the threshold, demand equals the gap to target. Set
-                both to zero to disable demand.
+                Without a contract, stock at or below the threshold triggers orders up to the target.
               </div>
+              <ContractFields stock={s} />
             </>
           )}
           <label className="clear">
@@ -448,7 +462,7 @@ export function Economy({
 }: {
   advanceMinutes: number;
   economyId: string;
-  showFreight?: () => void;
+  showFreight?: (orderId?: number) => void;
   showIndustries?: () => void;
 }) {
   const [state, setState] = useState<Snapshot>();
@@ -486,7 +500,7 @@ export function Economy({
     () => void load(true),
     busy,
   );
-  async function write(resource: "inventory" | "clock" | "recipe", body: object) {
+  async function write(resource: "inventory" | "clock" | "recipe" | "railroad", body: object) {
     if (!state || busy) return false;
     setBusy(true);
     seq.current++;
@@ -550,13 +564,20 @@ export function Economy({
           />
           {showIndustries && (
             <>
-              <SupplyChain stocks={state.stocks} shipments={state.shipments} openFreight={showFreight} />
+              <SupplyChain state={state} openFreight={showFreight} />
               <Recipes
                 key={state.clock.revision}
                 stocks={state.stocks}
                 running={state.clock.running}
                 busy={busy}
                 save={(body) => write("recipe", body)}
+              />
+              <RailroadFinances
+                key={state.clock.revision}
+                account={state.railroad}
+                running={state.clock.running}
+                busy={busy}
+                save={(body) => write("railroad", body)}
               />
               <Statements rows={state.statements} />
               <div className="stockTools">

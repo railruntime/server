@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Run against a disposable PostgreSQL cluster with a freshly built web bundle.
-import { runLocal } from "./local.mjs";
+import { runContracts } from "./contracts.mjs";
+import { runSteel } from "./steel.mjs";
+import { runLocal, runEmpties } from "./local.mjs";
 import { rehearsePeer } from "./hub-peer.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -326,7 +328,12 @@ async function main() {
   origin = "http://127.0.0.1:" + port.address().port;
   await new Promise((resolve) => port.close(resolve));
   await start();
-  run(
+  const steel = process.argv.includes("--steel");
+  if (steel) {
+    execFileSync("scripts/railroad", ["--native","demo","steel"], {
+      env: { ...process.env, PGDATABASE: db }, stdio: ["ignore","ignore","inherit"],
+    });
+  } else run(
     "psql",
     "-X",
     "-d",
@@ -339,12 +346,21 @@ async function main() {
     "-c",
     "UPDATE inventory SET unit_price=4,unit_cost=1 WHERE direction='produces'",
   );
+  const empties = process.argv.includes("--empties");
+  if (empties) run("psql", "-X", "-d", db, "-v", "ON_ERROR_STOP=1", "-c",
+    "UPDATE equipment SET location_id=(SELECT id FROM location WHERE name='West Yard') WHERE kind='Hopper'");
   browser = await chromium.launch({
     executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome",
     chromiumSandbox: !process.env.CI,
   });
   let dispatcher = await login("admin");
-  if (!workspace && !process.argv.includes("--local")) await rehearseTurnout(dispatcher);
+  if (steel || process.argv.includes("--contracts")) {
+    if (steel) await runSteel(dispatcher, { button, go, read });
+    else await runContracts(dispatcher, { button, go, read, advance });
+    assert.deepEqual(errors, []);
+    return;
+  }
+  if (!workspace && !empties && !process.argv.includes("--local")) await rehearseTurnout(dispatcher);
   const account = await dispatcher.request.post(origin + "/api/accounts", {
     headers: { Origin: origin },
     data: { username: "casey", role: "operator", password },
@@ -359,16 +375,21 @@ async function main() {
   const report = (page) => read(page, "operating-sessions/" + session);
   const freight = (page) => read(page, "freight?economyId=main");
   const economy = (page) => read(page, "economy?economyId=main");
+  if (manifest) {
+    await go(dispatcher, "Economy");
+    await button(dispatcher, "Edit railroad rates").click();
+    await dispatcher.getByLabel("Track railroad finances").check();
+    await dispatcher.getByLabel("Freight fee per delivery").fill("25.50");
+    await dispatcher.getByLabel("Operating cost per delivery").fill("4.25");
+    await button(dispatcher, "Save railroad rates").click();
+    await dispatcher.getByText(/Per delivery · 25.50 credits earned/).waitFor();
+  }
   const before = await economy(dispatcher);
   assert.equal(before.clock.running, false);
   await go(dispatcher, "Freight");
-  await button(dispatcher, "Generate orders").click();
-  await dispatcher.locator(".job").first().waitFor();
-  const orders = (await freight(dispatcher)).orders;
-  assert.equal(orders.length, 2);
-  const order = orders[0];
-  if (process.argv.includes("--local")) {
-    await runLocal(dispatcher, order, { button, go, read, restart: async () => {
+  if (empties || process.argv.includes("--local")) {
+    const rehearse = empties ? runEmpties : runLocal;
+    await rehearse(dispatcher, { button, go, read, restart: async () => {
       await dispatcher.context().close();
       await stop();
       await start();
@@ -377,6 +398,11 @@ async function main() {
     assert.deepEqual(errors, []);
     return;
   }
+  await button(dispatcher, "Generate orders").click();
+  await dispatcher.locator(".job").first().waitFor();
+  const orders = (await freight(dispatcher)).orders;
+  assert.equal(orders.length, 2);
+  const order = orders[0];
   const loads = manifest ? 2 : 1;
   const focus = (page, index) => button(page, "Open order #" + orders[index].id).click();
   assert.equal(order.cargo, "70 tons Coal");
@@ -618,6 +644,21 @@ async function main() {
     orders.slice(loads).map((o) => o.id),
   );
   await go(crew, "Sessions");
+  if (manifest) {
+    const finances = crew.getByRole("region", { name: "Session finances" });
+    await finances.getByText("42.50", { exact: true }).waitFor();
+    await finances.getByLabel("Expense description").fill("Yard fuel");
+    await finances.getByLabel("Amount in credits").fill("7.20");
+    await button(finances, "Record expense").click();
+    await finances.getByText("35.30", { exact: true }).waitFor();
+    await finances.getByLabel("Expense description").fill("Duplicate charge");
+    await finances.getByLabel("Amount in credits").fill("2.00");
+    await button(finances, "Record expense").click();
+    await finances.getByText("33.30", { exact: true }).waitFor();
+    crew.once("dialog", (d) => d.accept());
+    await button(finances.getByText(/Duplicate charge/).locator(".."), "Void").click();
+    await finances.getByText("35.30", { exact: true }).waitFor();
+  }
   crew.once("dialog", (d) => d.accept());
   await button(crew, "End session").click();
   await crew.getByText("Session summary", { exact: true }).waitFor();
@@ -638,6 +679,14 @@ async function main() {
     after.stocks.map((s) => [s.industry, s.quantity]),
   );
   assert(summary.ended);
+  if (manifest) {
+    assert.equal(summary.railroad[0].profit, "35.30");
+    assert.equal(summary.expenses[0].voidedBy, "casey");
+    assert.equal(after.railroad.totals.profit, "35.30");
+    assert.equal(await button(crew, "Record expense").count(), 0);
+  } else {
+    assert.deepEqual(summary.railroad, []);
+  }
   assert.deepEqual(
     [
       summary.moves,
@@ -693,6 +742,7 @@ async function main() {
   const saved = await economy(review);
   assert.deepEqual(saved.stocks, after.stocks);
   assert.deepEqual(saved.statements, after.statements);
+  assert.deepEqual(saved.railroad, after.railroad);
   const board = await freight(review);
   assert.deepEqual(board.receipts, final.receipts);
   assert.equal(board.sessionId, 0);
@@ -700,6 +750,27 @@ async function main() {
   console.log(
     "Closed session, assignments, balances and receipts survived restart",
   );
+  if (manifest) {
+    await button(review, "Pin for comparison").click();
+    await review.locator("input[name=sessionName]").fill("Shop shift");
+    await button(review, "Start session").click();
+    await review.getByLabel("Expense description").fill("Shop supplies");
+    await review.getByLabel("Amount in credits").fill("1.25");
+    await button(review, "Record expense").click();
+    await review.getByText("-1.25", { exact: true }).waitFor();
+    review.once("dialog", (d) => d.accept());
+    await button(review, "End session").click();
+    const comparison = review.getByRole("region", { name: "Session comparison" });
+    const profit = comparison.getByRole("row", { name: /Operating profit/ });
+    await profit.getByText("-36.55", { exact: true }).waitFor();
+    assert.deepEqual(await profit.locator("td").allTextContents(), ["35.30", "-1.25", "-36.55"]);
+    assert.equal(await comparison.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    await button(review, "Pin this session instead").click();
+    await button(review, "Review Pine Ridge coal extra").click();
+    await profit.getByText("-36.55", { exact: true }).waitFor();
+    await button(review, "Clear comparison").click();
+    await comparison.waitFor({ state: "detached" });
+  }
   assert.deepEqual(errors, []);
   console.log("Operating session passed");
 }

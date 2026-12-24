@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Deadline } from "./contracts";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Clock3, FastForward } from "lucide-react";
 import type { Identity } from "./accounts";
@@ -13,7 +14,12 @@ import { Cab, type CabGuard } from "./throttle";
 import { LocalFreight } from "./localFreight";
 import { Manifest } from "./manifest";
 import { manifestFor } from "./dispatchModel";
-import { Instructions, HandlingAction, type Board } from "./freight";
+import {
+  Instructions,
+  HandlingAction,
+  pendingSetout,
+  type Board,
+} from "./freight";
 import type { Snapshot } from "./economy";
 import { inEconomy } from "./economies";
 import { request } from "./request";
@@ -364,6 +370,7 @@ export function OperatingWorkspace({
           )}
           {train && board && cab && (
             <LocalFreight
+              username={identity.username}
               key={train.id}
               train={train}
               board={board}
@@ -413,6 +420,7 @@ export function OperatingWorkspace({
             car &&
             car.kind !== "Locomotive" &&
             attached.members.length > 1 &&
+            !(order && board && pendingSetout(board, layout, order)) &&
             !handling &&
             !locked && (
               <Button
@@ -436,6 +444,7 @@ export function OperatingWorkspace({
               <div className="border-y border-stone-200 py-3">
                 <b>
                   {order.cargo} · {order.stage}
+                  <Deadline dueIn={order.dueIn} latePercent={order.latePercent} />
                 </b>
                 <h2 className="my-2 flex flex-wrap items-center gap-2">
                   {order.supplier}
@@ -479,6 +488,18 @@ export function OperatingWorkspace({
               <Instructions order={order} current={current} layout={layout} />
               {car?.outOfService && (
                 <p role="alert">This car is out of service.</p>
+              )}
+              {order.emptyFrom !== undefined && (
+                <p className="my-2 text-sm font-medium">
+                  {order.emptyFrom === ""
+                    ? "Record this empty car’s location before planning its pickup."
+                    : layout.locations.find((l) => l.id === order.emptyFrom)
+                          ?.layoutId !==
+                        layout.locations.find((l) => l.id === order.pickup)
+                          ?.layoutId
+                      ? "The empty car and supplier are on different layouts. Review the assignment before moving."
+                      : "Choose a local train and open Local switch list to supply the empty car separately, or work the entire order here."}
+                </p>
               )}
               {!attached && !handling && (
                 <label className="mb-3">
@@ -576,7 +597,7 @@ export function OperatingWorkspace({
                       key={order.id + order.stage}
                       order={order}
                       layout={layout}
-                      orders={board?.orders ?? []}
+                      board={board}
                       disabled={blocked}
                       act={dispatch}
                     />
