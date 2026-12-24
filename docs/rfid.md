@@ -1,6 +1,6 @@
 # Rehearse an RFID passage
 
-This is a local simulation. Use synthetic tags. A file records what a simulated reader saw during one window. Its contents are supplied by the importing user. There is no live reader connection.
+This is a local simulation. Use synthetic tags. Each window records observations supplied by a signed-in user via file or live simulation. Physical readers are still experimental.
 
 1. Sign in as an administrator. Create a roster item and a location in Track layout if needed.
 2. Open **Railroad → RFID**. Register checkpoint `west-yard` with reader `reader-1` at that location. Select the roster item and assign `00A1`. Leave `FFFF` unassigned.
@@ -16,6 +16,21 @@ python3 -B simulate.py --reader reader-1 --checkpoint west-yard --repeat 2 --mis
 The page shows the latest 50 imports by receipt time. Refresh to see other operators’ imports. PostgreSQL keeps older entries. There is no automatic pruning yet. The observation time selects the assignment interval. The server snapshots the equipment ID and import-time label, location and operator. Deleted equipment with a historical match may appear as removed.
 
 Checkpoint IDs are unique across the railroad. A checkpoint has one fixed reader and location in this iteration. Deleting the location detaches the checkpoint and blocks new imports there. Use a fresh checkpoint ID for a replacement. Tag assignments are one per item, one item per tag at a time. Removing or replacing a tag closes the previous interval.
+
+## Watch a live rehearsal
+
+Use the [virtual reader](https://github.com/railruntime/rfid#run-a-live-virtual-reader) from the RFID repository after registering the reader and checkpoint. Substitute a local operator username and enter the password when prompted.
+
+```sh
+python3 -B live.py --username casey --reader reader-1 --checkpoint west-yard --count 6 --interval 2 --offline-every 4 --offline-for 2 00A1 FFFF
+```
+
+Watch **Railroad → RFID** without refreshing. Windows four and five should arrive together after the simulated outage. The summary shows the reader and elapsed seconds between observation and receipt. This delay includes clock differences. A quiet reader sends no heartbeat, so the page cannot establish reader connectivity.
+
+**Pause updates** holds back automatic RFID refreshes in this tab while you inspect a passage. Manual refreshes and edits can still reload data. **Resume updates** fetches the latest 50 receipts. Pausing does not stop readers, writes or layout changes. Each window uses the existing simulated passage API and the importing operator’s permissions. Replaying a stored window does not emit a new notification.
+
+Use a disposable database for continuous runs. Stop the reader with Ctrl+C. Its pending queue is in memory only.
+
 
 ## Compare a passage with a consist
 

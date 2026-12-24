@@ -149,6 +149,9 @@ func (s *Server) updates(w http.ResponseWriter, r *http.Request, login session) 
 			return
 		case <-heartbeat.C:
 		case topic = <-events:
+			if topic == "rfid" && login.identity.Role == "viewer" {
+				continue
+			}
 		}
 		op, stop := context.WithTimeout(ctx, 5*time.Second)
 		if topic == "" {

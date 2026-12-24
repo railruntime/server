@@ -65,10 +65,23 @@ func TestRFID(t *testing.T) {
 	post(strings.Replace(body, "test", "bogus", 1), 400)
 	post(strings.Replace(body, stamp, "2999-01-01T00:00:00.000Z", 1), 400)
 	post(strings.Replace(body, "FFFF", "abc", 1), 400)
+	changes := make(chan string, 1)
+	app.mu.Lock()
+	app.clients[changes] = false
+	app.mu.Unlock()
 	post(body, 201)
+	if len(changes) != 1 || <-changes != "rfid" {
+		t.Fatal("missing passage update")
+	}
 	assign(a, "00A1", "", 200)
 	assign(b, "BB", "00A1", 200)
+	if len(changes) != 1 || <-changes != "rfid" {
+		t.Fatal("missing registry update")
+	}
 	post(body, 200)
+	if len(changes) != 0 {
+		t.Fatal("replay should not publish")
+	}
 	post(strings.Replace(body, "FFFF", "AAAA", 1), 409)
 	post(strings.Replace(body, "8701", "8702", 1), 201)
 	get := func() string { return call(op, "GET", "rfid", "", 200).Body.String() }
