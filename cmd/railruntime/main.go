@@ -65,6 +65,8 @@ func run() error {
 	for _, device := range app.Devices {
 		go device.Monitor.Run(worker, db)
 	}
+	stopHistory := app.StartHistory(db)
+	defer stopHistory()
 	go app.RunThrottle(worker)
 	go app.RunTestTrain(worker)
 	go sim.Run(worker, app.SimulationChanged)

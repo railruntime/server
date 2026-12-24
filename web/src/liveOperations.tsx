@@ -1,3 +1,4 @@
+import { HistoryButton } from "./locomotiveHistory";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -43,12 +44,14 @@ function Motion({
 }
 
 type Props = {
+  history?: (id: string) => void;
   fleet: FleetStatus;
   equipment: Equipment[];
   consists: Consist[];
   connection: Connection;
 };
 export function LiveOperations({
+  history,
   fleet,
   equipment,
   consists,
@@ -177,7 +180,13 @@ export function LiveOperations({
                       <div className="monitorName">
                         <TrainFront size={18} />
                         <div>
-                          <strong>{row.name}</strong>
+                          <strong>{row.name}</strong>{" "}
+                          {history && !row.group && (
+                            <HistoryButton
+                              name={row.name}
+                              open={() => history(row.id)}
+                            />
+                          )}
                           {row.group && (
                             <small>
                               Consist
@@ -233,7 +242,15 @@ export function LiveOperations({
                     ) : null}
                     {row.units.map((u) => (
                       <div className="monitorLine monitorUnit" key={u.id}>
-                        <span>{u.name}</span>
+                        <span>
+                          {u.name}{" "}
+                          {history && (
+                            <HistoryButton
+                              name={u.name}
+                              open={() => history(u.id)}
+                            />
+                          )}
+                        </span>
                         <Motion value={u} />
                       </div>
                     ))}

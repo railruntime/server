@@ -2,6 +2,9 @@
 
 ## Current focus
 
+- [x] Combine per-locomotive control, simulator, movement, maintenance and commissioning history.
+- [ ] Review retention and offline event reconciliation before physical device trials.
+
 - [x] Share read-only locomotive state across Roster, Live operations and Throttle while preserving independent layout and decoder control.
 
 - [x] Identify simulated peers and browser controllers, reserve transfers for a requester and restrict interrupted web sessions to stop.

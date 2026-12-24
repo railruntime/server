@@ -44,7 +44,7 @@ func (s *Simulator) initCab(id string, initial Settings) *cab {
 	if initial.Performance != nil {
 		perf = *initial.Performance
 	}
-	c := &cab{State: State{Connected: true, Profile: initial.Profile, Performance: perf}}
+	c := &cab{id: id, record: s.Record, State: State{Connected: true, Profile: initial.Profile, Performance: perf}}
 	s.cabs[id] = c
 	return c
 }
@@ -149,6 +149,9 @@ func (s *Simulator) InvalidateConsist(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if c := s.cabs["consist:"+id]; c != nil {
+		if c.Owner != "" {
+			c.event(c.Owner, "invalidated")
+		}
 		c.release()
 		c.Revision++
 	}

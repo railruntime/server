@@ -314,10 +314,18 @@ class Run:
         self.claim()
         print("Lost stop command, telemetry expiry and local output shutdown passed", flush=True)
 
+        def history():
+            return self.server.call("api/locomotives/history?id=" + engine)
+        events = self.wait("observed watchdog in history", history,
+                           lambda rows: any(e["message"] == "Watchdog stop" for e in rows))
+        require(any(e["source"] == "Gateway" and e["message"] == "Emergency stop forwarded"
+                    and e["actor"] == "admin" for e in events), "stop forwarding missing")
+        require(any(e["message"] == "Telemetry lost" for e in events), "missing telemetry loss")
         previous = self.drive(400)
         stop(self.process)
         self.watchdog(2)
         self.start()
+        require(any(e["message"] == "Watchdog stop" for e in history()), "lost history on restart")
         self.observed(owner="none", offered="none")
         self.server.call("api/decoder-cabs", previous, expected=409)
         self.web("drive", 400, expected=409)

@@ -342,6 +342,35 @@ paths:
                     subject: {type: string}
         '403': {description: Administrator required}
         default: {$ref: '#/components/responses/Error'}
+  /api/locomotives/history:
+    get:
+      summary: List up to 100 recent locomotive events in reverse chronological order
+      parameters:
+        - in: query
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Recorded events for a roster locomotive. Gateway events indicate forwarding only.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 100
+                items:
+                  type: object
+                  required: [at, source, message]
+                  properties:
+                    at: {type: string, format: date-time}
+                    source: {type: string, enum: [Layout, Gateway, Decoder, Movement, Service, Commissioning]}
+                    actor: {type: string}
+                    message: {type: string}
+        '400':
+          description: Invalid locomotive UUID
+        '403':
+          description: Operator or administrator required
+        default: {$ref: '#/components/responses/Error'}
   /api/locomotives/live:
     get:
       summary: Observe independent simulator states without renewing control

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/railruntime/server/internal/activity"
 	"github.com/railruntime/server/internal/bench"
 	"github.com/railruntime/server/internal/roster"
 	"github.com/railruntime/server/internal/throttle"
@@ -33,17 +34,6 @@ type decoderView struct {
 	Trip        bool           `json:"trip"`
 }
 
-// Labels identify a tab to operators. Only full server-derived IDs authorize actions.
-func controllerLabel(actor string) string {
-	switch actor {
-	case "", "none":
-		return ""
-	case "handheld":
-		return "Handheld"
-	default:
-		return "Browser " + actor[:min(8, len(actor))]
-	}
-}
 func actorID(session, tab, device, equipment string) string {
 	hash := sha256.Sum256([]byte(session + "\x00" + tab + "\x00" + device + "\x00" + equipment))
 	return hex.EncodeToString(hash[:])
@@ -114,6 +104,9 @@ func (s *Server) decoderRequest(store roster.Store, w http.ResponseWriter, r *ht
 		if err = d.Monitor.Forward(ctx, actorID(session, tab, req.Device, id), req); err != nil {
 			send(w, 409, err.Error())
 			return
+		}
+		if msg := forwarded[req.Action]; msg != "" {
+			s.enqueueHistory([]string{id}, "Gateway", activity.Actor(ctx), msg)
 		}
 		send(w, 202, "Forwarded")
 		return
@@ -223,10 +216,10 @@ func (s *Server) decoderViews(ctx context.Context, store roster.Store, session, 
 			if o.Control != nil && o.Ready {
 				c := *o.Control
 				actor := actorID(session, tab, status.Device, id)
-				v.Controller = controllerLabel(actor)
-				v.OwnerLabel = controllerLabel(c.Actor)
-				v.RequestedBy = controllerLabel(c.Requester)
-				v.ReservedFor = controllerLabel(c.Reserved)
+				v.Controller = bench.ControllerLabel(actor)
+				v.OwnerLabel = bench.ControllerLabel(c.Actor)
+				v.RequestedBy = bench.ControllerLabel(c.Requester)
+				v.ReservedFor = bench.ControllerLabel(c.Reserved)
 				v.Mine = c.Actor == actor
 				v.Requested = c.Requester == actor
 				v.Invited = c.Reserved == actor

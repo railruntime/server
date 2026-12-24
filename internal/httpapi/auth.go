@@ -17,7 +17,8 @@ const sessionCookie = "rr_session"
 
 // The environment password is reserved for the built-in administrator. Sessions are process-local and expire on restart.
 func New(s roster.Store, assets http.Handler, password string) *Server {
-	server := &Server{clients: make(map[chan string]bool)}
+	server := &Server{history: make(chan historyEvent, 256), clients: make(map[chan string]bool)}
+	server.simulator.Record = func(ids []string, actor, message string) { server.enqueueHistory(ids, "Layout", actor, message) }
 	if len(password) < 16 {
 		panic("operator password must contain at least 16 bytes")
 	}
@@ -159,9 +160,13 @@ func New(s roster.Store, assets http.Handler, password string) *Server {
 			importPresets(s, w, r, r.URL.Path == "/api/preset-import/preview")
 			return
 		}
-		if r.URL.Path == "/api/locomotives/live" || r.URL.Path == "/api/decoder-cabs" || r.URL.Path == "/api/function-templates" || r.URL.Path == "/api/driving-templates" {
+		if r.URL.Path == "/api/locomotives/history" || r.URL.Path == "/api/locomotives/live" || r.URL.Path == "/api/decoder-cabs" || r.URL.Path == "/api/function-templates" || r.URL.Path == "/api/driving-templates" {
 			if login.identity.Role != "admin" && login.identity.Role != "operator" {
 				send(w, 403, "Operator required.")
+				return
+			}
+			if r.URL.Path == "/api/locomotives/history" {
+				listHistory(s, w, r)
 				return
 			}
 			if r.URL.Path == "/api/locomotives/live" {

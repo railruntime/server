@@ -63,6 +63,7 @@ type Monitor struct {
 	device        string
 	mu            sync.Mutex
 	current       *Observation
+	fresh         bool
 	last, expires time.Time
 	instance      string
 	boot, seq     uint64
@@ -169,14 +170,24 @@ func (m *Monitor) update(o *Observation, now time.Time) []string {
 	}
 	if old != nil {
 		if a, b := old.Control, o.Control; a != nil && b != nil {
+			if b.State == "uncertain" && a.State != "uncertain" {
+				events = append(events, "Command outcome uncertain")
+			}
+			if b.State == "inhibited" && a.State != "inhibited" {
+				events = append(events, "Cab reports inhibition")
+			}
 			if a.Owner != b.Owner || a.Actor != b.Actor {
-				events = append(events, "Control · "+b.Owner)
+				if b.Owner == "none" {
+					events = append(events, "Control ended")
+				} else {
+					events = append(events, "Control · "+ControllerLabel(b.Actor))
+				}
 			}
 			if a.Requester != b.Requester && b.Requester != "" {
-				events = append(events, "Control requested")
+				events = append(events, "Control requested · "+ControllerLabel(b.Requester))
 			}
 			if a.Reserved != b.Reserved && b.Reserved != "" {
-				events = append(events, "Transfer reserved")
+				events = append(events, "Transfer reserved · "+ControllerLabel(b.Reserved))
 			}
 		}
 		prev := old.Diagnostics.Decoder
@@ -211,6 +222,24 @@ func (m *Monitor) update(o *Observation, now time.Time) []string {
 		m.boot, m.seq = s.Boot, s.Seq
 		m.expires = now.Add(time.Duration(2000-*o.Age) * time.Millisecond)
 	}
+	if old != nil {
+		fresh := o.Sample != nil && now.Before(m.expires)
+		if fresh != m.fresh {
+			if fresh {
+				events = append(events, "Telemetry restored")
+			} else {
+				events = append(events, "Telemetry lost")
+			}
+		}
+		if fresh && m.fresh && old.Sample != nil && old.Sample.Motion != o.Sample.Motion {
+			if o.Sample.Motion == 1 {
+				events = append(events, "Reported stationary")
+			} else if o.Sample.Motion == 2 {
+				events = append(events, "Reported moving")
+			}
+		}
+	}
+	m.fresh = o.Sample != nil && now.Before(m.expires)
 	o.Age = nil
 	m.current = o
 	m.last = now
@@ -254,7 +283,7 @@ func (m *Monitor) Run(ctx context.Context, db *pgxpool.Pool) {
 		}
 		if len(events) > 0 {
 			save, cancel := context.WithTimeout(ctx, time.Second)
-			err := RecordEvents(save, db, m.device, events)
+			err := recordAt(save, db, m.device, events, start)
 			cancel()
 			if err != nil {
 				log.Printf("bench history: %v", err)
@@ -272,7 +301,12 @@ func (m *Monitor) Run(ctx context.Context, db *pgxpool.Pool) {
 func RecordEvents(ctx context.Context, db interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }, device string, events []string) error {
-	_, err := db.Exec(ctx, `INSERT INTO bench_event(device,message) SELECT $1,unnest($2::text[])`, device, events)
+	return recordAt(ctx, db, device, events, time.Now())
+}
+func recordAt(ctx context.Context, db interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, device string, events []string, observed time.Time) error {
+	_, err := db.Exec(ctx, `INSERT INTO bench_event(device,message,observed) SELECT $1,unnest($2::text[]),$3`, device, events, observed)
 	if err == nil {
 		_, err = db.Exec(ctx, `DELETE FROM bench_event WHERE device=$1 AND id IN (SELECT id FROM bench_event WHERE device=$1 ORDER BY id DESC OFFSET 100)`, device)
 	}

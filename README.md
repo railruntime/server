@@ -8,6 +8,8 @@ With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-f
 
 See [Live operations](docs/operations.md#live-operations) to compare layout cabs and bound decoder benches by roster locomotive.
 
+Open **History** on a locomotive in Roster or Live operations to review [control changes, decoder reports and recorded movements](docs/operations.md#locomotive-history).
+
 ## Start locally
 
 From the repository root with Docker Compose v2 and OpenSSL, generate private credentials once and start the services.

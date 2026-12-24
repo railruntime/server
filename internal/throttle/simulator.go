@@ -64,6 +64,8 @@ type State struct {
 	Label       string             `json:"label"`
 }
 type cab struct {
+	id              string
+	record          Recorder
 	calibration     *Calibration
 	handoffRevision uint64
 	pending         *handoff
@@ -80,8 +82,9 @@ type cab struct {
 	saving   bool
 }
 type Simulator struct {
-	mu   sync.Mutex
-	cabs map[string]*cab
+	Record Recorder
+	mu     sync.Mutex
+	cabs   map[string]*cab
 }
 
 func (c *cab) stop() {
@@ -98,6 +101,7 @@ func (c *cab) release() {
 }
 func (c *cab) expire(now time.Time) {
 	if c.Owner != "" && (!now.Before(c.deadline) || !c.driver.active(now)) {
+		c.event(c.Owner, "expired")
 		c.release()
 		c.Revision++
 	}
@@ -157,6 +161,7 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 				parent.finishRequest("ended")
 				parent.stop()
 				parent.Emergency = true
+				parent.event(actor.User, "emergency")
 				parent.Revision++
 			}
 			return snapshot(parent.memberView(c, id)), parent.Revision != before || parent.Frame != frame, nil
@@ -203,6 +208,9 @@ func (s *Simulator) Apply(id string, actor Controller, cmd *Command, eligible bo
 			s.attach(c)
 		}
 
+	}
+	if err == nil && cmd != nil {
+		c.event(actor.User, cmd.Action)
 	}
 	state := c.State
 	state.SpeedGoal = c.speedGoal(c.Target)

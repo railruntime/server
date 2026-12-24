@@ -148,3 +148,15 @@ func (m *Monitor) post(ctx context.Context, payload map[string]any) error {
 	}
 	return errors.New("Command unconfirmed. Check the simulator before issuing another request.")
 }
+
+// Labels identify a tab to operators. Only full server-derived IDs authorize actions.
+func ControllerLabel(actor string) string {
+	switch actor {
+	case "", "none":
+		return ""
+	case "handheld":
+		return "Handheld"
+	default:
+		return "Browser " + actor[:min(8, len(actor))]
+	}
+}

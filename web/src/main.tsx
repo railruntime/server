@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { HistoryButton, LocomotiveHistory } from "./locomotiveHistory";
 import { EngineStatus, useFleetFrame } from "./fleetFrame";
 import { FleetReadiness } from "./fleetReadiness";
 
@@ -283,6 +284,11 @@ function App() {
   const editing = editor === "new" ? undefined : editor;
   const [workFilter, setWorkFilter] = useState<WorkFilter>("all");
   const [readiness, showReadiness] = useState(false);
+  const [historyID, showHistory] = useState("");
+  const historyItem = data?.equipment.find(
+    (e) => e.id === historyID && e.kind === "Locomotive",
+  );
+  useEffect(() => showHistory(""), [page, identity?.username]);
   const [serviceID, setServiceID] = useState("");
   const [serviceFilter, setServiceFilter] = useState("");
   const serviceItem = data?.equipment.find((e) => e.id === serviceID);
@@ -648,6 +654,7 @@ function App() {
             )}
             {page === "Live operations" && layout && (
               <LiveOperations
+                history={identity?.role === "viewer" ? undefined : showHistory}
                 fleet={fleet}
                 equipment={data.equipment}
                 consists={layout.consists}
@@ -773,6 +780,13 @@ function App() {
                 select={select}
                 refresh={refreshLayout}
                 showLayout={() => navigate("Track layout")}
+              />
+            )}
+            {historyItem && identity && identity.role !== "viewer" && (
+              <LocomotiveHistory
+                key={historyItem.id}
+                item={historyItem}
+                close={() => showHistory("")}
               />
             )}
             {page === "Roster" && serviceItem && (
@@ -988,6 +1002,12 @@ function App() {
                                 )}
                               </div>
                               <div className="actions">
+                                {e.kind === "Locomotive" && (
+                                  <HistoryButton
+                                    name={e.kind + " " + e.roadNumber}
+                                    open={() => showHistory(e.id)}
+                                  />
+                                )}
                                 <Button
                                   title="Maintenance"
                                   aria-label={

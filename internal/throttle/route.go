@@ -59,6 +59,7 @@ func (s *Simulator) RouteSpeed(id string, units []string, boundary int) (int, bo
 	}
 	if boundary == direction && (c.Speed != 0 || c.Target != 0) {
 		c.Target, c.Speed = 0, 0
+		c.event(c.Owner, "boundary")
 		c.Revision++
 		return 0, true
 	}

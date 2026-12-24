@@ -135,6 +135,23 @@ Operators and administrators see each bound simulator alongside its roster locom
 
 The read-only feed refreshes every second while visible and on layout changes. Viewer accounts use only the layout feed. Monitoring cannot issue commands or keep a decoder moving.
 
+## Locomotive history
+
+Select the clock icon on **Roster** or **Live operations**. Operators and administrators can review the latest 100 events for a locomotive. The dialog refreshes every five seconds while visible. The source filter applies to those 100 events. Times use the browser's local time zone.
+
+| Source | Meaning |
+| --- | --- |
+| Layout | Accepted simulator commands, transfers, route stops and lease expiry. A consist records control changes for its members and function commands for its lead. |
+| Gateway | A browser request reached the bench. A forwarded stop may still be lost on the simulated radio. |
+| Decoder | Assignment changes and observed bench transitions, including ownership, link loss, trips, motion and watchdog stops. Polls can miss brief changes. |
+| Movement | Recorded origin and destination. |
+| Service | A maintenance or service status entry at the time it was recorded. |
+| Commissioning | A simulated report at the time it was imported. |
+
+Use the throttle and decoder console for current state. The history cannot verify physical standstill. Recorded movement, service and commissioning data retain their existing storage rules. Migration 031 starts a separate PostgreSQL history for new control and device events with a target of 500 per locomotive. It preserves the locomotive ID across reassignment. Prior device events stay in Devices because their historical bindings are unknown. A delayed report older than the current binding is excluded. Keep the database and server clocks synchronized.
+
+Layout and gateway events use a bounded queue so logging cannot hold up control. The server allows two seconds to drain during graceful shutdown. Overload, database failure, abrupt shutdown or disconnected operation can leave gaps. Heartbeats and routine telemetry samples are omitted. Use this history for troubleshooting.
+
 ## Dispatcher
 
 Open **Operations → Dispatcher** or bookmark `/#/dispatcher`. All signed-in users can inspect the saved physical plan, the session crew and open freight work. **Focus mode** hides navigation until you exit or press Escape. Use **Fit** to bring the whole layout back into view.
