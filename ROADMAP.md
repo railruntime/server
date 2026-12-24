@@ -2,6 +2,8 @@
 
 ## Current focus
 
+- [x] Edit [handheld inputs over USB](docs/bench.md#handheld-inputs-over-usb) and verify the saved record with a simulated serial device.
+- [ ] Verify USB resets and flash persistence on a real handheld.
 - [x] Run a [multi-order train manifest](docs/operations.md#train-manifests) with grouped stops, parallel handling, crew handoff, setout and restart checks.
 - [x] Save a [local switch list](docs/operations.md#local-switch-list) before coupling and rehearse mixed pickups, delivery and empty setout across a restart in the browser.
 - [x] Show [car limits and named handling spots](docs/operations.md#siding-capacity-and-handling-spots) and warn when a local would exceed capacity.
