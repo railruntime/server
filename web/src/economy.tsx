@@ -1,3 +1,4 @@
+import { ContractFields, ContractBalance, type Contract } from "./contracts";
 import { useChanges } from "./live";
 import { Button, RefreshButton, PageHeading, MinutesField } from "./ui";
 import { useState, useEffect, useRef } from "react";
@@ -16,6 +17,7 @@ type Clock = {
   revision: number;
 };
 export type Stock = {
+  contract?: Contract;
   site: string;
   layout: string;
   locationId: string;
@@ -267,6 +269,9 @@ function StockPanel({
     if (
       await write({
         ...key,
+        contract: !isInput ? undefined : f.has("contract")
+          ? {quantity: Number(f.get("cycleQuantity")), minutes: Number(f.get("cycleMinutes")), latePercent: Number(f.get("latePercent"))}
+          : {quantity: 0, minutes: 0, latePercent: 0},
         capacity: Number(f.get("capacity")),
         quantity: quantity === "" ? undefined : Number(quantity),
         unitPrice: Number(f.get("unitPrice")),
@@ -316,7 +321,7 @@ function StockPanel({
               Sale {s.unitPrice.toFixed(2)} · Cost {s.unitCost.toFixed(2)} credits per {s.unit}
             </div>
           )}
-          {s.demand > 0 && (
+          {s.contract ? <ContractBalance stock={s} /> : s.demand > 0 && (
             <div className="demand">
               Low stock · Replenish {format(s.demand)} {s.unit}
             </div>
@@ -386,9 +391,9 @@ function StockPanel({
                 </label>
               </div>
               <div className="meta">
-                At or below the threshold, demand equals the gap to target. Set
-                both to zero to disable demand.
+                Without a contract, stock at or below the threshold triggers orders up to the target.
               </div>
+              <ContractFields stock={s} />
             </>
           )}
           <label className="clear">

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Deadline } from "./contracts";
 import { useState } from "react";
 import { ArrowRight, Factory } from "lucide-react";
 import type { Stock } from "./economy";
@@ -11,6 +12,7 @@ const stages = {
 };
 
 export type Shipment = {
+  dueIn?: number;
   orderId: number;
   supplierId: string;
   customerId: string;
@@ -37,7 +39,7 @@ function issue(s: Stock) {
     if (!s.enabled) return "Recipe disabled";
     return s.direction === "consumes" ? "Insufficient input" : "Storage limit";
   }
-  if (s.needed) return "Low stock";
+  if (s.needed) return s.contract ? "Contract demand" : "Low stock";
   if (s.enabled && s.quantity === s.capacity && s.direction === "produces") return "Full";
   return "";
 }
@@ -123,6 +125,7 @@ export function SupplyChain({ stocks, shipments, openFreight }: {
                         <div>{m.connection && m.connection + " · "}{stages[m.stage]}
                           {m.remaining > 0 && " · " + m.remaining + " min"}
                         </div>
+                        <Deadline dueIn={m.dueIn} />
                         {openFreight && !m.connection && (
                           <button type="button" onClick={() => openFreight(m.orderId)}>
                             Open order #{m.orderId}

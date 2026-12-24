@@ -48,6 +48,8 @@ jobs:
         run: node tests/browser/session.mjs --empties
       - name: Deliver coal and ore and follow steel through manufacturing
         run: node tests/browser/session.mjs --steel
+      - name: Verify customer deadlines, discounts and renewal
+        run: node tests/browser/session.mjs --contracts
       - name: Exercise recovery with matching PostgreSQL clients
         run: |
           docker run --rm --network host -v "$PWD:/repo:ro" -w /repo \

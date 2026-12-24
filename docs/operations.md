@@ -441,6 +441,18 @@ Only the claimant can advance or cancel a claimed order. The claimant or admin c
 
 **Sessions → Switching assignments** shows who claimed each order and whether it is active, released, cancelled, delivered or unfinished. A handoff creates separate entries for each claim. Ending a session releases unfinished claims and keeps the freight orders available. Solo operation can continue without claims or a session.
 
+## Customer contracts
+
+Pause **Economy**, find a consuming inventory and choose **Edit inventory**. Enable **Recurring customer contract** and set the quantity per cycle, simulated minutes per cycle and optional late discount. Keep the input enabled and the quantity within storage capacity. The contract replaces threshold replenishment for that input. Uncheck the box and save to restore its threshold and target.
+
+For example, set River Power to 70 tons of coal every 60 minutes. A supplier price of 4 credits per ton yields a sale of 280 credits. With a 25% late discount, a late car earns 210 credits. Leave the discount at zero to use deadlines without a financial penalty.
+
+- **Dispatch.** Choose **Generate orders** in Freight or enable generation on clock advances. Each cycle opens with the full delivery quantity, even if stock is above the reorder threshold. The planner deducts quantities already delivered and booked, including transfers, and limits new orders to available storage and siding space. A full customer must consume stock or free space before more can be booked. Earlier contract deadlines take precedence over later ones and regular demand. Existing assignments and crew switch lists keep their place.
+- **Timing.** The first cycle opens when saved. A cycle of 60 minutes is due 60 simulated minutes later. Pausing freezes the countdown. Changing the displayed calendar leaves it intact. Freight, Workspace, manifests and Supply chain show the time remaining. In transit, the customer deadline is separate from the transfer arrival timer.
+- **Settlement.** Confirm delivery by the due minute for full price. Each late car receives its own percentage discount on the rounded sale, rounded to cents. Production and transfer costs stay unchanged. **Freight → Recent deliveries** shows lateness and the credit reduction. Supplier sales and customer purchases both use the reduced price.
+- **Renewal.** Early completion waits for the original deadline before opening the next cycle. Late completion opens the next cycle at confirmation. Only one cycle can be outstanding, even across long clock advances. Cancelling an unfilled load returns its quantity to the same cycle without extending its deadline.
+- **Changes.** Finish or cancel open orders before editing inventory. Saving unchanged terms preserves progress. Changing quantity, period or discount starts a fresh cycle and clears partial progress. End contracts before moving the layout between economies.
+
 ## Follow a supply chain
 
 In **Economy → Supply chain**, choose an industry or select a supplier or customer to follow its connections. On small screens the diagram runs from top to bottom. Each industry shows its site, layout and location.
@@ -448,7 +460,7 @@ In **Economy → Supply chain**, choose an industry or select a supplier or cust
 Partners produce or consume the same commodity at another location in this economy. A match does not establish a physical route, a transfer service or an available car. Only numbered loads are booked. Choose **Open freight** to arrange work, confirm arrivals or collect a shipment.
 
 - **Available** excludes assigned and loading quantities. Loaded cargo has already left the supplier’s stock.
-- **Needed** shows the gap to the reorder target after subtracting all outstanding inbound loads, including transfers. For example, a 140-ton shortfall with 70 tons in transit still needs 70 tons.
+- **Needed** shows unbooked demand under the threshold or contract rule after accounting for all inbound loads, including transfers. For example, a 140-ton shortfall with 70 tons in transit still needs 70 tons.
 - **Needs attention** flags low stock, full storage or a blocked recipe. Check the highlighted input or output. A missing partner may require a new industry flow or a layout in the same economy.
 
 **Next simulated hour** appears for industries with a recipe. **On hand** shows how many whole minutes the recipe can run with current materials and storage, plus the output for that time. The shortest input supply or output storage limit sets the pace for every linked flow. A disabled flow stops the recipe. The forecast assumes no outbound pickups.

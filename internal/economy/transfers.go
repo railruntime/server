@@ -26,6 +26,7 @@ type Link struct {
 	Revision    int64   `json:"revision"`
 }
 type Trip struct {
+	DueIn        *int64  `json:"dueIn,omitempty"`
 	OrderID      int64   `json:"orderId"`
 	LinkID       string  `json:"linkId"`
 	Name         string  `json:"name"`
@@ -57,7 +58,7 @@ func (s Store) trips(ctx context.Context, tx pgx.Tx, out *Board) error {
  ), manifests AS (
  SELECT * FROM transfer_trip WHERE economy_id=$1 AND collected_at IS NULL UNION ALL SELECT * FROM recent
  )
- SELECT t.order_id,coalesce(t.link_id::text,''),t.link_name,t.origin,t.destination,t.cargo,t.customer,t.source_car,coalesce(t.receiving_car,''),t.cost,t.automatic,
+ SELECT f.contract_due-s.elapsed_minutes,t.order_id,coalesce(t.link_id::text,''),t.link_name,t.origin,t.destination,t.cargo,t.customer,t.source_car,coalesce(t.receiving_car,''),t.cost,t.automatic,
  to_char(t.departed_at,'YYYY-MM-DD HH24:MI'),coalesce(to_char(t.arrived_at,'YYYY-MM-DD HH24:MI'),''),coalesce(to_char(t.collected_at,'YYYY-MM-DD HH24:MI'),''),
  greatest(0,t.due_minute-s.elapsed_minutes),coalesce(f.commodity_id::text,''),coalesce(f.amount,0)
  FROM manifests t JOIN simulation s USING(economy_id) LEFT JOIN freight f ON f.id=t.order_id

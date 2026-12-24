@@ -2040,6 +2040,8 @@ paths:
                         origin: {type: string}
                         destination: {type: string}
                         date: {type: string}
+                        lateMinutes: {type: integer, format: int64, minimum: 0, description: Absent for regular orders. Zero for on-time contract deliveries.}
+                        discount: {type: string, description: Exact sale reduction in credits}
         default: {$ref: '#/components/responses/Error'}
     post:
       summary: Generate, claim, release or advance orders and configure planning
@@ -2347,6 +2349,7 @@ components:
     TransferTrip:
       type: object
       properties:
+        dueIn: {type: integer, format: int64, description: Simulated minutes to the customer deadline. Negative if overdue. Absent for regular orders.}
         orderId: {type: integer, format: int64}
         linkId: {type: string}
         name: {type: string}
@@ -2367,6 +2370,8 @@ components:
     FreightOrder:
       type: object
       properties:
+        dueIn: {type: integer, format: int64, description: Simulated minutes to the customer deadline. Negative if overdue. Absent for regular orders.}
+        latePercent: {type: integer, minimum: 0, maximum: 100, description: Discount on late delivery}
         emptyFrom: {type: string, description: Present for an assigned car away from the supplier. Location UUID or empty string if unknown.}
         spot: {type: string, description: Named spot during handling or empty otherwise}
         transloaded: {type: boolean}
@@ -2715,6 +2720,7 @@ components:
     Shipment:
       type: object
       properties:
+        dueIn: {type: integer, format: int64, description: Simulated minutes to the customer deadline. Negative if overdue. Absent for regular orders.}
         orderId: {type: integer, format: int64}
         supplierId: {type: string, format: uuid}
         customerId: {type: string, format: uuid}
@@ -2736,11 +2742,21 @@ components:
     Inventory:
       type: object
       properties:
+        contract:
+          type: object
+          description: Optional on consuming inventories. Omit to preserve terms. Set all three terms to zero to clear. Changed terms restart the cycle.
+          required: [quantity, minutes, latePercent]
+          properties:
+            quantity: {type: number, minimum: 0, maximum: 1000000000, multipleOf: 0.001}
+            minutes: {type: integer, minimum: 0, maximum: 525600}
+            latePercent: {type: integer, minimum: 0, maximum: 100}
+            delivered: {type: number, readOnly: true}
+            dueIn: {type: integer, format: int64, readOnly: true, description: Signed simulated minutes to deadline. Values above the period indicate a future release.}
         site: {type: string, readOnly: true}
         layout: {type: string, readOnly: true}
         locationId: {type: string, format: uuid, readOnly: true}
         available: {type: number, readOnly: true, description: Unreserved producer stock}
-        needed: {type: number, readOnly: true, description: Consumer reorder demand after reservations}
+        needed: {type: number, readOnly: true, description: Consumer threshold or contract demand after reservations and storage limits}
         linked: {type: boolean, readOnly: true, description: Participates in the industry recipe}
         flowMinutes: {type: integer, minimum: 0, maximum: 60, readOnly: true, description: Whole minutes this linked input or output supports in the next hour. Zero for independent flows.}
         suppliedMinutes: {type: integer, minimum: 0, maximum: 60, readOnly: true, description: Same estimate after receipt of booked inputs up to storage capacity. The shortest linked flow limits the recipe.}

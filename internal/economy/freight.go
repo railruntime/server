@@ -20,6 +20,8 @@ type Capacity struct {
 	Remove      bool    `json:"remove"`
 }
 type Order struct {
+	DueIn       *int64 `json:"dueIn,omitempty"`
+	LatePercent int    `json:"latePercent"`
 	// Present only while an assigned empty car is away from its supplier.
 	// An empty string means the crew must locate the car first.
 	EmptyFrom   *string `json:"emptyFrom,omitempty"`
@@ -38,6 +40,8 @@ type Order struct {
 	Remaining   int64   `json:"remaining"`
 }
 type Receipt struct {
+	LateMinutes *int64 `json:"lateMinutes,omitempty"`
+	Discount    string `json:"discount"`
 	ID          int64  `json:"id"`
 	Car         string `json:"car"`
 	Cargo       string `json:"cargo"`
@@ -107,14 +111,14 @@ func (s Store) Freight(ctx context.Context) (out Board, err error) {
 		if e != nil {
 			return e
 		}
-		out.Orders, e = list[Order](ctx, tx, `SELECT
+		out.Orders, e = list[Order](ctx, tx, `SELECT f.contract_due-s.elapsed_minutes,f.late_percent,
  CASE WHEN f.stage='assigned' AND e.location_id IS DISTINCT FROM a.location_id THEN coalesce(e.location_id::text,'') END,
  f.spot,EXISTS(SELECT FROM transfer_trip WHERE order_id=f.id),coalesce(j.id,0),coalesce(j.actor,''),f.id,f.car_id,concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,a.location_id,b.location_id,f.stage,greatest(0,f.ready_at-s.elapsed_minutes)
- FROM freight f JOIN equipment e ON e.id=f.car_id LEFT JOIN switching_claim j ON j.order_id=f.id AND j.outcome='active' JOIN commodity c ON c.id=f.commodity_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id WHERE f.economy_id=$1 AND f.car_id IS NOT NULL ORDER BY f.id`, s.id())
+ FROM freight f JOIN equipment e ON e.id=f.car_id LEFT JOIN switching_claim j ON j.order_id=f.id AND j.outcome='active' JOIN commodity c ON c.id=f.commodity_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id WHERE f.economy_id=$1 AND f.car_id IS NOT NULL ORDER BY f.contract_due NULLS LAST,f.id`, s.id())
 		if e != nil {
 			return e
 		}
-		out.Receipts, e = list[Receipt](ctx, tx, `SELECT id,car,cargo,origin,destination,to_char(delivered_at,'YYYY-MM-DD HH24:MI') FROM freight_receipt WHERE economy_id=$1 ORDER BY delivered_at DESC,id DESC LIMIT 50`, s.id())
+		out.Receipts, e = list[Receipt](ctx, tx, `SELECT late_minutes,discount::text,id,car,cargo,origin,destination,to_char(delivered_at,'YYYY-MM-DD HH24:MI') FROM freight_receipt WHERE economy_id=$1 ORDER BY delivered_at DESC,id DESC LIMIT 50`, s.id())
 		if e != nil {
 			return e
 		}
@@ -187,21 +191,23 @@ const sidingUsage = `WITH limited AS (
  )`
 
 // Each pass reserves one car. Recompute both balances before choosing the next.
-// Prefer cars already spotted at the source, then local cars, larger loads and stable IDs.
+// Earliest contract first, then spotted cars, local cars, larger loads and stable IDs.
 func generate(ctx context.Context, tx pgx.Tx, economyID string) (int, error) {
 	count := 0
 	for {
 		tag, err := tx.Exec(ctx, sidingUsage+`, available AS (
- SELECT v.*,m.layout_id,v.quantity60/60 AS stock FROM inventory v JOIN industry_economy m USING(industry_id) WHERE enabled AND m.economy_id=$1
+ SELECT v.*,m.layout_id,v.quantity60/60 AS stock,`+orderDemand+` AS demand
+ FROM inventory v JOIN industry_economy m USING(industry_id) JOIN simulation s ON s.economy_id=m.economy_id
+ WHERE enabled AND m.economy_id=$1
  ), connected AS (
  SELECT a.layout_id AS origin,b.layout_id AS destination FROM transfer_link link
  JOIN location a ON a.id=link.origin JOIN location b ON b.id=link.destination WHERE link.economy_id=$1
  ), candidates AS (
- SELECT e.id AS car,p.commodity_id,p.industry_id AS supplier,d.industry_id AS customer,
+ SELECT e.id AS car,p.commodity_id,p.industry_id AS supplier,d.industry_id AS customer,d.contract_due,d.late_percent,
  e.location_id=a.location_id AS spotted, home.layout_id=p.layout_id AS local_car,
  trunc(least(k.capacity,
  p.stock-coalesce((SELECT sum(amount) FROM freight WHERE supplier=p.industry_id AND commodity_id=p.commodity_id AND stage IN ('assigned','loading')),0),
- d.target-d.stock-coalesce((SELECT sum(amount) FROM freight WHERE customer=d.industry_id AND commodity_id=d.commodity_id),0)),3) AS qty
+ d.demand-coalesce((SELECT sum(amount) FROM freight WHERE customer=d.industry_id AND commodity_id=d.commodity_id),0)),3) AS qty
  FROM available p JOIN available d ON d.commodity_id=p.commodity_id AND d.industry_id<>p.industry_id
  JOIN industry a ON a.id=p.industry_id JOIN industry b ON b.id=d.industry_id
  JOIN car_capacity k ON k.commodity_id=p.commodity_id JOIN equipment e ON e.id=k.car_id
@@ -210,14 +216,14 @@ func generate(ctx context.Context, tx pgx.Tx, economyID string) (int, error) {
  LEFT JOIN sidings dst ON dst.id=b.location_id
  WHERE (src.id IS NULL OR src.planned<src.car_limit OR e.location_id=src.id)
  AND (dst.id IS NULL OR dst.planned<dst.car_limit)
- AND p.direction='produces' AND d.direction='consumes' AND d.stock<=d.threshold AND a.location_id<>b.location_id
+ AND p.direction='produces' AND d.direction='consumes' AND d.demand>0 AND a.location_id<>b.location_id
  AND lower(e.kind) NOT IN ('locomotive','caboose','passenger car')
  AND (e.location_id IS NULL OR e.location_id IN (SELECT l.id FROM location l JOIN track_layout t ON t.id=l.layout_id WHERE t.economy_id=$1
  AND (l.layout_id=p.layout_id OR NOT EXISTS(SELECT FROM connected WHERE origin=p.layout_id AND destination=d.layout_id))))
  AND NOT e.out_of_service AND NOT EXISTS(SELECT FROM freight WHERE car_id=e.id)
- ) INSERT INTO freight(car_id,commodity_id,supplier,customer,amount,economy_id)
- SELECT car,commodity_id,supplier,customer,qty,$1 FROM candidates WHERE qty>0
- ORDER BY spotted DESC NULLS LAST,local_car DESC NULLS LAST,qty DESC,car,commodity_id,supplier,customer LIMIT 1 ON CONFLICT(car_id) DO NOTHING`, economyID)
+ ) INSERT INTO freight(car_id,commodity_id,supplier,customer,amount,economy_id,contract_due,late_percent)
+ SELECT car,commodity_id,supplier,customer,qty,$1,contract_due,late_percent FROM candidates WHERE qty>0
+ ORDER BY contract_due NULLS LAST,spotted DESC NULLS LAST,local_car DESC NULLS LAST,qty DESC,car,commodity_id,supplier,customer LIMIT 1 ON CONFLICT(car_id) DO NOTHING`, economyID)
 		if err != nil {
 			return count, err
 		}
@@ -298,13 +304,19 @@ func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) 
 			if err := transfer(ctx, tx, d.ID, true); err != nil {
 				return err
 			}
+			if err := creditContract(ctx, tx, d.ID, elapsed); err != nil {
+				return err
+			}
 			_, e = tx.Exec(ctx, `WITH done AS (DELETE FROM freight WHERE id=$1 RETURNING *)
- INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at,equipment_id,recorded_by,economy_id,supplier_id,customer_id,sale,production_cost,transfer_cost)
+ INSERT INTO freight_receipt(id,car,cargo,origin,destination,delivered_at,equipment_id,recorded_by,economy_id,supplier_id,customer_id,sale,production_cost,transfer_cost,late_minutes,discount)
  SELECT f.id,concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,s.simulated_at,e.id,$2,f.economy_id,
- f.supplier,f.customer,round(f.amount*v.unit_price,2),round(f.amount*v.unit_cost,2),coalesce(t.cost,0)
+ f.supplier,f.customer,price.gross-price.discount,round(f.amount*v.unit_cost,2),coalesce(t.cost,0),
+ CASE WHEN f.contract_due IS NOT NULL THEN greatest(0,s.elapsed_minutes-f.contract_due) END,price.discount
  FROM done f LEFT JOIN inventory v ON v.industry_id=f.supplier AND v.commodity_id=f.commodity_id AND v.direction='produces'
  LEFT JOIN transfer_trip t ON t.order_id=f.id JOIN equipment e ON e.id=f.car_id JOIN commodity c ON c.id=f.commodity_id
- JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id`, d.ID, activity.Actor(ctx))
+ JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id
+ CROSS JOIN LATERAL (SELECT round(f.amount*v.unit_price,2) AS gross,
+ CASE WHEN s.elapsed_minutes>f.contract_due THEN round(round(f.amount*v.unit_price,2)*f.late_percent/100,2) ELSE 0.00 END AS discount) price`, d.ID, activity.Actor(ctx))
 		default:
 			return Invalid("Check the assignment stage, recorded location and remaining handling time.")
 		}

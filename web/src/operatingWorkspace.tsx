@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Deadline } from "./contracts";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Clock3, FastForward } from "lucide-react";
 import type { Identity } from "./accounts";
@@ -443,6 +444,7 @@ export function OperatingWorkspace({
               <div className="border-y border-stone-200 py-3">
                 <b>
                   {order.cargo} · {order.stage}
+                  <Deadline dueIn={order.dueIn} latePercent={order.latePercent} />
                 </b>
                 <h2 className="my-2 flex flex-wrap items-center gap-2">
                   {order.supplier}

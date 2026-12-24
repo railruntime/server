@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Run against a disposable PostgreSQL cluster with a freshly built web bundle.
+import { runContracts } from "./contracts.mjs";
 import { runSteel } from "./steel.mjs";
 import { runLocal, runEmpties } from "./local.mjs";
 import { rehearsePeer } from "./hub-peer.mjs";
@@ -353,8 +354,9 @@ async function main() {
     chromiumSandbox: !process.env.CI,
   });
   let dispatcher = await login("admin");
-  if (steel) {
-    await runSteel(dispatcher, { button, go, read });
+  if (steel || process.argv.includes("--contracts")) {
+    if (steel) await runSteel(dispatcher, { button, go, read });
+    else await runContracts(dispatcher, { button, go, read, advance });
     assert.deepEqual(errors, []);
     return;
   }

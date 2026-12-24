@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Deadline } from "./contracts";
 import { manifestFor, nextWork } from "./dispatchModel";
 import { locationName, type Consist, type Layout } from "./layoutModel";
 import type { Board } from "./freight";
@@ -109,6 +110,7 @@ export function Manifest({
               <span className="block">
                 {o.cargo} · {o.supplier} → {o.customer}
               </span>
+              <Deadline dueIn={o.dueIn} />
               <span className="font-medium text-teal-900">
                 {nextWork(o, here).action}
               </span>

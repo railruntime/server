@@ -1,3 +1,4 @@
+import { Deadline } from "./contracts";
 import { freightWarnings, type SidingUsage } from "./siding";
 import { Transfers, SendCargo, type Trip, type Link } from "./transfers";
 import { stepIndex } from "./dispatchModel";
@@ -19,6 +20,8 @@ type Capacity = {
   unloadMinutes: number;
 };
 export type Order = {
+  dueIn?: number;
+  latePercent: number;
   emptyFrom?: string;
   spot: string;
   transloaded: boolean;
@@ -35,6 +38,8 @@ export type Order = {
   remaining: number;
 };
 type Receipt = {
+  lateMinutes?: number;
+  discount: string;
   id: number;
   car: string;
   cargo: string;
@@ -602,6 +607,7 @@ export function Freight({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <b>
                       Order #{o.id} · {o.stage}
+                      <Deadline dueIn={o.dueIn} latePercent={o.latePercent} />
                     </b>
                     <Button disabled={busy} onClick={() => openWorkspace(o.id)}>
                       Open workspace
@@ -907,6 +913,9 @@ export function Freight({
                       #{r.id} · {r.car} · {r.cargo}
                     </strong>
                     <time>{r.date}</time>
+                    {r.lateMinutes !== undefined && <div className="text-sm">
+                      {r.lateMinutes ? r.lateMinutes+" min late · "+r.discount+" credits off" : "On time"}
+                    </div>}
                   </div>
                   <div className="route">
                     {r.origin} → {r.destination}

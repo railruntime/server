@@ -8,6 +8,8 @@ With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-f
 
 Run a [two-hopper coal extra](docs/operations.md#train-manifests) with a shared switch list and crew handoff, or [plan a multi-stop local](docs/operations.md#local-switch-list) before coupling the first car.
 
+Set [recurring customer contracts](docs/operations.md#customer-contracts) with simulated deadlines and optional late discounts.
+
 Work [empty car requests](docs/operations.md#empty-car-requests) to supply industries before loading.
 
 Set [siding capacity and handling spots](docs/operations.md#siding-capacity-and-handling-spots) to limit new freight assignments and share industry tracks.

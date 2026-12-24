@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { Deadline } from "./contracts";
 import { useState } from "react";
 import { ArrowRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, MinutesField } from "./ui";
@@ -20,6 +21,7 @@ export type Link = {
   revision: number;
 };
 export type Trip = {
+  dueIn?: number;
   orderId: number;
   linkId: string;
   name: string;
@@ -352,6 +354,7 @@ export function Transfers(props: Props) {
             <div className="flex flex-wrap gap-2 justify-between">
               <strong>
                 Order #{t.orderId} · {t.name}
+                <Deadline dueIn={t.dueIn} />
               </strong>
               <b className="text-teal-800">
                 {t.arrived
