@@ -20,19 +20,22 @@ type Capacity struct {
 	Remove      bool    `json:"remove"`
 }
 type Order struct {
-	Spot        string `json:"spot"`
-	Transloaded bool   `json:"transloaded"`
-	ClaimID     int64  `json:"claimId"`
-	Owner       string `json:"owner"`
-	ID          int64  `json:"id"`
-	CarID       string `json:"carId"`
-	Cargo       string `json:"cargo"`
-	Supplier    string `json:"supplier"`
-	Customer    string `json:"customer"`
-	Pickup      string `json:"pickup"`
-	Dropoff     string `json:"dropoff"`
-	Stage       string `json:"stage"`
-	Remaining   int64  `json:"remaining"`
+	// Present only while an assigned empty car is away from its supplier.
+	// An empty string means the crew must locate the car first.
+	EmptyFrom   *string `json:"emptyFrom,omitempty"`
+	Spot        string  `json:"spot"`
+	Transloaded bool    `json:"transloaded"`
+	ClaimID     int64   `json:"claimId"`
+	Owner       string  `json:"owner"`
+	ID          int64   `json:"id"`
+	CarID       string  `json:"carId"`
+	Cargo       string  `json:"cargo"`
+	Supplier    string  `json:"supplier"`
+	Customer    string  `json:"customer"`
+	Pickup      string  `json:"pickup"`
+	Dropoff     string  `json:"dropoff"`
+	Stage       string  `json:"stage"`
+	Remaining   int64   `json:"remaining"`
 }
 type Receipt struct {
 	ID          int64  `json:"id"`
@@ -104,8 +107,10 @@ func (s Store) Freight(ctx context.Context) (out Board, err error) {
 		if e != nil {
 			return e
 		}
-		out.Orders, e = list[Order](ctx, tx, `SELECT f.spot,EXISTS(SELECT FROM transfer_trip WHERE order_id=f.id),coalesce(j.id,0),coalesce(j.actor,''),f.id,f.car_id,concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,a.location_id,b.location_id,f.stage,greatest(0,f.ready_at-s.elapsed_minutes)
- FROM freight f LEFT JOIN switching_claim j ON j.order_id=f.id AND j.outcome='active' JOIN commodity c ON c.id=f.commodity_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id WHERE f.economy_id=$1 AND f.car_id IS NOT NULL ORDER BY f.id`, s.id())
+		out.Orders, e = list[Order](ctx, tx, `SELECT
+ CASE WHEN f.stage='assigned' AND e.location_id IS DISTINCT FROM a.location_id THEN coalesce(e.location_id::text,'') END,
+ f.spot,EXISTS(SELECT FROM transfer_trip WHERE order_id=f.id),coalesce(j.id,0),coalesce(j.actor,''),f.id,f.car_id,concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,a.location_id,b.location_id,f.stage,greatest(0,f.ready_at-s.elapsed_minutes)
+ FROM freight f JOIN equipment e ON e.id=f.car_id LEFT JOIN switching_claim j ON j.order_id=f.id AND j.outcome='active' JOIN commodity c ON c.id=f.commodity_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id WHERE f.economy_id=$1 AND f.car_id IS NOT NULL ORDER BY f.id`, s.id())
 		if e != nil {
 			return e
 		}
@@ -182,7 +187,7 @@ const sidingUsage = `WITH limited AS (
  )`
 
 // Each pass reserves one car. Recompute both balances before choosing the next.
-// Prefer cars already spotted at the source, then larger loads and stable IDs.
+// Prefer cars already spotted at the source, then local cars, larger loads and stable IDs.
 func generate(ctx context.Context, tx pgx.Tx, economyID string) (int, error) {
 	count := 0
 	for {
@@ -193,13 +198,14 @@ func generate(ctx context.Context, tx pgx.Tx, economyID string) (int, error) {
  JOIN location a ON a.id=link.origin JOIN location b ON b.id=link.destination WHERE link.economy_id=$1
  ), candidates AS (
  SELECT e.id AS car,p.commodity_id,p.industry_id AS supplier,d.industry_id AS customer,
- e.location_id=a.location_id AS spotted,
+ e.location_id=a.location_id AS spotted, home.layout_id=p.layout_id AS local_car,
  trunc(least(k.capacity,
  p.stock-coalesce((SELECT sum(amount) FROM freight WHERE supplier=p.industry_id AND commodity_id=p.commodity_id AND stage IN ('assigned','loading')),0),
  d.target-d.stock-coalesce((SELECT sum(amount) FROM freight WHERE customer=d.industry_id AND commodity_id=d.commodity_id),0)),3) AS qty
  FROM available p JOIN available d ON d.commodity_id=p.commodity_id AND d.industry_id<>p.industry_id
  JOIN industry a ON a.id=p.industry_id JOIN industry b ON b.id=d.industry_id
  JOIN car_capacity k ON k.commodity_id=p.commodity_id JOIN equipment e ON e.id=k.car_id
+ LEFT JOIN location home ON home.id=e.location_id
  LEFT JOIN sidings src ON src.id=a.location_id
  LEFT JOIN sidings dst ON dst.id=b.location_id
  WHERE (src.id IS NULL OR src.planned<src.car_limit OR e.location_id=src.id)
@@ -211,7 +217,7 @@ func generate(ctx context.Context, tx pgx.Tx, economyID string) (int, error) {
  AND NOT e.out_of_service AND NOT EXISTS(SELECT FROM freight WHERE car_id=e.id)
  ) INSERT INTO freight(car_id,commodity_id,supplier,customer,amount,economy_id)
  SELECT car,commodity_id,supplier,customer,qty,$1 FROM candidates WHERE qty>0
- ORDER BY spotted DESC NULLS LAST,qty DESC,car,commodity_id,supplier,customer LIMIT 1 ON CONFLICT(car_id) DO NOTHING`, economyID)
+ ORDER BY spotted DESC NULLS LAST,local_car DESC NULLS LAST,qty DESC,car,commodity_id,supplier,customer LIMIT 1 ON CONFLICT(car_id) DO NOTHING`, economyID)
 		if err != nil {
 			return count, err
 		}
@@ -335,6 +341,19 @@ func startHandling(ctx context.Context, tx pgx.Tx, d Dispatch, elapsed int64) er
 	var location string
 	var spots []string
 	load := d.Action == "load"
+	if load {
+		// A crew explicitly chose an empty-only run. Starting loading now
+		// would lock the car onto the train and strand the setout.
+		var pending bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM local_freight p
+ JOIN consist_member m ON m.consist_id=p.consist_id JOIN freight f ON f.car_id=m.equipment_id
+ WHERE f.id=$1 AND p.tasks @> jsonb_build_array(jsonb_build_object('kind','setout','orderId',f.id)))`, d.ID).Scan(&pending); err != nil {
+			return err
+		}
+		if pending {
+			return Invalid("Confirm the empty setout or remove it from the local switch list before loading.")
+		}
+	}
 	if err := tx.QueryRow(ctx, `SELECT l.id,CASE WHEN $2 THEN load_spots ELSE unload_spots END
  FROM location l JOIN equipment e ON e.location_id=l.id JOIN freight f ON f.car_id=e.id
  WHERE f.id=$1 FOR UPDATE OF l`, d.ID, load).Scan(&location, &spots); err != nil {

@@ -32,6 +32,7 @@ RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs
 RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --workspace
 RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --manifest
 RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --local
+RAILRUNTIME_TEST_CLUSTER=yes node tests/browser/session.mjs --empties
 ```
 
 The test creates a random database and builds a temporary server. It drops that database on exit. It uses no decoder or physical interfaces.
@@ -44,6 +45,10 @@ The test creates a random database and builds a temporary server. It drops that 
 The 70-ton load earns Summit Mine 280 credits at four credits per ton. Production costs 70 credits. River Power pays 280. Over 25 simulated minutes the mine produces five tons and the plant consumes five. Expected closing stocks are 115 and 85 tons respectively.
 
 The second run repeats the delivery in [Operating workspace](operations.md#operating-workspace). It checks order retention on reload, live handoff, cab controls, phone-width emergency stop visibility, delivery and selection of another order. Both paths must produce the same inventory, accounting and session totals. A longer human session and physical train handling remain untested.
+
+### Empty supply variant
+
+The `--empties` run starts with the hoppers at West Yard. It generates two [empty car requests](operations.md#empty-car-requests), puts one on Twin Peaks, restarts after pickup and sets it out at Pine Ridge. It checks that one request remains and that loading can start on the original order without a delivery receipt.
 
 ### Multi-stop local variant
 

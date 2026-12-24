@@ -23,6 +23,7 @@ type Task = {
 export type LocalPlan = { consistId: string; revision: number; tasks: Task[] };
 
 export function LocalFreight({
+  username,
   train,
   layout,
   board,
@@ -35,6 +36,7 @@ export function LocalFreight({
   save,
   arrive,
 }: {
+  username: string;
   train: Consist;
   layout: Layout;
   board: Board;
@@ -78,8 +80,21 @@ export function LocalFreight({
   );
   const eligible = new Set(available.map((e) => e.id));
   const assigned = new Set(board.orders.map((o) => o.carId));
+  const planned = new Set(
+    board.locals.flatMap((p) => p.tasks.map((t) => t.orderId)),
+  );
+  const requests = board.orders.filter(
+    (o) =>
+      o.emptyFrom &&
+      eligible.has(o.carId) &&
+      !planned.has(o.id) &&
+      (!o.owner || o.owner === username) &&
+      places.get(o.pickup)?.layoutId === network &&
+      o.emptyFrom === positions.get(o.carId),
+  );
   const orders = board.orders.filter(
     (o) =>
+      !planned.has(o.id) &&
       eligible.has(o.carId) &&
       places.get(o.dropoff)?.layoutId === network &&
       (["loaded", "unloading"].includes(o.stage) ||
@@ -124,6 +139,10 @@ export function LocalFreight({
       <summary className="cursor-pointer bg-stone-100 px-3 py-2 font-semibold">
         Local switch list ·{" "}
         {tasks.length ? tasks.length + " remaining" : "Plan stops"}
+        {requests.length > 0 &&
+          " · " +
+            requests.length +
+            (requests.length === 1 ? " empty request" : " empty requests")}
       </summary>
       <div className="p-3">
         {first && (
@@ -252,6 +271,40 @@ export function LocalFreight({
             </li>
           ))}
         </ol>
+        {requests.length > 0 && (
+          <div className="my-3 border-t border-stone-200 pt-2">
+            <strong>Supply empty cars</strong>
+            <p>
+              Set out at the supplier. Loading and delivery stay on the original
+              order.
+            </p>
+            {requests.map((o) => (
+              <div
+                key={o.id}
+                className="mt-2 flex flex-wrap items-center justify-between gap-2"
+              >
+                <div>
+                  {car(o.carId)} · {spot(o.emptyFrom!)} → {spot(o.pickup)}
+                  <div className="text-xs">
+                    {o.supplier} · {o.cargo}
+                  </div>
+                </div>
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    edit(
+                      "supply",
+                      { orderId: o.id, origin: o.emptyFrom },
+                      "Added empty move for order #" + o.id + ".",
+                    )
+                  }
+                >
+                  Supply empty for #{o.id}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
         <fieldset
           disabled={busy || !network}
           className="mt-2 grid min-w-0 gap-2 border-t border-stone-200 pt-2"

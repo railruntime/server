@@ -521,6 +521,19 @@ For example, River Bend has one parked hopper. A limit of two allows one incomin
 
 Lowering a limit keeps existing orders. The planner checks the assigned freight car at the endpoints only. The local forecast also counts the rest of the train. Check it before moving. Crews can still record actual moves, and neither forecast grants track access.
 
+### Empty car requests
+
+When the planner assigns an empty car away from the supplier, **Freight → Empty car requests** shows the move needed to start that order. The same rule applies to **Generate orders** and **Generate on clock advances**. The planner prefers compatible cars at the supplier, then cars on the supplier’s layout. An unlocated car needs a recorded position before a local can collect it. Check the car is actually empty before coupling.
+
+The request comes from the active order and the car’s recorded location. It follows the order’s crew claim and does not reserve more inventory or siding space. Cancelling the order removes the request. Moving the car to the supplier clears the request. If it leaves again before loading, the request returns.
+
+1. Choose **Open request**. For an uncoupled car, select a train under **Consist for pickup**. Alternatively choose **View train** with no order selected to see requests for that train.
+2. Expand **Local switch list** and choose **Supply empty for #…**. The train, car and supplier must be on the same layout. The server adds a pickup at the recorded position unless the car is already aboard, followed by a setout at the supplier. Only one train can plan the same order at a time.
+3. Confirm pickup after coupling, record arrival after moving and confirm the empty setout after uncoupling. If the job or position changed, remove the stale steps and review the request again.
+4. Use the original order to start loading or release the claim for another crew. A planned empty setout on the coupled train must be confirmed or removed before loading. No delivery receipt is issued for the empty move.
+
+For a train that will keep the car through loading and delivery, add the full **Freight order** instead. **Reposition empty car** remains available for unassigned cars. Empty requests do not select a train, operate equipment or transfer cars between layouts.
+
 ### Local switch list
 
 Use **View train** with no job selected or open an order already on the train. Expand **Local switch list** to plan pickups before coupling. Each named train with a serviceable locomotive has one shared list per economy. All stops must be on the train’s current layout.

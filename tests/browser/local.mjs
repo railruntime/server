@@ -118,3 +118,46 @@ export async function runLocal(page, { button, go, read, restart }) {
     "Local pickup, ordered work, restart, delivery and empty setout passed",
   );
 }
+
+export async function runEmpties(page, { button, go, read, restart }) {
+  const click = (name) => button(page, name).click();
+  await click("Generate orders");
+  const queue = page.getByRole("region", { name: "Empty car requests" });
+  await queue.getByText("Empty car requests · 2").waitFor();
+  const [order] = (await read(page, "freight")).orders;
+  await click("Open request #" + order.id);
+  const train = (await read(page, "layout")).consists[0];
+  await page.getByLabel("Consist for pickup").selectOption(train.id);
+  const expand = () =>
+    page.locator("summary").filter({ hasText: "Local switch list" }).click();
+  await expand();
+  await click("Supply empty for #" + order.id);
+  await click("Confirm pickup");
+  await button(page, "Record arrival at Pine Ridge").waitFor();
+  page = await restart();
+  await go(page, "Workspace");
+  await page
+    .getByRole("combobox", { name: "Freight order", exact: true })
+    .selectOption(String(order.id));
+  await expand();
+  await click("Record arrival at Pine Ridge");
+  await click("Confirm empty setout");
+  await page.getByText(/Switching step confirmed/).waitFor();
+  await go(page, "Freight");
+  await page.getByText("Empty car requests · 1").waitFor();
+  const board = await read(page, "freight");
+  assert.equal(board.orders.length, 2);
+  assert.equal(board.orders[0].emptyFrom, undefined);
+  assert.equal(board.orders[0].stage, "assigned");
+  assert.equal(board.receipts.length, 0);
+  assert.equal(board.locals[0].tasks.length, 0);
+  assert(
+    !(await read(page, "layout")).consists[0].members.includes(order.carId),
+  );
+  await button(page.locator("#order-" + order.id), "Start loading").click();
+  await page
+    .locator("#order-" + order.id)
+    .getByText(/· loading/)
+    .waitFor();
+  console.log("Empty request, switching, restart and supplier handoff passed");
+}

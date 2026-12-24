@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Run against a disposable PostgreSQL cluster with a freshly built web bundle.
-import { runLocal } from "./local.mjs";
+import { runLocal, runEmpties } from "./local.mjs";
 import { rehearsePeer } from "./hub-peer.mjs";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -339,12 +339,15 @@ async function main() {
     "-c",
     "UPDATE inventory SET unit_price=4,unit_cost=1 WHERE direction='produces'",
   );
+  const empties = process.argv.includes("--empties");
+  if (empties) run("psql", "-X", "-d", db, "-v", "ON_ERROR_STOP=1", "-c",
+    "UPDATE equipment SET location_id=(SELECT id FROM location WHERE name='West Yard') WHERE kind='Hopper'");
   browser = await chromium.launch({
     executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome",
     chromiumSandbox: !process.env.CI,
   });
   let dispatcher = await login("admin");
-  if (!workspace && !process.argv.includes("--local")) await rehearseTurnout(dispatcher);
+  if (!workspace && !empties && !process.argv.includes("--local")) await rehearseTurnout(dispatcher);
   const account = await dispatcher.request.post(origin + "/api/accounts", {
     headers: { Origin: origin },
     data: { username: "casey", role: "operator", password },
@@ -362,8 +365,9 @@ async function main() {
   const before = await economy(dispatcher);
   assert.equal(before.clock.running, false);
   await go(dispatcher, "Freight");
-  if (process.argv.includes("--local")) {
-    await runLocal(dispatcher, { button, go, read, restart: async () => {
+  if (empties || process.argv.includes("--local")) {
+    const rehearse = empties ? runEmpties : runLocal;
+    await rehearse(dispatcher, { button, go, read, restart: async () => {
       await dispatcher.context().close();
       await stop();
       await start();

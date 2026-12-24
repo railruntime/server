@@ -29,6 +29,7 @@ type LocalCommand struct {
 	Index           int    `json:"index"`
 	CarID           string `json:"carId"`
 	OrderID         int64  `json:"orderId"`
+	Origin          string `json:"origin"`
 	Destination     string `json:"destination"`
 }
 
@@ -66,7 +67,7 @@ func (s Store) Local(ctx context.Context, c LocalCommand) (changed bool, err err
 			return e
 		}
 		switch c.Action {
-		case "order", "empty", "visit":
+		case "order", "empty", "visit", "supply":
 			added, err := s.planTasks(ctx, tx, c, network)
 			if err != nil {
 				return err
@@ -121,7 +122,7 @@ func (s Store) Local(ctx context.Context, c LocalCommand) (changed bool, err err
 }
 
 func (s Store) planTasks(ctx context.Context, tx pgx.Tx, c LocalCommand, network string) ([]LocalTask, error) {
-	if c.Action != "order" {
+	if c.Action == "empty" || c.Action == "visit" {
 		c.OrderID = 0
 		var ok bool
 		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM location WHERE id::text=$1 AND layout_id=$2)", c.Destination, network).Scan(&ok); err != nil {
@@ -141,6 +142,8 @@ func (s Store) planTasks(ctx context.Context, tx pgx.Tx, c LocalCommand, network
  LEFT JOIN industry a ON f.supplier=a.id LEFT JOIN industry b ON f.customer=b.id
  WHERE l.layout_id=$1 AND NOT e.out_of_service AND lower(e.kind) NOT IN ('locomotive','passenger car','caboose')
  AND (($2='empty' AND e.id::text=$3 AND f.id IS NULL)
+ OR ($2='supply' AND f.id=$4 AND f.economy_id=$5 AND f.stage='assigned'
+ AND l.id<>a.location_id AND EXISTS(SELECT FROM location WHERE id=a.location_id AND layout_id=$1))
  OR ($2='order' AND f.id=$4 AND f.economy_id=$5
  AND EXISTS(SELECT FROM location WHERE id=b.location_id AND layout_id=$1)
  AND (f.stage IN ('loaded','unloading') OR EXISTS(SELECT FROM location WHERE id=a.location_id AND layout_id=$1))))`, network, c.Action, c.CarID, c.OrderID, s.id()).Scan(&car, &place, &train, &stage, &pickup, &drop)
@@ -153,6 +156,31 @@ func (s Store) planTasks(ctx context.Context, tx pgx.Tx, c LocalCommand, network
 	if train != "" && train != c.ConsistID {
 		return nil, Invalid("This car belongs to another train.")
 	}
+	if c.Action == "supply" {
+		if place != c.Origin {
+			return nil, LocalConflict
+		}
+		var blocked bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM switching_claim WHERE order_id=$1 AND outcome='active' AND actor<>$2)`, c.OrderID, activity.Actor(ctx)).Scan(&blocked); err != nil {
+			return nil, err
+		}
+		if blocked {
+			return nil, LocalConflict
+		}
+	}
+	// Serialize the choice of a train with other edits under the simulation lock.
+	// Keep an empty leg and a through job from sending two trains for one car.
+	if c.OrderID != 0 {
+		var planned bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM local_freight p
+ WHERE p.economy_id=$1 AND p.consist_id<>$2 AND p.tasks @> jsonb_build_array(jsonb_build_object('orderId',$3::bigint)))`,
+			s.id(), c.ConsistID, c.OrderID).Scan(&planned); err != nil {
+			return nil, err
+		}
+		if planned {
+			return nil, Invalid("This order is already on another train's switch list.")
+		}
+	}
 	var tasks []LocalTask
 	add := func(kind, location string) {
 		tasks = append(tasks, LocalTask{Kind: kind, Location: location, CarID: car, OrderID: c.OrderID})
@@ -160,7 +188,9 @@ func (s Store) planTasks(ctx context.Context, tx pgx.Tx, c LocalCommand, network
 	if train == "" {
 		add("pickup", place)
 	}
-	if c.Action == "empty" {
+	if c.Action == "supply" {
+		add("setout", pickup)
+	} else if c.Action == "empty" {
 		if c.Destination == place && train == "" {
 			return nil, Invalid("Choose a different destination for this empty car.")
 		}
@@ -236,7 +266,7 @@ func (s Store) finishLocal(ctx context.Context, tx pgx.Tx, id string, t LocalTas
 			return false, LocalConflict
 		}
 	case "setout":
-		if train != id || order != 0 {
+		if train != id || (order != 0 && stage != "assigned") {
 			return false, LocalConflict
 		}
 		if _, err = tx.Exec(ctx, "DELETE FROM consist_member WHERE consist_id=$1 AND equipment_id=$2", id, t.CarID); err != nil {

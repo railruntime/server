@@ -19,6 +19,7 @@ type Capacity = {
   unloadMinutes: number;
 };
 export type Order = {
+  emptyFrom?: string;
   spot: string;
   transloaded: boolean;
   owner: string;
@@ -87,21 +88,32 @@ export const steps = {
   loaded: ["Start unloading", "unload"],
   unloading: ["Confirm delivery", "deliver"],
 };
+export function pendingSetout(board: Board, layout: Layout, order: Order) {
+  const train = layout.consists.find((c) => c.members.includes(order.carId));
+  return (
+    train &&
+    board.locals
+      .find((p) => p.consistId === train.id)
+      ?.tasks.some((t) => t.kind === "setout" && t.orderId === order.id)
+  );
+}
 export function HandlingAction({
   order,
   layout,
-  orders,
+  board,
   disabled,
   act,
 }: {
   order: Order;
   layout: Layout;
-  orders: Order[];
+  board: Board;
   disabled: boolean;
   act: (action: string, spot: string) => void;
 }) {
   const [choice, choose] = useState("");
   const [action, code] = steps[order.stage];
+  if (code === "load" && pendingSetout(board, layout, order))
+    return <p>Confirm the empty setout in Local switch list before loading.</p>;
   const destination = code === "load" ? order.pickup : order.dropoff;
   const place = layout.locations.find((l) => l.id === destination);
   const spots =
@@ -111,7 +123,7 @@ export function HandlingAction({
         ? place?.unloadSpots
         : []) ?? [];
   const busy = new Set(
-    orders
+    board.orders
       .filter(
         (o) =>
           o.spot &&
@@ -388,6 +400,7 @@ export function Freight({
   const open = orders.filter((o) => !o.owner);
   const scope = board?.sessionId ? filter : "all";
   const visible = scope === "mine" ? mine : scope === "open" ? open : orders;
+  const requests = visible.filter((o) => o.emptyFrom !== undefined);
   const assigned = (id: string) => board?.orders.some((o) => o.carId === id);
   return (
     <>
@@ -491,6 +504,52 @@ export function Freight({
                   </Button>
                 ))}
               </div>
+            )}
+            {requests.length > 0 && (
+              <section
+                aria-label="Empty car requests"
+                className="my-4 rounded border border-stone-300"
+              >
+                <h3 className="bg-stone-100 px-3 py-2 text-sm">
+                  Empty car requests · {requests.length}
+                </h3>
+                <ul className="list-none divide-y divide-stone-200 p-0">
+                  {requests.map((o) => {
+                    const planned = board.locals.find((p) =>
+                      p.tasks.some((t) => t.orderId === o.id),
+                    );
+                    const train = layout.consists.find(
+                      (t) => t.id === planned?.consistId,
+                    );
+                    return (
+                      <li
+                        key={o.id}
+                        className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"
+                      >
+                        <div>
+                          <strong>
+                            {carName(o.carId)} · {o.supplier}
+                          </strong>
+                          <div>
+                            {o.emptyFrom
+                              ? locationName(layout, o.emptyFrom)
+                              : "Locate car first"}{" "}
+                            → {locationName(layout, o.pickup)}
+                            {train ? " · Planned on " + train.name : ""}
+                            {o.owner ? " · " + o.owner : ""}
+                          </div>
+                        </div>
+                        <Button
+                          disabled={busy}
+                          onClick={() => openWorkspace(o.id)}
+                        >
+                          Open request #{o.id}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
             )}
             {orders.length > 0 && !visible.length && (
               <p className="meta">
@@ -666,7 +725,7 @@ export function Freight({
                           key={o.stage}
                           order={o}
                           layout={layout}
-                          orders={orders}
+                          board={board}
                           disabled={busy}
                           act={act}
                         />

@@ -1965,9 +1965,10 @@ paths:
                 consistId: {type: string, format: uuid}
                 consistRevision: {type: integer, format: int64}
                 revision: {type: integer, format: int64, description: Current list revision or zero for a new list}
-                action: {type: string, enum: [order, empty, visit, earlier, later, remove, complete]}
+                action: {type: string, enum: [order, supply, empty, visit, earlier, later, remove, complete]}
                 index: {type: integer, minimum: 0, description: Zero-based step for earlier or later or remove. Removing a car drops all its remaining steps.}
-                orderId: {type: integer, format: int64, description: Required for order}
+                orderId: {type: integer, format: int64, description: Required for order or supply}
+                origin: {type: string, format: uuid, description: Required for supply. Use the current emptyFrom location. The server derives the supplier setout from the order.}
                 carId: {type: string, format: uuid, description: Required for empty}
                 destination: {type: string, format: uuid, description: Location required for empty or visit}
       responses:
@@ -2366,6 +2367,7 @@ components:
     FreightOrder:
       type: object
       properties:
+        emptyFrom: {type: string, description: Present for an assigned car away from the supplier. Location UUID or empty string if unknown.}
         spot: {type: string, description: Named spot during handling or empty otherwise}
         transloaded: {type: boolean}
         claimId: {type: integer, format: int64, description: Zero if unclaimed}

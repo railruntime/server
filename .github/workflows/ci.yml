@@ -44,6 +44,8 @@ jobs:
         run: node tests/browser/session.mjs --manifest
       - name: Run a multi-stop local with a restart and empty car setout
         run: node tests/browser/session.mjs --local
+      - name: Supply an empty hopper and hand off loading after restart
+        run: node tests/browser/session.mjs --empties
       - name: Exercise recovery with matching PostgreSQL clients
         run: |
           docker run --rm --network host -v "$PWD:/repo:ro" -w /repo \
