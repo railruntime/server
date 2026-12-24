@@ -16,12 +16,13 @@ The authenticated `GET /api/handheld-fleet` route takes repeated `id` parameters
 
 Open **Roster → Fleet readiness** to see every locomotive, including those out of service. Filter by status and search by reporting mark, road number or model. Counts cover the full fleet. Choose **Reports** to review or import a run. Closing the dialog refreshes the dashboard. Use **Refresh** after changes elsewhere.
 
-The dashboard uses the latest bench timestamp, breaking ties by newest import. History lists imports in arrival order. Check bench clocks when results look out of sequence.
+The dashboard uses the latest eligible bench timestamp, breaking ties by newest import. History lists imports in arrival order. The server rejects a run ahead of its clock at import. Check both clocks and rerun if necessary. Previously imported timestamps later than their original receipt remain flagged in history and are permanently excluded from readiness. A warning can appear alongside a valid result from a different run.
 
 | Status | Meaning |
 | --- | --- |
 | Failed | At least one check failed. Any settings differences also appear in the row. |
 | Settings changed | All checks passed, but the saved functions, performance or speed calibration differ from the run. |
+| Needs review | Only excluded evidence exists, or the latest eligible run is a legacy pass. Rerun commissioning with the updated bench. Legacy failures still show Failed. |
 | Untested | No simulated report has been imported for this equipment ID. |
 | Passed | Every reported check passed and the compared settings match. |
 
@@ -33,7 +34,11 @@ In **Roster**, open the locomotive’s wrench icon and expand **Commissioning hi
 
 Expand a run to review its checks, tested settings and importer. Ten runs appear per page, newest import first. The run time comes from the bench clock. **Refresh** compares the stored function profile, performance settings and speed calibration with the current roster. For example, changing braking flags performance. Restoring the original value clears that difference. This comparison covers snapshots, not intervening edits. Consist orientation and trim do not affect the comparison.
 
-Reports are unsigned operator records. A failed claim can be recorded without subsequent checks. Exact repeat imports are rejected. The server stores the report separately from maintenance and physical verification. It never applies the imported settings. Deleting a locomotive retains its archived reports in PostgreSQL but removes its roster view.
+New imports require `railruntime.simulated-commissioning.v2` from the updated protocol checkout. Existing v1 reports remain readable. Update the server and bench together and restart the launcher. Use a roster file from this server so the locomotive ID matches.
+
+Expand **Test suite** to compare the simulator executable and tested configuration fingerprints. The server checks the supported suite and wire version, verifies the settings fingerprint and requires each named scenario exactly once. It independently recomputes speed expectations in signed tenths of a percentage point. An observed mismatch may be saved as a failure. A mismatch marked as passing is rejected.
+
+Reports are unsigned operator records. Fingerprints help identify differences between runs. They do not establish authorship or verify which executable actually ran. A failed claim can be recorded without subsequent checks. Exact repeat imports are rejected. The server stores the report separately from maintenance and physical verification. It never applies the imported settings. Deleting a locomotive retains its archived reports in PostgreSQL but removes its roster view.
 
 ## Handheld consists
 

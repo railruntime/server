@@ -3,6 +3,8 @@ package httpapi
 
 import (
 	"encoding/json"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,7 +30,7 @@ func TestCommissionHistory(t *testing.T) {
 	expect("untested")
 	slot := 0
 	pass, fail := true, false
-	r := commissionReport{Format: "railruntime.simulated-commissioning.v1", Timestamp: time.Now().UTC(), Slot: &slot, Simulated: true}
+	r := commissionReport{Format: reportVersion, Suite: "host-2", SimulatorID: strings.Repeat("a", 64), WireVersion: 1, Timestamp: time.Now().UTC().Add(-3 * time.Hour), Slot: &slot, Simulated: true}
 	r.Locomotive.ID = id
 	r.Locomotive.Name = "102"
 	r.Locomotive.Profile = throttle.DefaultProfile()
@@ -40,7 +42,8 @@ func TestCommissionHistory(t *testing.T) {
 		}
 		return string(b)
 	}
-	r.Checks = []benchCheck{{"Pairing", &pass, "Claim"}}
+	r.ConfigurationID = r.configurationID()
+	r.Checks = []benchCheck{{ID: "pairing.claim", Stage: "Pairing", Passed: &pass, Detail: "Claim"}}
 	check(t, h, path, body(), 400)
 	r.Checks[0].Passed = &fail
 	check(t, h, path, body(), 201)
@@ -49,11 +52,45 @@ func TestCommissionHistory(t *testing.T) {
 		t.Fatal(f)
 	}
 	r.Checks[0].Passed = &pass
-	for stage, n := range map[string]int{"Functions": 8, "Direction": 1, "Speed calibration": 10, "Safety": 4} {
-		for i := 0; i < n; i++ {
-			r.Checks = append(r.Checks, benchCheck{stage, &pass, "Checked"})
-		}
+	add := func(id, stage string) {
+		r.Checks = append(r.Checks, benchCheck{ID: id, Stage: stage, Passed: &pass, Detail: "Checked " + id})
 	}
+	add("direction.sequence", "Direction")
+	for _, id := range []string{"safety.cab_stop", "safety.local_stop", "safety.trip_clear", "safety.watchdog"} {
+		add(id, "Safety")
+	}
+	for i := 0; i < 8; i++ {
+		add("function.f"+strconv.Itoa(i), "Functions")
+	}
+	for _, v := range []int{10, -10, 250, -250, 500, -500, 750, -750, 1000, -1000} {
+		add("speed."+strconv.Itoa(v), "Speed calibration")
+		c := &r.Checks[len(r.Checks)-1]
+		c.Expected = &v
+		c.Actual = &v
+	}
+	for _, idx := range []int{2, 6, 14} {
+		saved := r.Checks[idx]
+		r.Checks[idx] = r.Checks[idx+1]
+		check(t, h, path, body(), 400)
+		r.Checks[idx] = saved
+	}
+	detail := r.Checks[2].Detail
+	r.Checks[2].Detail = r.Checks[3].Detail
+	check(t, h, path, body(), 400)
+	r.Checks[2].Detail = detail
+	wrong := 12
+	speed := r.Checks[14]
+	r.Checks[14].Actual = &wrong
+	check(t, h, path, body(), 400)
+	r.Checks[14].Expected = &wrong
+	check(t, h, path, body(), 400)
+	r.Checks[14] = speed
+	r.Locomotive.Performance.Braking++
+	check(t, h, path, body(), 400)
+	r.Locomotive.Performance.Braking--
+	r.Suite = "old"
+	check(t, h, path, body(), 400)
+	r.Suite = "host-2"
 	r.Simulated = false
 	check(t, h, path, body(), 400)
 	r.Simulated = true
@@ -100,5 +137,28 @@ func TestCommissionHistory(t *testing.T) {
 	check(t, h, path, body(), 201)
 	if row := expect("failed"); len(row.Changed) != 1 || row.Failed[0] != "Functions" {
 		t.Fatal(row)
+	}
+
+	r.Timestamp = time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+	check(t, h, path, body(), 400)
+	// Recreate a previously stored pass from a misconfigured bench clock.
+	if _, err := db.Exec(t.Context(), `INSERT INTO simulated_commissioning(equipment_id,report,fingerprint,imported_by)
+ SELECT equipment_id, jsonb_set(report,'{timestamp}','"2099-01-01T00:00:00Z"'), 'old','test' FROM simulated_commissioning ORDER BY id LIMIT 1 OFFSET 1`); err != nil {
+		t.Fatal(err)
+	}
+	if !expect("failed").ClockError || !get("").Records[0].ClockError {
+		t.Fatal("clock warning missing")
+	}
+	if _, err := db.Exec(t.Context(), `UPDATE simulated_commissioning SET imported_at='2000-01-01'`); err != nil {
+		t.Fatal(err)
+	}
+	if expect("review").Tested != nil {
+		t.Fatal("future run selected")
+	}
+	if _, err := db.Exec(t.Context(), `UPDATE simulated_commissioning SET imported_at=now(),report=jsonb_set(report,'{format}','"railruntime.simulated-commissioning.v1"') WHERE id=$1`, records[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if expect("review").Tested == nil {
+		t.Fatal("legacy run missing")
 	}
 }

@@ -7,12 +7,14 @@ const labels = {
   all: "All",
   failed: "Failed",
   changed: "Settings changed",
+  review: "Needs review",
   untested: "Untested",
   passed: "Passed",
 };
 const colors = {
   failed: "text-red-800",
   changed: "text-amber-800",
+  review: "text-amber-800",
   untested: "text-slate-600",
   passed: "text-emerald-800",
 };
@@ -22,6 +24,7 @@ type Unit = {
   name: string;
   model: string;
   outOfService: boolean;
+  clockError: boolean;
   status: Exclude<Filter, "all">;
   tested?: string;
   changed: string[];
@@ -138,6 +141,16 @@ export function FleetReadiness({
               </div>
               <div>
                 <strong className={colors[u.status]}>{labels[u.status]}</strong>
+                {u.clockError && (
+                  <div className="text-sm text-amber-800">
+                    Future-dated evidence excluded
+                  </div>
+                )}
+                {u.status === "review" && u.tested && (
+                  <div className="text-sm">
+                    Legacy report · Run the updated bench
+                  </div>
+                )}
                 {!!u.failed.length && (
                   <div className="text-sm">Failed · {u.failed.join(", ")}</div>
                 )}
@@ -150,7 +163,9 @@ export function FleetReadiness({
               <div className="text-sm text-slate-600">
                 {u.tested
                   ? new Date(u.tested).toLocaleString()
-                  : "No report imported"}
+                  : u.clockError
+                    ? "No eligible run"
+                    : "No report imported"}
               </div>
               <Button
                 aria-label={"Reports for " + u.name}

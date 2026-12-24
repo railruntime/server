@@ -699,7 +699,8 @@ paths:
                     name: {type: string}
                     model: {type: string}
                     outOfService: {type: boolean}
-                    status: {type: string, enum: [failed, changed, untested, passed]}
+                    status: {type: string, enum: [failed, changed, untested, passed, review]}
+                    clockError: {type: boolean, description: A future-dated report was excluded}
                     tested: {type: string, format: date-time}
                     changed: {type: array, items: {type: string}}
                     failed: {type: array, items: {type: string}}
@@ -728,11 +729,12 @@ paths:
                         id: {type: string}
                         importedAt: {type: string, format: date-time}
                         importedBy: {type: string}
+                        clockError: {type: boolean}
                         changed: {type: array, items: {type: string}}
                         report: {$ref: '#/components/schemas/SimulatedReport'}
         default: {$ref: '#/components/responses/Error'}
     post:
-      summary: Import an unsigned standalone bench report up to 64 KiB (operator or admin)
+      summary: Import an unsigned v2 standalone bench report up to 64 KiB (operator or admin)
       requestBody:
         required: true
         content:
@@ -1728,10 +1730,15 @@ components:
     operator: {type: apiKey, in: cookie, name: rr_session}
   schemas:
     SimulatedReport:
+      description: V1 is history only. V2 requires suite, wireVersion, simulatorId, configurationId and unique named checks. Speed checks require actual and expected in signed tenths of a percent.
       type: object
       required: [format, simulated, timestamp, slot, locomotive, checks]
       properties:
-        format: {type: string, enum: [railruntime.simulated-commissioning.v1]}
+        format: {type: string, enum: [railruntime.simulated-commissioning.v1, railruntime.simulated-commissioning.v2]}
+        suite: {type: string, enum: [host-2]}
+        wireVersion: {type: integer, enum: [1]}
+        simulatorId: {type: string, pattern: '^[a-fA-F0-9]{64}$'}
+        configurationId: {type: string, pattern: '^[a-f0-9]{64}$'}
         simulated: {type: boolean, enum: [true]}
         timestamp: {type: string, format: date-time}
         slot: {type: integer, minimum: 0, maximum: 3}
@@ -1754,6 +1761,9 @@ components:
             type: object
             required: [stage, passed, detail]
             properties:
+              id: {type: string}
+              expected: {type: integer, minimum: -1000, maximum: 1000}
+              actual: {type: integer, minimum: -1000, maximum: 1000}
               stage: {type: string, enum: [Pairing, Functions, Direction, Speed calibration, Safety]}
               passed: {type: boolean}
               detail: {type: string}

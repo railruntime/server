@@ -7,17 +7,30 @@ type Run = {
   id: string;
   importedBy: string;
   importedAt: string;
+  clockError: boolean;
   changed: string[];
   report: {
     timestamp: string;
+    suite?: string;
+    wireVersion?: number;
+    simulatorId?: string;
+    configurationId?: string;
     locomotive: { name: string; model: string };
-    checks: { stage: string; passed: boolean; detail: string }[];
+    checks: {
+      id?: string;
+      expected?: number;
+      actual?: number;
+      stage: string;
+      passed: boolean;
+      detail: string;
+    }[];
   };
 };
 type Page = { records: Run[]; more: boolean };
 
 function RunDetails({ run }: { run: Run }) {
   const { checks, locomotive, timestamp } = run.report;
+  const legacy = !run.report.suite;
   const failed = checks.filter((check) => !check.passed).length;
   return (
     <details className="border-t border-slate-200 py-3">
@@ -26,20 +39,51 @@ function RunDetails({ run }: { run: Run }) {
           {new Date(timestamp).toLocaleString()}
         </span>
         <span
-          className={failed ? "ml-3 text-red-800" : "ml-3 text-emerald-800"}
+          className={
+            failed
+              ? "ml-3 text-red-800"
+              : legacy || run.clockError
+                ? "ml-3 text-amber-800"
+                : "ml-3 text-emerald-800"
+          }
         >
-          {failed ? failed + " failed" : checks.length + " passed"}
+          {failed
+            ? failed + " failed"
+            : legacy || run.clockError
+              ? "Needs review"
+              : checks.length + " passed"}
         </span>
         <div className="mt-1 text-sm text-slate-600">
           {run.changed.length
             ? "Different from current settings · " + run.changed.join(", ")
             : "Matches current settings"}
         </div>
+        {run.clockError && (
+          <div className="text-sm text-amber-800">
+            Excluded from readiness · Run time is after import
+          </div>
+        )}
+        {legacy && (
+          <div className="text-sm text-amber-800">
+            Legacy evidence · Run the updated bench for a current pass
+          </div>
+        )}
       </summary>
       <p className="my-2 text-sm">
         {locomotive.name} {locomotive.model} · Imported by {run.importedBy} on{" "}
         {new Date(run.importedAt).toLocaleString()}
       </p>
+      {!legacy && (
+        <details className="mb-3 text-sm">
+          <summary className="cursor-pointer">
+            Test suite {run.report.suite} · Wire v{run.report.wireVersion}
+          </summary>
+          <p>Simulator build</p>
+          <code className="break-all">{run.report.simulatorId}</code>
+          <p>Configuration</p>
+          <code className="break-all">{run.report.configurationId}</code>
+        </details>
+      )}
       {Array.from(new Set(checks.map((c) => c.stage))).map((stage) => (
         <div key={stage} className="mb-3 text-sm">
           <h4 className="font-semibold">{stage}</h4>
@@ -52,7 +96,15 @@ function RunDetails({ run }: { run: Run }) {
                   c.passed ? "text-slate-700" : "font-semibold text-red-800"
                 }
               >
-                {c.passed ? "Pass" : "Fail"} · {c.detail}
+                {c.passed ? "Pass" : "Fail"} ·{" "}
+                {c.expected != null && c.actual != null && c.id
+                  ? Number(c.id.split(".")[1]) / 10 +
+                    "% demand · expected " +
+                    c.expected / 10 +
+                    "% · observed " +
+                    c.actual / 10 +
+                    "%"
+                  : c.detail}
               </div>
             ))}
         </div>

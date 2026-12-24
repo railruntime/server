@@ -2,6 +2,8 @@
 
 ## Current focus
 
+- [x] Validate named v2 commissioning checks, independently recompute speed expectations and exclude future-dated evidence.
+
 - [x] Share single-locomotive limits, momentum and speed curves across layout cabs and host benches. Require confirmation before web motion.
 - [ ] Reconcile the layout simulator’s aggregate consist dynamics with the bench’s per-unit curves and braking.
 
