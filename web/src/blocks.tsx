@@ -129,7 +129,16 @@ export function useDetection(revision?: number) {
       action: "start" | "pause" | "resume" | "remove",
       length = 0,
       speed = 0,
-    ) => write("layout/train", { route, action, length, speed }),
+      consist?: import("./layoutModel").Consist,
+    ) =>
+      write("layout/train", {
+        route,
+        action,
+        length,
+        speed,
+        rfidConsist: consist?.id ?? "",
+        rfidRevision: consist?.revision ?? 0,
+      }),
     positions: snapshot?.positions,
     interlocking: snapshot?.interlocking,
     lockedTurnouts: new Map(Object.entries(snapshot?.lockedTurnouts ?? {})),

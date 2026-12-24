@@ -7,6 +7,7 @@ import {
   Undo2,
   Redo2,
   Scan,
+  ScanLine,
   MapPin,
   Trash2,
   Save,
@@ -20,8 +21,11 @@ import {
 import { useNetworkRequest } from "./network";
 import { Button, PageHeading } from "./ui";
 import { BoardButton } from "./board";
+import { CheckpointMarkers, CheckpointPanel } from "./planRFID";
 import { PlanScene } from "./planScene";
 import {
+  checkpointParameter,
+  placeCheckpoint,
   distance,
   geometry,
   divide,
@@ -54,6 +58,7 @@ const tools = [
   ["turnout", "Turnouts", GitFork],
   ["blocks", "Blocks", Layers],
   ["signals", "Signals", TrafficCone],
+  ["rfid", "RFID", ScanLine],
   ["pin", "Pin", MapPin],
 ] as const;
 type Tool = (typeof tools)[number][0];
@@ -105,13 +110,14 @@ function Editor({
   const [points, mark] = useState<Point[]>([]);
   const [cursor, hover] = useState<Point>();
   const [selected, pick] = useState<number>();
+  const [checkpoint, selectCheckpoint] = useState("");
   const [pin, pinId] = useState("");
   const [camera, view] = useState(base);
   const [grid, toggle] = useState(true);
   const [busy, pending] = useState(false);
   const [error, report] = useState("");
   const [tab, show] = useState<
-    "Plan" | "Image" | "Locations" | "Turnouts" | "Blocks" | "Signals"
+    "Plan" | "Image" | "Locations" | "Turnouts" | "Blocks" | "Signals" | "RFID"
   >("Plan");
   const [focus, focusJoint] = useState(0);
   const [count, trim] = useState(Infinity);
@@ -181,6 +187,7 @@ function Editor({
       focusJoint(0);
     } else if (t === "blocks") show("Blocks");
     else if (t === "signals") show("Signals");
+    else if (t === "rfid") show("RFID");
     else if (t === "pin") show("Locations");
     else if (t !== "pan") show("Plan");
   }
@@ -354,6 +361,28 @@ function Editor({
     clearTrace();
     const point = coords(e);
     const target = e.target as SVGElement;
+    const reader =
+      target.closest<SVGGElement>("[data-checkpoint]")?.dataset.checkpoint;
+    if (reader && (tool === "select" || tool === "rfid")) {
+      mode("rfid");
+      selectCheckpoint(reader);
+      return;
+    }
+    if (tool === "rfid") {
+      const hit = target.dataset.segment;
+      if (hit !== undefined && checkpoint) {
+        const index = Number(hit);
+        patch({
+          segments: placeCheckpoint(
+            d.segments,
+            checkpoint,
+            index,
+            checkpointParameter(d.segments[index], point),
+          ),
+        });
+      }
+      return;
+    }
     if (tool === "signals") {
       const targetIndex =
         target.closest<SVGGElement>("[data-signal]")?.dataset.signal;
@@ -512,29 +541,33 @@ function Editor({
         }
       : undefined;
   const help =
-    tool === "signals"
-      ? d.signals?.[signal]
-        ? "Tap to move the selected signal or choose New signal to add another."
-        : "Tap beside the track to add a simulated signal."
-      : tool === "blocks"
-        ? "Tap segments to select or deselect them. Split track first for partial coverage."
-        : tool === "turnout"
-          ? "Choose a marked joint. Normal connects the common and through legs. Reverse connects the branch."
-          : draw
-            ? !points.length
-              ? "Choose the start point."
-              : points.length === 1
-                ? "Choose the end point."
-                : tool === "arc"
-                  ? "Choose a point on the arc."
-                  : "Place the flex control handle."
-            : tool === "pan"
-              ? "Drag to pan."
-              : tool === "pin"
-                ? "Select a location, then tap the plan to place it."
-                : segment
-                  ? "Drag an endpoint or the orange curve handle."
-                  : "Choose a track tool or select an existing segment.";
+    tool === "rfid"
+      ? checkpoint
+        ? "Tap a rail to move the marker. Save the plan to keep changes."
+        : "Choose a checkpoint, then tap the rail. Select a marker to inspect sightings."
+      : tool === "signals"
+        ? d.signals?.[signal]
+          ? "Tap to move the selected signal or choose New signal to add another."
+          : "Tap beside the track to add a simulated signal."
+        : tool === "blocks"
+          ? "Tap segments to select or deselect them. Split track first for partial coverage."
+          : tool === "turnout"
+            ? "Choose a marked joint. Normal connects the common and through legs. Reverse connects the branch."
+            : draw
+              ? !points.length
+                ? "Choose the start point."
+                : points.length === 1
+                  ? "Choose the end point."
+                  : tool === "arc"
+                    ? "Choose a point on the arc."
+                    : "Place the flex control handle."
+              : tool === "pan"
+                ? "Drag to pan."
+                : tool === "pin"
+                  ? "Select a location, then tap the plan to place it."
+                  : segment
+                    ? "Drag an endpoint or the orange curve handle."
+                    : "Choose a track tool or select an existing segment.";
   const boxW = (d.width + unit * 32) / camera.zoom,
     boxH = (d.height + unit * 32) / camera.zoom;
   const measurement = segment && geometry(segment);
@@ -633,6 +666,12 @@ function Editor({
               focus={tab === "Turnouts" ? focus : undefined}
               editing
               location={tab === "Locations" ? pin : ""}
+            />
+            <CheckpointMarkers
+              segments={d.segments}
+              scale={scale}
+              active={tab === "RFID" ? checkpoint : ""}
+              interactive={tool === "select" || tool === "rfid"}
             />
             {draw &&
               d.segments.map((s, i) => (
@@ -764,6 +803,7 @@ function Editor({
                 aria-pressed={tab === t}
                 onClick={() => {
                   if (
+                    tool === "rfid" ||
                     tool === "turnout" ||
                     tool === "signals" ||
                     tool === "blocks"
@@ -776,6 +816,15 @@ function Editor({
               </Button>
             ))}
           </div>
+          {tab === "RFID" && (
+            <CheckpointPanel
+              segments={d.segments}
+              layout={layout}
+              id={checkpoint}
+              select={selectCheckpoint}
+              change={(segments) => patch({ segments })}
+            />
+          )}
           {tab === "Signals" && (
             <SignalPanel
               drawing={d}
@@ -900,16 +949,19 @@ function Editor({
                     variant="danger"
                     onClick={() => {
                       if (
-                        (d.routes?.some((r) =>
-                          r.entries.some((p) => Math.floor(p / 2) === selected),
-                        ) ||
+                        (Object.keys(segment.checkpoints ?? {}).length > 0 ||
+                          d.routes?.some((r) =>
+                            r.entries.some(
+                              (p) => Math.floor(p / 2) === selected,
+                            ),
+                          ) ||
                           d.turnouts?.some((t) =>
                             ports(t).some(
                               (p) => Math.floor(p / 2) === selected,
                             ),
                           )) &&
                         !confirm(
-                          "Removing this segment also removes its turnout assignments and routes using this track. Continue?",
+                          "Removing this segment also removes its RFID markers, turnout assignments and routes using this track. Continue?",
                         )
                       )
                         return;

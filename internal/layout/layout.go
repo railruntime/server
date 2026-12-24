@@ -72,10 +72,11 @@ type Map struct {
 	Positions   []Position           `json:"positions"`
 }
 type Move struct {
-	EquipmentID string  `json:"equipmentId"`
-	Destination *string `json:"destination"`
-	Revision    *int64  `json:"revision"`
-	Note        string  `json:"note"`
+	RFIDPassageID string  `json:"rfidPassageId,omitempty"`
+	EquipmentID   string  `json:"equipmentId"`
+	Destination   *string `json:"destination"`
+	Revision      *int64  `json:"revision"`
+	Note          string  `json:"note"`
 }
 
 type Invalid string
@@ -244,6 +245,22 @@ func (s Store) Record(ctx context.Context, in Move, actor string) error {
 		}
 		if current == *in.Destination {
 			return Invalid("Choose a different location.")
+		}
+		if in.RFIDPassageID != "" {
+			var checkpoint string
+			err = tx.QueryRow(ctx, `SELECT checkpoint FROM rfid_latest
+ WHERE equipment_id=$1 AND passage_id::text=$2 AND location_id::text=$3
+ AND NOT superseded AND NOT conflicting`, in.EquipmentID, in.RFIDPassageID, *in.Destination).Scan(&checkpoint)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return Conflict("RFID evidence changed or conflicts with other records. Review the latest sightings.")
+			}
+			if err != nil {
+				return err
+			}
+			in.Note = strings.TrimSpace("Operator confirmed after simulated RFID sighting at " + checkpoint + " (" + in.RFIDPassageID + "). " + in.Note)
+			if !valid(in.Note, 500) {
+				return Invalid("Shorten the movement note to leave room for the sighting reference.")
+			}
 		}
 		destination = "Unknown"
 		if *in.Destination != "" {

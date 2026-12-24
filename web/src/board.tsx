@@ -292,6 +292,8 @@ export function BoardMap({
       )}
       {dispatch && d && (
         <LaunchTrain
+          key={route?.name}
+          consists={layout.consists}
           monitor={monitor}
           route={route}
           drawing={d}

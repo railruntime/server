@@ -17,7 +17,7 @@ const sessionCookie = "rr_session"
 
 // The environment password is reserved for the built-in administrator. Sessions are process-local and expire on restart.
 func New(s roster.Store, assets http.Handler, password string) *Server {
-	server := &Server{history: make(chan historyEvent, 256), clients: make(map[chan string]bool)}
+	server := &Server{observations: make(chan trainObservation, 256), history: make(chan historyEvent, 256), clients: make(map[chan string]bool)}
 	server.simulator.Record = func(ids []string, actor, message string) { server.enqueueHistory(ids, "Layout", actor, message) }
 	if len(password) < 16 {
 		panic("operator password must contain at least 16 bytes")

@@ -46,6 +46,10 @@ After the first successful startup, **before creating a railroad**, run `scripts
 - [Compare firmware reports and prepare USB updates](docs/bench.md#firmware-checks-and-usb-updates) on an isolated bench.
 - [Rehearse board setup and compare wired identities](docs/bench.md#board-setup) from Devices.
 - [Rehearse RFID sightings](docs/rfid.md) with a [live virtual reader](docs/rfid.md#watch-a-live-rehearsal) and compare each passage with a current consist.
+- [Review automatic consist suggestions](docs/rfid.md#compare-a-passage-with-a-consist) in the RFID feed and at layout checkpoints.
+- [Place RFID checkpoints on track](docs/rfid.md#place-a-checkpoint-on-track) and inspect recent sightings in the layout editor.
+- [Run a simulated train past a reader](docs/rfid.md#run-a-train-past-a-reader) with Dispatcher or a layout cab.
+- [Review equipment sightings](docs/rfid.md#review-equipment-sightings) in Roster and record a verified move.
 - [Recover simulator history](docs/bench.md#offline-history) after a server outage.
 - [Check fleet readiness](docs/bench.md#fleet-readiness) from the roster before a simulated operating session.
 - [Review commissioning history](docs/bench.md#commissioning-history) under Roster → Maintenance to compare past simulated runs with current locomotive settings. New imports require the v2 bench. Existing v1 results remain in history.

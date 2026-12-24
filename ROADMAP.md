@@ -12,7 +12,11 @@
 - [x] Reconcile bounded host journal pages across outages and separate stale settings, assignments and clock conflicts.
 - [x] Register checkpoints, replace roster tags and review [simulated RFID passages](docs/rfid.md) independently of movements.
 - [x] Compare sightings with a selected consist revision and flag unobserved members, unexpected equipment and unknown tags for review.
+- [x] Suggest current consists using distinct equipment matches, flag single matches as tentative and leave ties for manual review.
 - [x] Show incoming virtual reader passages, receipt delays and pause controls on the RFID page.
+- [x] Anchor RFID markers to the selected layout’s rails and inspect recent simulated reads without changing block occupancy.
+- [x] Generate RFID windows from simulated cab and test train crossings in either direction, independently of detection and route release.
+- [x] Show equipment sighting history, flag discrepancies and recheck RFID evidence before recording operator-verified moves.
 - [ ] Evaluate storage wear, clock trust and retention before physical device trials.
 
 - [x] Share read-only locomotive state across Roster, Live operations and Throttle while preserving independent layout and decoder control.

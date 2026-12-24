@@ -33,17 +33,19 @@ type rfidPassage struct {
 
 func (server *Server) rfidRequest(s roster.Store, w http.ResponseWriter, r *http.Request, role string) {
 	ctx := r.Context()
-	if role != "admin" && (role != "operator" || (r.URL.Path != "/api/rfid" && r.URL.Path != "/api/rfid/passages")) {
+	if role != "admin" && (role != "operator" || (r.URL.Path != "/api/rfid" && r.URL.Path != "/api/rfid/passages" && r.URL.Path != "/api/rfid/sightings")) {
 		send(w, 403, "Insufficient RFID permissions.")
 		return
 	}
 	switch r.Method + " " + r.URL.Path {
+	case "GET /api/rfid/sightings":
+		listSightings(s, w, r)
 	case "GET /api/rfid":
 		var data json.RawMessage
 		err := s.DB.QueryRow(ctx, `SELECT jsonb_build_object(
 'tags',coalesce((SELECT jsonb_object_agg(equipment_id,tag) FROM rfid_assignment WHERE ended_at IS NULL),'{}'),
 'checkpoints',coalesce((SELECT jsonb_agg(jsonb_build_object('id',id,'reader',reader,'locationId',location_id) ORDER BY id) FROM rfid_checkpoint),'[]'),
-'passages',coalesce((SELECT jsonb_agg(jsonb_build_object('report',payload,'place',place,'locationId',location_id,'receivedAt',received_at,'actor',actor,'matches',matches) ORDER BY received_at DESC,id)
+'passages',coalesce((SELECT jsonb_agg(jsonb_build_object('report',payload,'simulatedRoute',simulated_route,'place',place,'locationId',location_id,'receivedAt',received_at,'actor',actor,'matches',matches) ORDER BY received_at DESC,id)
 FROM (SELECT * FROM rfid_passage ORDER BY received_at DESC,id LIMIT 50) recent),'[]'))`).Scan(&data)
 		result(w, 200, data, err)
 	case "POST /api/rfid/checkpoints":
@@ -136,6 +138,10 @@ func assignTag(ctx context.Context, s roster.Store, id, previous, next string) e
 }
 
 func importPassage(ctx context.Context, s roster.Store, p rfidPassage) (bool, error) {
+	return savePassage(ctx, s, p, "")
+}
+
+func savePassage(ctx context.Context, s roster.Store, p rfidPassage, route string) (bool, error) {
 	const stamp = "2006-01-02T15:04:05.000Z"
 	at, err := time.Parse(stamp, p.Observed)
 	if err != nil || at.Format(stamp) != p.Observed || at.After(time.Now()) || p.Format != "railruntime.rfid.sim.v1" || !passageID.MatchString(p.ID) || !rfidID.MatchString(p.Reader) || !rfidID.MatchString(p.Checkpoint) || p.Reads == nil || len(p.Reads) > 128 {
@@ -151,15 +157,15 @@ func importPassage(ctx context.Context, s roster.Store, p rfidPassage) (bool, er
 		return false, err
 	}
 	// Resolve and freeze the registry snapshot without writing to any operations table.
-	res, err := s.DB.Exec(ctx, `INSERT INTO rfid_passage(id,actor,payload,location_id,place,matches)
-SELECT $1,$2,$3,l.id,l.name,
+	res, err := s.DB.Exec(ctx, `INSERT INTO rfid_passage(id,actor,payload,location_id,place,simulated_route,matches)
+SELECT $1,$2,$3,l.id,l.name,nullif($8::text,''),
 (SELECT coalesce(jsonb_object_agg(a.tag,jsonb_build_object('equipmentId',a.equipment_id,
 'label',coalesce(nullif(concat_ws(' ',e.kind,nullif(e.reporting_mark,''),e.road_number),''),'Removed equipment'))),'{}')
 FROM rfid_assignment a LEFT JOIN equipment e ON e.id=a.equipment_id
 WHERE a.tag=ANY($4::text[]) AND a.assigned_at <= $5 AND (a.ended_at IS NULL OR a.ended_at > $5))
 FROM rfid_checkpoint c JOIN location l ON l.id=c.location_id
 WHERE c.id=$6 AND c.reader=$7 AND c.registered_at <= $5
-ON CONFLICT(id) DO NOTHING`, p.ID, activity.Actor(ctx), payload, p.Reads, at, p.Checkpoint, p.Reader)
+ON CONFLICT(id) DO NOTHING`, p.ID, activity.Actor(ctx), payload, p.Reads, at, p.Checkpoint, p.Reader, route)
 	if err != nil {
 		return false, err
 	}

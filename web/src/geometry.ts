@@ -1,5 +1,6 @@
 export type Point = { x: number; y: number };
 export type Segment = {
+  checkpoints?: Record<string, number>;
   block?: string;
   section?: string;
   kind: "straight" | "arc" | "flex";
@@ -244,6 +245,44 @@ export function divide(segment: Segment, t: number) {
   }
   return { mid, first, second };
 }
+export function checkpointPoint(s: Segment, t: number) {
+  return divide(s, t)?.mid ?? lerp(s.a, s.b, t);
+}
+
+// Search the full curve first, including both ends of tight bends.
+export function checkpointParameter(s: Segment, p: Point) {
+  const error = (t: number) => distance(checkpointPoint(s, t), p);
+  let best = 0;
+  for (let i = 1; i <= 64; i++) if (error(i / 64) < error(best)) best = i / 64;
+  let lo = Math.max(0, best - 1 / 64),
+    hi = Math.min(1, best + 1 / 64);
+  for (let i = 0; i < 28; i++) {
+    const step = (hi - lo) / 3;
+    if (error(lo + step) < error(hi - step)) hi -= step;
+    else lo += step;
+  }
+  const mid = (lo + hi) / 2;
+  return error(mid) < error(best) ? mid : best;
+}
+
+export function placeCheckpoint(
+  segments: Segment[],
+  id: string,
+  index?: number,
+  at = 0.5,
+) {
+  return segments.map((s, i) => {
+    if (i !== index && !Object.hasOwn(s.checkpoints ?? {}, id)) return s;
+    const checkpoints = { ...s.checkpoints };
+    delete checkpoints[id];
+    if (i === index) checkpoints[id] = at;
+    return {
+      ...s,
+      checkpoints: Object.keys(checkpoints).length ? checkpoints : undefined,
+    };
+  });
+}
+
 export function splitSegment(d: Drawing, index: number, t: number) {
   const parts = divide(d.segments[index], t);
   if (!parts) return;
@@ -257,12 +296,20 @@ export function splitSegment(d: Drawing, index: number, t: number) {
   }
   if (!distance(a, mid) || !distance(b, mid)) return;
   const segments = [...d.segments];
-  segments.splice(
-    index,
-    1,
-    { ...d.segments[index], b: mid, control: first },
-    { ...d.segments[index], a: mid, control: second },
-  );
+  const left: Segment = { ...segments[index], b: mid, control: first };
+  const right: Segment = { ...segments[index], a: mid, control: second };
+  if (left.checkpoints) {
+    const entries = Object.entries(left.checkpoints);
+    left.checkpoints = Object.fromEntries(
+      entries.filter(([, v]) => v <= t).map(([id, v]) => [id, v / t]),
+    );
+    right.checkpoints = Object.fromEntries(
+      entries
+        .filter(([, v]) => v > t)
+        .map(([id, v]) => [id, (v - t) / (1 - t)]),
+    );
+  }
+  segments.splice(index, 1, left, right);
   return {
     ...d,
     segments,

@@ -43,6 +43,12 @@ func layoutRoutes(m *http.ServeMux, s layout.Store, server *Server) {
 		if !decode(w, r, &input) {
 			return
 		}
+		if input.Action == "start" {
+			if err := server.bindReaders(r.Context(), s, &input); err != nil {
+				result(w, 200, nil, err)
+				return
+			}
+		}
 		v, err := s.Detect(r.Context(), detectors, nil, &layout.TurnoutInput{Revision: input.Revision, Version: input.Version, Train: &input})
 		result(w, 200, v, err)
 	})
