@@ -8,6 +8,8 @@ With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-f
 
 Run a [two-hopper coal extra](docs/operations.md#train-manifests) with a shared switch list and crew handoff, or [plan a multi-stop local](docs/operations.md#local-switch-list) before coupling the first car.
 
+Set [siding capacity and handling spots](docs/operations.md#siding-capacity-and-handling-spots) to plan arrivals and share industry tracks.
+
 Try [signal enforcement](docs/operations.md#signal-enforcement) on a test train to rehearse restricted speed, stops and clearance recovery.
 
 Configure [automatic block signals](docs/operations.md#simulated-signals) and inspect the reason for each aspect in Dispatcher.

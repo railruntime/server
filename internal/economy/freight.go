@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/railruntime/server/internal/activity"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -18,6 +19,7 @@ type Capacity struct {
 	Remove      bool    `json:"remove"`
 }
 type Order struct {
+	Spot        string `json:"spot"`
 	Transloaded bool   `json:"transloaded"`
 	ClaimID     int64  `json:"claimId"`
 	Owner       string `json:"owner"`
@@ -53,6 +55,7 @@ type Board struct {
 	Receipts     []Receipt   `json:"receipts"`
 }
 type Dispatch struct {
+	Spot            string        `json:"spot"`
 	Manifest        []ManifestJob `json:"manifest,omitempty"`
 	ConsistID       string        `json:"consistId,omitempty"`
 	ConsistRevision int64         `json:"consistRevision,omitempty"`
@@ -88,7 +91,7 @@ func (s Store) Freight(ctx context.Context) (out Board, err error) {
 		if e != nil {
 			return e
 		}
-		out.Orders, e = list[Order](ctx, tx, `SELECT EXISTS(SELECT FROM transfer_trip WHERE order_id=f.id),coalesce(j.id,0),coalesce(j.actor,''),f.id,f.car_id,concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,a.location_id,b.location_id,f.stage,greatest(0,f.ready_at-s.elapsed_minutes)
+		out.Orders, e = list[Order](ctx, tx, `SELECT f.spot,EXISTS(SELECT FROM transfer_trip WHERE order_id=f.id),coalesce(j.id,0),coalesce(j.actor,''),f.id,f.car_id,concat_ws(' ',trim_scale(f.amount),c.unit,c.name),a.name,b.name,a.location_id,b.location_id,f.stage,greatest(0,f.ready_at-s.elapsed_minutes)
  FROM freight f LEFT JOIN switching_claim j ON j.order_id=f.id AND j.outcome='active' JOIN commodity c ON c.id=f.commodity_id JOIN industry a ON a.id=f.supplier JOIN industry b ON b.id=f.customer JOIN simulation s ON s.economy_id=f.economy_id WHERE f.economy_id=$1 AND f.car_id IS NOT NULL ORDER BY f.id`, s.id())
 		if e != nil {
 			return e
@@ -238,17 +241,13 @@ func (s Store) Dispatch(ctx context.Context, d Dispatch) (count int, err error) 
 		switch {
 		case d.Action == "cancel" && (stage == "assigned" || stage == "loading"):
 			_, e = tx.Exec(ctx, "DELETE FROM freight WHERE id=$1", d.ID)
-		case d.Action == "load" && stage == "assigned" && pickup:
-			_, e = tx.Exec(ctx, `UPDATE freight f SET stage='loading',ready_at=$2::bigint+k.load_minutes FROM car_capacity k
- WHERE f.id=$1 AND k.car_id=f.car_id AND k.commodity_id=f.commodity_id`, d.ID, elapsed)
+		case d.Action == "load" && stage == "assigned" && pickup, d.Action == "unload" && stage == "loaded" && dropoff:
+			return startHandling(ctx, tx, d, elapsed)
 		case d.Action == "depart" && stage == "loading" && pickup && elapsed >= ready:
 			if err := transfer(ctx, tx, d.ID, false); err != nil {
 				return err
 			}
-			_, e = tx.Exec(ctx, "UPDATE freight SET stage='loaded',ready_at=0 WHERE id=$1", d.ID)
-		case d.Action == "unload" && stage == "loaded" && dropoff:
-			_, e = tx.Exec(ctx, `UPDATE freight f SET stage='unloading',ready_at=$2::bigint+k.unload_minutes FROM car_capacity k
- WHERE f.id=$1 AND k.car_id=f.car_id AND k.commodity_id=f.commodity_id`, d.ID, elapsed)
+			_, e = tx.Exec(ctx, "UPDATE freight SET stage='loaded',ready_at=0,spot='',spot_location=NULL WHERE id=$1", d.ID)
 		case d.Action == "deliver" && stage == "unloading" && dropoff && elapsed >= ready:
 			if err := transfer(ctx, tx, d.ID, true); err != nil {
 				return err
@@ -288,5 +287,36 @@ func transfer(ctx context.Context, tx pgx.Tx, id int64, receive bool) error {
 		return Invalid("Inventory cannot accommodate this transfer.")
 	}
 	_, err = tx.Exec(ctx, "UPDATE simulation SET revision=revision+1 WHERE economy_id=(SELECT economy_id FROM freight WHERE id=$1)", id)
+	return err
+}
+
+// The caller holds the economy, order and equipment locks and has checked the car's location.
+func startHandling(ctx context.Context, tx pgx.Tx, d Dispatch, elapsed int64) error {
+	var location string
+	var spots []string
+	load := d.Action == "load"
+	if err := tx.QueryRow(ctx, `SELECT l.id,CASE WHEN $2 THEN load_spots ELSE unload_spots END
+ FROM location l JOIN equipment e ON e.location_id=l.id JOIN freight f ON f.car_id=e.id
+ WHERE f.id=$1 FOR UPDATE OF l`, d.ID, load).Scan(&location, &spots); err != nil {
+		return err
+	}
+	if len(spots) > 0 || d.Spot != "" {
+		if !slices.Contains(spots, d.Spot) {
+			return Invalid("Choose a designated spot for this operation.")
+		}
+		var busy bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM freight WHERE spot_location=$1 AND spot=$2)", location, d.Spot).Scan(&busy); err != nil {
+			return err
+		}
+		if busy {
+			return Invalid("That spot is busy. Choose another or finish handling the other car first.")
+		}
+	} else {
+		location = ""
+	}
+	_, err := tx.Exec(ctx, `UPDATE freight f SET stage=CASE WHEN $3 THEN 'loading' ELSE 'unloading' END,
+ ready_at=$2::bigint+CASE WHEN $3 THEN k.load_minutes ELSE k.unload_minutes END,
+ spot=$4,spot_location=nullif($5,'')::uuid FROM car_capacity k
+ WHERE f.id=$1 AND k.car_id=f.car_id AND k.commodity_id=f.commodity_id`, d.ID, elapsed, load, d.Spot, location)
 	return err
 }

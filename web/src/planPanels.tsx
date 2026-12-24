@@ -1,3 +1,4 @@
+import { recordedCars } from "./siding";
 import { useState } from "react";
 import { MapPin, Pencil } from "lucide-react";
 import { useNetworkRequest } from "./network";
@@ -78,6 +79,7 @@ export function Dimensions({
   );
 }
 export function Locations({
+  equipment,
   layout,
   refresh,
   pins,
@@ -87,11 +89,13 @@ export function Locations({
 }: {
   layout: Layout;
   refresh: () => Promise<void>;
+  equipment: import("./main").Equipment[];
   pins: Record<string, Point>;
   pin: string;
   pick: (id: string) => void;
   unpin: (id: string) => void;
 }) {
+  const counts = recordedCars(layout, equipment);
   const [edit, set] = useState<Place>();
   const request = useNetworkRequest();
   const [error, report] = useState("");
@@ -132,6 +136,17 @@ export function Locations({
           >
             {pins[l.id] && <MapPin size={15} />}
             {l.name}
+            {l.carLimit > 0 && (
+              <span
+                className={
+                  (counts.get(l.id)?.size ?? 0) > l.carLimit
+                    ? "text-amber-800 font-bold"
+                    : "text-stone-600"
+                }
+              >
+                {counts.get(l.id)?.size ?? 0}/{l.carLimit} cars
+              </span>
+            )}
           </Button>
           <Button aria-label={"Edit " + l.name} onClick={() => set(l)}>
             <Pencil size={14} />
@@ -148,7 +163,20 @@ export function Locations({
         className="planFields"
         onSubmit={(e) => {
           e.preventDefault();
-          void save(Object.fromEntries(new FormData(e.currentTarget)));
+          const data = new FormData(e.currentTarget);
+          const spots = (key: string) =>
+            String(data.get(key) ?? "")
+              .split(",")
+              .map((n) => n.trim())
+              .filter(Boolean);
+          void save({
+            ...Object.fromEntries(data),
+            x: edit?.x,
+            y: edit?.y,
+            carLimit: Number(data.get("carLimit")),
+            loadSpots: spots("loadSpots"),
+            unloadSpots: spots("unloadSpots"),
+          });
         }}
       >
         <label>
@@ -168,6 +196,40 @@ export function Locations({
             ))}
           </select>
         </label>
+        <label>
+          Car limit
+          <input
+            name="carLimit"
+            type="number"
+            min={0}
+            max={9999}
+            placeholder="No limit"
+            defaultValue={edit?.carLimit || ""}
+          />
+        </label>
+        <p className="text-xs">
+          Counts cars, excluding locomotives. Leave blank for no warning.
+        </p>
+        <label>
+          Loading spots
+          <input
+            name="loadSpots"
+            defaultValue={edit?.loadSpots.join(", ")}
+            placeholder="Tipple 1, Tipple 2"
+          />
+        </label>
+        <label>
+          Unloading spots
+          <input
+            name="unloadSpots"
+            defaultValue={edit?.unloadSpots.join(", ")}
+            placeholder="Receiving dock"
+          />
+        </label>
+        <p className="text-xs">
+          Separate names with commas. Use the same name to share a spot. Leave
+          blank for unrestricted handling.
+        </p>
         {error && <div role="alert">{error}</div>}
         <Button disabled={busy} type="submit" variant="primary">
           {edit ? "Save location" : "Add location"}

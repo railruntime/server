@@ -500,6 +500,21 @@ A manifest lists the active orders in the selected economy for cars coupled to a
 
 The switch list groups cars by their next handling location, with work at the current stop first. Other stops follow the first occurrence in the lineup. Each row shows the car, cargo, supplier, customer, owner and next action. Select a row to work that order. The list does not calculate track access or reserve a route.
 
+### Siding capacity and handling spots
+
+In **Track layout → Locations**, edit a location. **Car limit** sets a warning threshold. Leave it blank or use zero for no limit. Counts include all cars with a recorded location, including passenger cars and cabooses, and exclude locomotives. Allow room for power when choosing your limit. The count cannot establish track clearance or occupancy.
+
+Enter comma-separated names under **Loading spots** and **Unloading spots**. Industries at the same location share these spots. Use the same spelling in both lists for a dock that can serve either direction, one car at a time. A blank list allows unrestricted handling in that direction.
+
+In **Freight** or **Workspace**, position the car and select the actual spot before starting handling. The server holds it until the crew confirms loading or delivery, or cancels the loading order. An expired timer alone does not free the spot. A busy spot cannot be removed or renamed. Spot use tracks handling only. A car stays at its recorded location after handling until a crew records a move.
+
+**Read the two forecasts**
+
+- **Freight** counts distinct cars already at a location plus active orders requiring a pickup or delivery there in the selected economy. This assumes no departures. For example, one parked car and two incoming orders need three spaces if they overlap.
+- **Local switch list** follows the selected train in step order, including cars that ride through, pickups and empty setouts. Other trains stay at their recorded positions. Reordering steps recalculates the estimate.
+
+Both forecasts are advisory. They do not block recording actual movements, reserve space or prevent order generation. Check for competing arrivals and stagger work as needed.
+
 ### Local switch list
 
 Use **View train** with no job selected or open an order already on the train. Expand **Local switch list** to plan pickups before coupling. Each named train with a serviceable locomotive has one shared list per economy. All stops must be on the train’s current layout.

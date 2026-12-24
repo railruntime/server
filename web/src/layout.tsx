@@ -1096,6 +1096,7 @@ function Editor({
           )}
           {tab === "Locations" && (
             <Locations
+              equipment={equipment}
               layout={layout}
               refresh={refresh}
               pins={d.pins}

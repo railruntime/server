@@ -1,3 +1,4 @@
+import { freightWarnings } from "./siding";
 import { Transfers, SendCargo, type Trip, type Link } from "./transfers";
 import { stepIndex } from "./dispatchModel";
 import { useChanges } from "./live";
@@ -18,6 +19,7 @@ type Capacity = {
   unloadMinutes: number;
 };
 export type Order = {
+  spot: string;
   transloaded: boolean;
   owner: string;
   claimId: number;
@@ -84,6 +86,73 @@ export const steps = {
   loaded: ["Start unloading", "unload"],
   unloading: ["Confirm delivery", "deliver"],
 };
+export function HandlingAction({
+  order,
+  layout,
+  orders,
+  disabled,
+  act,
+}: {
+  order: Order;
+  layout: Layout;
+  orders: Order[];
+  disabled: boolean;
+  act: (action: string, spot: string) => void;
+}) {
+  const [choice, choose] = useState("");
+  const [action, code] = steps[order.stage];
+  const destination = code === "load" ? order.pickup : order.dropoff;
+  const place = layout.locations.find((l) => l.id === destination);
+  const spots =
+    (code === "load"
+      ? place?.loadSpots
+      : code === "unload"
+        ? place?.unloadSpots
+        : []) ?? [];
+  const busy = new Set(
+    orders
+      .filter(
+        (o) =>
+          o.spot &&
+          (o.stage === "loading" ? o.pickup : o.dropoff) === destination,
+      )
+      .map((o) => o.spot),
+  );
+  const selected = spots.includes(choice) && !busy.has(choice) ? choice : "";
+  return (
+    <>
+      {spots.length > 0 && (
+        <label>
+          {code === "load" ? "Loading spot" : "Unloading spot"}
+          <select
+            disabled={disabled}
+            value={selected}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option value="">
+              {spots.every((n) => busy.has(n))
+                ? "All spots busy"
+                : "Choose a spot"}
+            </option>
+            {spots.map((n) => (
+              <option key={n} disabled={busy.has(n)} value={n}>
+                {n}
+                {busy.has(n) ? " · busy" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <Button
+        variant="primary"
+        disabled={disabled || (spots.length > 0 && !selected)}
+        onClick={() => act(code, selected)}
+      >
+        {action}
+      </Button>
+    </>
+  );
+}
 export function Instructions({
   order,
   layout,
@@ -97,10 +166,12 @@ export function Instructions({
   const instructions = [
     "Spot empty car at " + locationName(layout, order.pickup),
     "Start loading at " + order.supplier,
-    "Confirm load after handling",
+    "Confirm load after handling" +
+      (order.stage === "loading" && order.spot ? " at " + order.spot : ""),
     "Spot loaded car at " + locationName(layout, order.dropoff),
     "Start unloading at " + order.customer,
-    "Confirm delivery after handling",
+    "Confirm delivery after handling" +
+      (order.stage === "unloading" && order.spot ? " at " + order.spot : ""),
   ];
   return (
     <ol
@@ -311,6 +382,7 @@ export function Freight({
     (k) => k.carId === carId && k.commodityId === commodityId,
   );
   const orders = board?.orders ?? [];
+  const warnings = freightWarnings(layout, equipment, orders);
   const mine = orders.filter((o) => o.owner === identity.username);
   const open = orders.filter((o) => !o.owner);
   const scope = board?.sessionId ? filter : "all";
@@ -379,6 +451,18 @@ export function Freight({
                 <a href="#/sessions">Start a session to claim jobs</a>
               )}
             </div>
+            {warnings.length > 0 && (
+              <aside
+                role="status"
+                className="my-3 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
+              >
+                <strong>Car limits · before departures</strong>
+                {warnings.map((w, i) => (
+                  <div key={i}>{w}</div>
+                ))}
+                <p>Stagger arrivals or move parked cars first.</p>
+              </aside>
+            )}
             {board.sessionId > 0 && (
               <div
                 className="my-3 flex flex-wrap gap-2"
@@ -422,8 +506,9 @@ export function Freight({
               const unavailable = equipment.find(
                 (e) => e.id === o.carId,
               )?.outOfService;
-              const act = (action: string) =>
+              const act = (action: string, spot = "") =>
                 write({
+                  spot,
                   action,
                   id: o.id,
                   claimId: o.claimId,
@@ -441,7 +526,7 @@ export function Freight({
               const power = equipment.filter(
                 (e) => e.kind === "Locomotive" && train?.members.includes(e.id),
               );
-              const [action, code] = steps[o.stage];
+
               return (
                 <article
                   className="job"
@@ -572,13 +657,14 @@ export function Freight({
                           {o.remaining} simulated min left · Open clock
                         </Button>
                       ) : (
-                        <Button
-                          variant="primary"
+                        <HandlingAction
+                          key={o.stage}
+                          order={o}
+                          layout={layout}
+                          orders={orders}
                           disabled={busy}
-                          onClick={() => void act(code)}
-                        >
-                          {action}
-                        </Button>
+                          act={act}
+                        />
                       )}
                       {pickup && (
                         <Button

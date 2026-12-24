@@ -11,6 +11,23 @@ export async function runLocal(page, order, { button, go, read, restart }) {
       .filter({ hasText: "Local switch list" })
       .click();
   }
+  await go(page, "Track layout");
+  await click("Locations");
+  for (const [place, label, spot] of [
+    ["Pine Ridge", "Loading spots", "Tipple"],
+    ["River Bend", "Unloading spots", "Pit"],
+  ]) {
+    await click("Edit " + place);
+    await page.getByLabel(label, { exact: true }).fill(spot);
+    if (place === "River Bend")
+      await page.getByLabel("Car limit", { exact: true }).fill("1");
+    await click("Save location");
+    await button(page, "Add location").waitFor();
+  }
+  await go(page, "Freight");
+  await page
+    .getByText("River Bend · 1 recorded, 3 including orders, limit 1")
+    .waitFor();
   await open();
   const plan = page.getByRole("list", { name: "Planned switching" });
   await page.getByLabel("Planned order").selectOption(String(order.id));
@@ -25,6 +42,10 @@ export async function runLocal(page, order, { button, go, read, restart }) {
     .selectOption({ label: "West Yard" });
   await click("Add to switch list");
   await plan.getByText("5. West Yard").waitFor();
+  await plan
+    .getByText("2 cars on arrival · limit 1 · Over capacity")
+    .first()
+    .waitFor();
   await click("Move step 4 earlier");
   await plan.locator("li").nth(2).filter({ hasText: "303" }).waitFor();
   await click("Move step 3 later");
@@ -37,11 +58,18 @@ export async function runLocal(page, order, { button, go, read, restart }) {
   page = await restart();
   await open();
   await click("Work order #" + order.id);
+  assert(await button(page, "Start loading").isDisabled());
+  await page
+    .getByRole("combobox", { name: "Loading spot", exact: true })
+    .selectOption("Tipple");
   await click("Start loading");
   await click("Advance 15 min");
   await click("Confirm loaded");
   await click("Verify load");
   await click("Record arrival at River Bend");
+  await page
+    .getByRole("combobox", { name: "Unloading spot", exact: true })
+    .selectOption("Pit");
   await click("Start unloading");
   await click("Advance 10 min");
   await click("Confirm delivery");
