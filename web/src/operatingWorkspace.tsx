@@ -10,6 +10,8 @@ import {
   type Layout,
 } from "./layoutModel";
 import { Cab, type CabGuard } from "./throttle";
+import { Manifest } from "./manifest";
+import { manifestFor } from "./dispatchModel";
 import { Instructions, steps, type Board } from "./freight";
 import type { Snapshot } from "./economy";
 import { inEconomy } from "./economies";
@@ -108,6 +110,15 @@ export function OperatingWorkspace({
   const train = attached ?? options.find((t) => t.id === candidate);
   const cab = train && options.includes(train);
   const trainPlace = train ? position(train.members[0])?.locationId : "";
+  const manifest = manifestFor(
+    train?.members ?? [],
+    board?.orders ?? [],
+    trainPlace ?? "",
+  );
+  const foreign = manifest.jobs.find(
+    (o) => o.owner && o.owner !== identity.username,
+  );
+  const immobilized = !!manifest.handling || !!foreign;
   const owned = order?.owner === identity.username;
   const locked = !!order?.owner && !owned;
   const disabled = busy || failed || stale;
@@ -120,18 +131,22 @@ export function OperatingWorkspace({
   const trainReady = !train || !!attached;
   const claimBlock = !order
     ? "No active job"
-    : locked
-      ? "Job claimed by " + order.owner
-      : handling
-        ? pickup
-          ? "Loading in progress"
-          : "Unloading in progress"
-        : unavailable
-          ? "Cab unavailable"
-          : undefined;
-  function pick(id: number) {
+    : foreign
+      ? "Coordinate with " + foreign.owner
+      : manifest.handling
+        ? "Handling order #" + manifest.handling.id
+        : locked
+          ? "Job claimed by " + order.owner
+          : handling
+            ? pickup
+              ? "Loading in progress"
+              : "Unloading in progress"
+            : unavailable
+              ? "Cab unavailable"
+              : undefined;
+  function pick(id: number, candidateId = "") {
     remember("");
-    choose("");
+    choose(candidateId);
     select(id);
     notify("");
     setError("");
@@ -178,9 +193,52 @@ export function OperatingWorkspace({
         : "",
     );
   }
+  function assign(action: "claimManifest" | "releaseManifest") {
+    if (!train || !board) return;
+    void write(
+      path("freight"),
+      {
+        action,
+        sessionId: board.sessionId,
+        consistId: train.id,
+        consistRevision: train.revision,
+        manifest: manifest.jobs.map(({ id, claimId }) => ({ id, claimId })),
+      },
+      action === "claimManifest" ? "Manifest claimed." : "Manifest released.",
+    );
+  }
+  function setOut() {
+    if (
+      !attached ||
+      !current ||
+      !confirm("Set out " + describe(carId) + " at " + spot(current) + "?")
+    )
+      return;
+    const drive = { ...attached.drive };
+    delete drive[carId];
+    choose(attached.id);
+    void write(
+      "consists/" + attached.id,
+      {
+        name: attached.name,
+        drive,
+        revision: attached.revision,
+        members: attached.members.filter((id) => id !== carId),
+      },
+      "Set out " + describe(carId) + " at " + spot(current) + ".",
+      "PUT",
+    );
+  }
   function move(to: string) {
     if (!pos || !order || !to) return;
-    const note = "Order #" + order.id;
+    const note =
+      train && manifest.jobs.length > 1
+        ? (
+            train.name +
+            " · " +
+            manifest.jobs.map((o) => "#" + o.id).join(", ")
+          ).slice(0, 500)
+        : "Order #" + order.id;
     if (train)
       void write(
         "consists/" + train.id + "/movements",
@@ -281,6 +339,53 @@ export function OperatingWorkspace({
           )}
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
+          {board && !order && options.length > 0 && (
+            <label>
+              View train
+              <select
+                disabled={hold}
+                value={train?.id ?? ""}
+                onChange={(e) => pick(0, e.target.value)}
+              >
+                <option value="">Select a consist</option>
+                {options.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {train && board && (
+            <Manifest
+              train={train}
+              board={board}
+              layout={layout}
+              sheet={manifest}
+              here={trainPlace ?? ""}
+              describe={describe}
+              username={identity.username}
+              selected={selected}
+              pick={pick}
+              locked={hold || failed || stale}
+              busy={hold || disabled || occupied}
+              assign={assign}
+            />
+          )}
+          {attached &&
+            current &&
+            car &&
+            car.kind !== "Locomotive" &&
+            attached.members.length > 1 &&
+            !handling &&
+            !locked && (
+              <Button
+                disabled={blocked || hold || immobilized}
+                onClick={setOut}
+              >
+                Set out {describe(carId)} at {spot(current)}
+              </Button>
+            )}
           {board && !order && !notice && (
             <p className="meta">
               {selected
@@ -368,6 +473,12 @@ export function OperatingWorkspace({
                   <div>{train.members.map(describe).join(" · ")}</div>
                 </div>
               )}
+              {manifest.handling && manifest.handling.id !== selected && (
+                <p className="meta">
+                  Finish handling order #{manifest.handling.id} before moving or
+                  changing this train.
+                </p>
+              )}
               {occupied && (
                 <p className="meta">
                   Stop and release the layout cab before recording work.
@@ -382,7 +493,7 @@ export function OperatingWorkspace({
                       </p>
                     ) : trainPlace !== current ? (
                       <Button
-                        disabled={blocked}
+                        disabled={blocked || immobilized}
                         variant="primary"
                         onClick={() => move(current)}
                       >
@@ -390,7 +501,7 @@ export function OperatingWorkspace({
                       </Button>
                     ) : (
                       <Button
-                        disabled={blocked}
+                        disabled={blocked || immobilized}
                         variant="primary"
                         onClick={() =>
                           void write(
@@ -416,7 +527,7 @@ export function OperatingWorkspace({
                   ) : current !== destination ? (
                     <Button
                       variant="primary"
-                      disabled={blocked || !pos || handling}
+                      disabled={blocked || !pos || handling || immobilized}
                       onClick={() => move(destination)}
                     >
                       Record {train?.name ?? describe(carId)} at{" "}

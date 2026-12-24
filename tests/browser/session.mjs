@@ -22,7 +22,8 @@ const db = "rr_session_" + randomBytes(10).toString("hex");
 const password = randomBytes(24).toString("hex");
 const work = mkdtempSync(join(tmpdir(), "railruntime-session-"));
 const binary = join(work, "server");
-const workspace = process.argv.includes("--workspace");
+const manifest = process.argv.includes("--manifest");
+const workspace = manifest || process.argv.includes("--workspace");
 const errors = [];
 let child,
   browser,
@@ -365,6 +366,8 @@ async function main() {
   const orders = (await freight(dispatcher)).orders;
   assert.equal(orders.length, 2);
   const order = orders[0];
+  const loads = manifest ? 2 : 1;
+  const focus = (page, index) => button(page, "Open order #" + orders[index].id).click();
   assert.equal(order.cargo, "70 tons Coal");
   assert.equal(order.stage, "assigned");
   const job = (page) => page.locator("#order-" + order.id);
@@ -407,12 +410,29 @@ async function main() {
     await power.selectOption({ label: "Twin Peaks · West Yard" });
     await button(dispatcher, "Record Twin Peaks at Pine Ridge").click();
     await button(dispatcher, "Add car to Twin Peaks").click();
+    if (manifest) {
+      await dispatcher.getByRole("button", {name: new RegExp("^Pick up #" + orders[1].id + " ·")}).click();
+      await button(dispatcher, "Add car to Twin Peaks").click();
+      await dispatcher.getByText(/2 active orders · 4 units/).waitFor();
+      await button(dispatcher, "Claim manifest").click();
+      await dispatcher.getByText("Manifest claimed.").waitFor();
+      await button(dispatcher, "Start loading").click();
+      await button(dispatcher, "Advance 15 min").waitFor();
+      await focus(dispatcher, 0);
+    }
     await button(dispatcher, "Start loading").click();
     await button(dispatcher, "Advance 15 min").waitFor();
     assert.equal(await button(dispatcher, "Take control").count(), 0);
     await button(dispatcher, "Advance 15 min").click();
     await button(dispatcher, "Confirm loaded").click();
     await button(dispatcher, "Record Twin Peaks at River Bend").waitFor();
+    if (manifest) {
+      assert(await button(dispatcher, "Record Twin Peaks at River Bend").isDisabled());
+      await focus(dispatcher, 1);
+      await button(dispatcher, "Confirm loaded").click();
+      await button(dispatcher, "Record Twin Peaks at River Bend").waitFor();
+      await focus(dispatcher, 0);
+    }
     await dispatcher.reload();
     await button(dispatcher, "Record Twin Peaks at River Bend").waitFor();
     assert.equal(
@@ -453,7 +473,7 @@ async function main() {
   const loaded = await economy(dispatcher);
   assert.equal(
     loaded.stocks.find((s) => s.industry === "Summit Mine").quantity,
-    113,
+    183 - 70 * loads,
   );
   assert.equal(
     loaded.stocks.find((s) => s.industry === "River Power").quantity,
@@ -482,8 +502,8 @@ async function main() {
     await crew.getByText(/Claimed by admin/).waitFor();
     assert.equal(await button(crew, "Take control").count(), 0);
     await openWorkspace(dispatcher);
-    await button(dispatcher, "Release job").click();
-    await button(crew, "Claim job").click();
+    await button(dispatcher, manifest ? "Release manifest" : "Release job").click();
+    await button(crew, manifest ? "Claim manifest" : "Claim job").click();
     await button(crew, "Release job").waitFor();
     await dispatcher.getByText(/Claimed by casey/).waitFor();
     await button(crew, "Jump to cab").click();
@@ -525,6 +545,10 @@ async function main() {
     );
     assert(await crew.getByLabel("Freight order").isDisabled());
     assert(await button(crew, "Release job").isDisabled());
+    if (manifest) {
+      assert(await button(crew, "Release manifest").isDisabled());
+      assert(await button(crew, "Open order #" + orders[1].id).isDisabled());
+    }
     assert(await button(crew, "Record Twin Peaks at River Bend").isDisabled());
   }
   await button(crew, "Stop").click();
@@ -532,14 +556,29 @@ async function main() {
   if (workspace) {
     assert.equal((await report(crew)).moves, 1);
     await button(crew, "Record Twin Peaks at River Bend").click();
+    if (manifest) {
+      await focus(crew, 1);
+      await button(crew, "Start unloading").click();
+      await button(crew, "Advance 10 min").waitFor();
+      await focus(crew, 0);
+    }
     await button(crew, "Start unloading").click();
     await button(crew, "Advance 10 min").click();
     await button(crew, "Confirm delivery").click();
     await crew.getByText(/Delivered order #/).waitFor();
-    await crew.getByLabel("Freight order").selectOption(String(orders[1].id));
-    await button(crew, "Claim job").waitFor();
-    assert.equal(await button(crew, "Take control").count(), 0);
-    assert.equal(await crew.getByLabel("Consist for pickup").inputValue(), "");
+    if (manifest) {
+      await focus(crew, 1);
+      await button(crew, "Confirm delivery").click();
+      await crew.getByText(/No active orders aboard/).waitFor();
+      crew.once("dialog", d => d.accept());
+      await crew.getByRole("button", {name: /^Set out Hopper PRR/}).click();
+      await crew.getByText(/0 active orders · 3 units at River Bend/).waitFor();
+    } else {
+      await crew.getByLabel("Freight order").selectOption(String(orders[1].id));
+      await button(crew, "Claim job").waitFor();
+      assert.equal(await button(crew, "Take control").count(), 0);
+      assert.equal(await crew.getByLabel("Consist for pickup").inputValue(), "");
+    }
     assert.equal(new URL(crew.url()).hash, "#/workspace");
     console.log(
       "Workspace pickup, restart, live handoff, throttle and delivery passed",
@@ -562,10 +601,10 @@ async function main() {
     await job(crew).waitFor({ state: "detached" });
   }
   const final = await freight(crew);
-  assert.equal(final.receipts.length, 1);
+  assert.equal(final.receipts.length, loads);
   assert.deepEqual(
     final.orders.map((o) => o.id),
-    orders.slice(1).map((o) => o.id),
+    orders.slice(loads).map((o) => o.id),
   );
   await go(crew, "Sessions");
   crew.once("dialog", (d) => d.accept());
@@ -578,7 +617,7 @@ async function main() {
     summary.moves,
     "moves,",
     summary.deliveries,
-    "delivery,",
+    "deliveries,",
     summary.minutes,
     "simulated minutes",
   );
@@ -595,7 +634,7 @@ async function main() {
       summary.minutes,
       summary.equipment.length,
     ],
-    [2, 1, 25, 3],
+    [2, loads, 25, 2 + loads],
   );
   assert.deepEqual(
     summary.movements.map((m) => [m.origin, m.destination, m.actor]),
@@ -604,24 +643,19 @@ async function main() {
       ["West Yard", "Pine Ridge", "admin"],
     ],
   );
-  assert.equal(summary.receipts[0].actor, "casey");
-  assert.equal(
-    summary.receipts[0].label,
-    "Hopper PRR " + hopper.roadNumber + " · 70 tons Coal",
-  );
+  const cars = orders.slice(0, loads).map(o =>
+    "Hopper PRR " + roster.find(e => e.id === o.carId).roadNumber);
+  assert(summary.receipts.every(r => r.actor === "casey"));
+  assert.deepEqual(summary.receipts.map(r=>r.label).sort(), cars.map(c=>c+" · 70 tons Coal").sort());
   assert.deepEqual(summary.equipment.map((e) => e.label).sort(), [
-    "Hopper PRR " + hopper.roadNumber,
-    "Locomotive PRR 81",
-    "Locomotive PRR 82",
-  ]);
+    ...cars, "Locomotive PRR 81", "Locomotive PRR 82",
+  ].sort());
   assert.deepEqual([...summary.crew].sort(), ["admin", "casey"]);
-  assert.deepEqual(summary.jobs.map((j) => j.actor + " " + j.outcome).sort(), [
-    "admin released",
-    "casey delivered",
-  ]);
+  assert.deepEqual(summary.jobs.map((j) => j.actor + " " + j.outcome).sort(),
+    cars.flatMap(()=>["admin released","casey delivered"]).sort());
   for (const s of before.stocks) {
     const change =
-      (s.direction === "produces" ? 1 : -1) * ((25 * s.rate) / 60 - 70);
+      (s.direction === "produces" ? 1 : -1) * ((25 * s.rate) / 60 - 70 * loads);
     assert.equal(
       after.stocks.find((row) => row.industry === s.industry).quantity,
       s.quantity + change,
@@ -629,13 +663,13 @@ async function main() {
   }
   assert.equal(
     Number(after.statements.find((s) => s.industry === "Summit Mine").margin),
-    210,
+    210 * loads,
   );
   assert.equal(
     Number(
       after.statements.find((s) => s.industry === "River Power").purchases,
     ),
-    280,
+    280 * loads,
   );
   // Reopen the closed report and check for duplicated receipts or charges.
   await dispatcher.context().close();
@@ -653,7 +687,7 @@ async function main() {
   assert.equal(board.sessionId, 0);
   assert(!board.orders.some((o) => o.id === order.id));
   console.log(
-    "Closed session, assignments, balances and single receipt survived restart",
+    "Closed session, assignments, balances and receipts survived restart",
   );
   assert.deepEqual(errors, []);
   console.log("Operating session passed");

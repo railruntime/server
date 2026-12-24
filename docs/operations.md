@@ -484,7 +484,7 @@ Each order supports one transfer without splitting. Check physical gauge compati
 
 ## Operating workspace
 
-Open **Operations → Workspace** or choose **Open workspace** on a Freight order. Operators and administrators can work one active order at a time. The tab remembers the selected order separately for each user and economy. Refreshing the page does not reclaim a throttle. Use **Return to freight** to focus an active order in the full switching list.
+Open **Operations → Workspace** or choose **Open workspace** on a Freight order. Operators and administrators can work a [train manifest](#train-manifests) or an individual order. The job sheet focuses on one car at a time. The tab remembers the selected order separately for each user and economy. Refreshing the page does not reclaim a throttle. Use **Return to freight** to focus an active order in the full switching list.
 
 1. During a session, choose **Claim job**. A freight claim coordinates the order. Taking the layout cab is a separate action. To hand off work, stop and release the cab, choose **Release job**, then have the next operator claim it. Solo work can proceed without a claim.
 2. If the car already belongs to a consist, review that lineup. Otherwise choose an existing powered consist or record individual car moves. To assemble a pickup, verify the train has arrived and record it at the car’s location. Then add the car to the consist. This appends the car without changing the locomotives’ orientation or trim. Use **Consists** to create or reorder trains.
@@ -493,6 +493,22 @@ Open **Operations → Workspace** or choose **Open workspace** on a Freight orde
 5. After delivery, choose another order. The workspace never automatically selects the next train. Use **Freight** to generate orders or arrange transfers between layouts. Use **Sessions** for the crew summary and closeout.
 
 The workspace uses the existing freight, movement, clock, consist and layout throttle APIs. Its controls reflect the latest observed state. A job claim does not reserve track or prevent manual movement entries from other screens. Check the actual layout before moving equipment.
+
+## Train manifests
+
+A manifest lists the active orders in the selected economy for cars coupled to a named consist. The server already saves consist membership, locations, orders and claims. Reopen any attached order after a restart or use **View train** with no job selected. No separate copy of the freight ledger is needed.
+
+The switch list groups cars by their next handling location, with work at the current stop first. Other stops follow the first occurrence in the lineup. Each row shows the car, cargo, supplier, customer, owner and next action. Select a row to work that order. The list does not calculate track access or reserve a route.
+
+### Run the two-hopper coal extra
+
+1. On a fresh Pine Ridge & River demo, start a session and generate both coal orders. Open one in Workspace. Choose **Twin Peaks**, record the train at Pine Ridge and add the hopper. Under **Available here**, pick up the other order and confirm **Add car to Twin Peaks**.
+2. Choose **Claim manifest**. The action claims all remaining unclaimed orders on this train in the selected economy. If the lineup, active session or claim IDs changed, or someone else owns a job, the whole action fails. Refresh and review the list. A single order still has individual claim controls.
+3. Start loading each car. With the clock paused, advance 15 minutes once, then confirm both loads individually. The workspace blocks driving and movement recording while another car is being handled. An order moves to River Bend on the switch list when its load is confirmed.
+4. To hand over the train, stop and release the cab, then **Release manifest**. Have the other operator **Claim manifest** and take the cab separately. A release does not reserve the train for a particular successor. Individual job claims remain independent of control ownership.
+5. Record Twin Peaks at River Bend once. Start unloading both cars, advance 10 minutes and confirm each delivery. Expect two receipts. Choose **Set out** on a selected hopper to uncouple it at the recorded location. This preserves locomotive trim and orientation and changes neither the car's position nor the ledger.
+
+A setout removes a car's job from the train sheet. Its active order and any claim stay with the car. Adding another car brings its existing order onto the sheet without claiming it. Use **Consists** for other lineup changes. Transferred freight awaiting a receiving car remains in **Connections**.
 
 ## Dispatch a carload
 
