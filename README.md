@@ -37,6 +37,8 @@ After the first successful startup, **before creating a railroad**, run `scripts
 
 ## Guides
 
+- [Run a two-operator freight rehearsal](docs/alpha.md#operating-session-rehearsal) with Chrome and a disposable database.
+
 - [Follow a freight assignment](docs/operations.md#dispatch-a-carload) from the order to the layout cab and back.
 
 - [Compare firmware reports and prepare USB updates](docs/bench.md#firmware-checks-and-usb-updates) on an isolated bench.

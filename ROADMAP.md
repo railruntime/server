@@ -31,7 +31,8 @@ Stabilize the [0.1.0-alpha candidate](docs/alpha.md) for local simulation. The [
 
 - [x] Exercise native startup, recovery and two-browser simulated operation on PostgreSQL 19.
 - [ ] Confirm clean installation and container replacement on a Docker host.
-- [ ] Review the branch and collect feedback from a full operating session.
+- [x] Rehearse a [two-operator coal delivery](docs/alpha.md#operating-session-rehearsal) with a claimed load, handoff and two server restarts.
+- [ ] Collect feedback from a longer human operating session. Check whether operators can return to the right order after advancing the clock and recording a consist move.
 
 ## Sites and layouts
 
