@@ -615,7 +615,7 @@ paths:
       summary: Subscribe to local changes through a same-origin WebSocket
       description: |
         Receive text frames only. The initial all frame requests a full refresh.
-        Subsequent frames contain railroad, simulation, plan, detection, throttle, freight, activity (admin only) or all.
+        Subsequent frames contain railroad, simulation, plan, detection, throttle, freight, rfid (operators and admins), activity (admin only) or all.
         Read current records through the HTTP endpoints after each notification.
       responses:
         '101': {description: Switching protocols to WebSocket}

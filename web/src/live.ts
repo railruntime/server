@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 export type Change =
   | "activity"
   | "railroad"
+  | "rfid"
   | "freight"
   | "simulation"
   | "plan"

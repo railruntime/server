@@ -31,7 +31,7 @@ type rfidPassage struct {
 	Reads      []string `json:"reads"`
 }
 
-func rfidRequest(s roster.Store, w http.ResponseWriter, r *http.Request, role string) {
+func (server *Server) rfidRequest(s roster.Store, w http.ResponseWriter, r *http.Request, role string) {
 	ctx := r.Context()
 	if role != "admin" && (role != "operator" || (r.URL.Path != "/api/rfid" && r.URL.Path != "/api/rfid/passages")) {
 		send(w, 403, "Insufficient RFID permissions.")
@@ -59,6 +59,9 @@ FROM (SELECT * FROM rfid_passage ORDER BY received_at DESC,id LIMIT 50) recent),
 		if err == nil && tag.RowsAffected() == 0 {
 			err = layout.Conflict("Choose an existing location and an unused checkpoint ID.")
 		}
+		if err == nil {
+			server.publish("rfid")
+		}
 		result(w, 201, "Checkpoint registered.", err)
 	case "PUT /api/rfid/tags":
 		var in struct {
@@ -72,7 +75,11 @@ FROM (SELECT * FROM rfid_passage ORDER BY received_at DESC,id LIMIT 50) recent),
 			send(w, 400, "Supply the previous tag and a new tag in hexadecimal byte pairs or an empty string to remove.")
 			return
 		}
-		result(w, 200, "Assignment saved.", assignTag(ctx, s, in.EquipmentID, *in.Previous, *in.Tag))
+		err := assignTag(ctx, s, in.EquipmentID, *in.Previous, *in.Tag)
+		if err == nil && *in.Previous != *in.Tag {
+			server.publish("rfid")
+		}
+		result(w, 200, "Assignment saved.", err)
 	case "POST /api/rfid/passages":
 		var in rfidPassage
 		if !decode(w, r, &in) {
@@ -80,6 +87,7 @@ FROM (SELECT * FROM rfid_passage ORDER BY received_at DESC,id LIMIT 50) recent),
 		}
 		created, err := importPassage(ctx, s, in)
 		if created {
+			server.publish("rfid")
 			send(w, 201, "Passage recorded.")
 			return
 		}
