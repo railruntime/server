@@ -9,6 +9,7 @@ Run a model railroad from a browser on your local network. Catalog equipment, dr
 With a matching protocol checkout, [try a decoder handoff](docs/bench.md#drive-from-the-web-throttle) between a browser and a simulated handheld.
 
 Configure [handheld inputs over USB](docs/bench.md#handheld-inputs-over-usb) with the throttle simulation image.
+[Link a virtual handheld](docs/bench.md#link-a-virtual-handheld) to the same simulated locomotives as the web throttle.
 
 Run a [two-hopper coal extra](docs/operations.md#train-manifests) with a shared switch list and crew handoff, or [plan a multi-stop local](docs/operations.md#local-switch-list) before coupling the first car.
 

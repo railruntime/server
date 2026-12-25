@@ -26,6 +26,19 @@ c++ -std=c++17 -Imain -I"$cpp" "$cpp/wire.cpp" "$cpp/control.cpp" \
 
 From the server directory use the disposable PostgreSQL browser test environment and a fresh web build. Run `node tests/browser/session.mjs --inputs`. Chromium uses simulated serial streams and starts the host console with the previous record for each request. This checks the actual C++ parser and simulation without exercising flash or USB hardware.
 
+## Link a virtual handheld
+
+Use the updated protocol and throttle repositories on the same trusted computer as the server. Start [web-controlled simulators](#drive-from-the-web-throttle) and bind one per locomotive in Devices. The linked panel drives these running decoders, including their configured function slots, momentum and speed limits.
+
+1. Open **Devices → Handheld**, select one to four individual locomotives and choose **Download linked-handheld.json**. Wait for confirmed settings and check handheld access if a binding is unavailable. A locomotive in an active group cannot be exported.
+2. From the throttle repository run `python3 -B virtual/app.py --fleet /path/to/linked-handheld.json` and open the printed address. Use the locomotive list to choose a decoder. Choose **Offer to handheld**, then **Take control**. Operate the dial and functions. The linked bench expires control after ten seconds without a command. Renew explicitly.
+3. Open **Throttle → Decoder bench** for the same locomotive. Request control from the receiving side. The current operator must request zero, wait for standstill and approve. Only the requester can take the resulting reserved offer. To transfer without a request, offer to the other side at standstill and take control there.
+4. Confirm Stop before changing locomotives or ending the simulation. A missed reply requires checking the decoder console. Use local stop there if uncertain.
+
+The linked file contains names, local ports, simulator identities and settings digests. It contains no pairing secrets. Re-export after simulator process restarts, rebinding or profile changes. The local bench remains independent of the server and cannot enforce subsequent changes in service status. Check the roster before driving. The separate **handheld.json** export below runs an isolated fleet.
+
+To rehearse, use the disposable PostgreSQL setup for `scripts/test-handoff`, a fresh web build, Chrome and the browser test dependencies. Run `scripts/test-handoff --virtual` with sibling protocol and throttle repositories. This exports a test fleet in Chrome, exercises both transfer directions, checks function feedback and verifies stale input isolation.
+
 ## Offline handheld fleet
 
 Open **Devices → Handheld**. Select one to four in-service locomotives in the order you want on the dial. Download **handheld.json**. From the protocol repository run `python3 -B reference/bench/app.py --roster /path/to/handheld.json`. No device binding, key or running server is needed after download.

@@ -193,6 +193,76 @@ class Run:
                   lambda s: s["diagnostics"]["decoder"]["watchdog"] == count and
                   s["decoder"]["inhibited"] and s["decoder"]["demand"] == 0, timeout=14)
 
+    def virtual(self):
+        folder = Path(self.binary).parent
+        export = folder / "linked.json"
+        node = ["node", "tests/browser/linked.mjs"]
+        subprocess.run([*node, f"http://127.0.0.1:{self.server.port}", export],
+                       env=dict(os.environ, LAB_PASSWORD=self.password), check=True)
+        units = json.loads(export.read_bytes())["locomotives"]
+        require(len(units) == 2 and all("key" not in u for u in units), "unexpected fleet")
+        self.a, self.b = [Client(u["port"]) for u in units]
+        self.device = next(row["device"] for row in self.server.call("api/decoder-cabs")
+                           if row["instance"] == units[0]["instance"])
+        proc = subprocess.Popen(["python3", "-B", "../throttle/virtual/app.py", "--fleet", export],
+                                stdout=subprocess.PIPE, text=True)
+        self.stack.callback(stop, proc)
+        origin = proc.stdout.readline().strip().split()[-1]
+        subprocess.run([*node, origin], check=True)
+        self.claim()
+        self.drive(100)
+        base = origin.split(":")[-1]
+
+        def panel(cmd="read", stale=None):
+            conn = HTTPConnection("127.0.0.1", int(base), timeout=3)
+            try:
+                body = cmd if cmd == "read" else (stale or panel()["token"]) + " " + cmd
+                conn.request("POST", "/input", body, {"Origin": origin})
+                return json.loads(conn.getresponse().read())
+            finally:
+                conn.close()
+
+        self.web("function", slot=0, on=True)
+        self.wait("web light on panel", panel, lambda s: s.get("active") == 1)
+        panel("request")
+        self.wait("request", self.cab, lambda row: row.get("requestedBy") == "Handheld")
+        self.web("approve", expected=409)
+        self.drive(0)
+        self.observed(speed=0)
+        self.web("approve")
+        self.observed(offered="handheld")
+        panel("claim")
+        self.actual(self.a, "handheld", 0)
+        self.wait("handheld feedback", panel, lambda s: s.get("motion") == 1)
+        panel("left")
+        self.wait("panel light in web", self.cab, lambda d: d["sample"] and d["sample"]["functions"] == 1)
+        panel("turn -2")
+        self.actual(self.a, "handheld", -50)
+        self.observed(owner="handheld", demand=-50)
+        require(panel("select 1")["slot"] == 0, "switched under load")
+        panel("press")
+        self.observed(owner="handheld", demand=0, speed=0)
+        self.web("request")
+        self.wait("browser request", panel, lambda s: s["control"].get("requesterLabel"))
+        panel("approve")
+        self.claim()
+        old = panel()["token"]
+        panel("stop")
+        self.actual(self.a, "none", 0)
+        require(panel("select 1")["slot"] == 1, "selection failed")
+        panel("offer")
+        panel("claim")
+        self.actual(self.b, "handheld", 0)
+        panel("turn 5", old)
+        self.actual(self.b, "handheld", 0)
+        self.wait("second cab feedback", panel, lambda s: s.get("motion") == 1)
+        panel("turn 4")
+        self.actual(self.b, "handheld", 100)
+        self.actual(self.a, "none", 0)
+        panel("stop")
+        self.actual(self.b, "none", 0)
+        print("Linked handheld passed both transfers and locomotive isolation")
+
     def group_test(self):
         api = self.server.call
 
@@ -457,6 +527,7 @@ class Run:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--virtual", action="store_true")
     parser.add_argument("--cycles", type=int, default=5)
     parser.add_argument("--units", type=int, choices=(2, 3, 4), default=2)
     args = parser.parse_args()
@@ -469,7 +540,11 @@ def main():
         database = "rr_handoff_" + secrets.token_hex(8)
         subprocess.run(["createdb", "--maintenance-db=postgres", "--template=template0", database], check=True)
         stack.callback(subprocess.run, ["dropdb", "--maintenance-db=postgres", database], check=True)
-        Run(stack, binary, database, args.units).exercise(args.cycles)
+        lab = Run(stack, binary, database, args.units)
+        if args.virtual:
+            lab.virtual()
+        else:
+            lab.exercise(args.cycles)
 
 
 if __name__ == "__main__":
