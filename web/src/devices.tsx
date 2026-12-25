@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import type { Cab } from "./decoderCab";
 import { HandheldInputs } from "./handheldInputs";
 import { Hubs } from "./hubs";
 import { SpeedMatching } from "./speedMatching";
@@ -494,6 +495,52 @@ function Details({
   );
 }
 
+async function linkedFleet(ids: string[], locos: Equipment[]) {
+  const [devices, cabs] = await Promise.all([
+    request<State[]>("devices", undefined, "GET"),
+    request<Cab[]>("decoder-cabs", undefined, "GET", {
+      "X-RailRuntime-Controller": Array.from(
+        crypto.getRandomValues(new Uint8Array(16)),
+        (n) => n.toString(16).padStart(2, "0"),
+      ).join(""),
+    }),
+  ]);
+  return {
+    format: "railruntime.linked-handheld.v1",
+    locomotives: ids.map((id) => {
+      const label = name(locos.find((e) => e.id === id)!);
+      const cab = cabs.find((c) => c.equipmentId === id);
+      const bench = devices.find(
+        (d) => d.device === cab?.device && d.equipmentId === id,
+      );
+      if (
+        !cab?.control ||
+        !bench?.online ||
+        !bench.pairedAt ||
+        bench.port < 1024 ||
+        !cab.instance ||
+        cab.outOfService ||
+        cab.groupId ||
+        cab.control.handheldRevoked ||
+        cab.control.profileId !== cab.profileId ||
+        cab.control.decoderId !== "D" + cab.device.slice(0, 11)
+      )
+        throw Error(
+          "Check the simulator binding, handheld access and confirmed profile for " +
+            label +
+            ".",
+        );
+      return {
+        name: label,
+        port: bench.port,
+        decoderId: cab.control.decoderId,
+        instance: cab.instance,
+        profileId: cab.profileId,
+      };
+    }),
+  };
+}
+
 function HandheldFleet({
   equipment,
   consists,
@@ -516,14 +563,16 @@ function HandheldFleet({
   const selected = group
     ? powered
     : ids.filter((id) => locos.some((e) => e.id === id));
-  async function download() {
+  async function download(linked = false) {
     loading(true);
     fail("");
     try {
       const query = new URLSearchParams();
       if (group) query.set("consist", group);
       selected.forEach((id) => query.append("id", id));
-      const fleet = await request("handheld-fleet?" + query, undefined, "GET");
+      const fleet = linked
+        ? await linkedFleet(selected, locos)
+        : await request("handheld-fleet?" + query, undefined, "GET");
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(fleet, null, 2)], {
           type: "application/json",
@@ -531,7 +580,7 @@ function HandheldFleet({
       );
       const link = document.createElement("a");
       link.href = url;
-      link.download = "handheld.json";
+      link.download = linked ? "linked-handheld.json" : "handheld.json";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
@@ -623,14 +672,34 @@ function HandheldFleet({
       )}
       <Button
         disabled={busy || (group ? !eligible : selected.length === 0)}
-        onClick={download}
+        onClick={() => download()}
       >
         Download handheld.json
       </Button>
+      {!group && (
+        <div className="space-y-2 border-l-2 border-teal-700 pl-4">
+          <h3>Drive the running simulators</h3>
+          <p>
+            Use the same locomotives as the web throttle. Select paired,
+            individually bound simulators with web control enabled. Download
+            again after a simulator restarts or its locomotive settings change.
+          </p>
+          <Button
+            disabled={busy || !selected.length}
+            onClick={() => download(true)}
+          >
+            Download linked-handheld.json
+          </Button>
+          <p>Run from the throttle repository on the simulator computer.</p>
+          <code className="break-all">
+            python3 -B virtual/app.py --fleet /path/to/linked-handheld.json
+          </code>
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
       <p>
-        From the protocol repository, run the standalone bench with the
-        downloaded file.
+        For a separate offline simulation, run the protocol bench with
+        handheld.json.
       </p>
       <code className="break-all">
         python3 -B reference/bench/app.py --roster /path/to/handheld.json

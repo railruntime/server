@@ -2,6 +2,7 @@
 
 ## Current focus
 
+- [x] Export a [linked virtual handheld fleet](docs/bench.md#link-a-virtual-handheld) for bidirectional control transfers.
 - [x] Edit [handheld inputs over USB](docs/bench.md#handheld-inputs-over-usb) and verify the saved record with a simulated serial device.
 - [ ] Verify USB resets and flash persistence on a real handheld.
 - [x] Run a [multi-order train manifest](docs/operations.md#train-manifests) with grouped stops, parallel handling, crew handoff, setout and restart checks.
